@@ -1,0 +1,19 @@
+body {
+  background-color: transparent !important;
+  margin: 0;
+  overflow: hidden;
+  /* El arrastre ahora será gestionado por componentes específicos */
+  -webkit-app-region: no-drag; 
+}
+
+#root {
+  background: transparent !important;
+}
+
+.card {
+  /* Ejemplo de un contenedor con efecto cristal */
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}

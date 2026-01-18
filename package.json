@@ -1,0 +1,12 @@
+{
+  "name": "taskflow-ai-root",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n \"FRONT,BACK\" -c \"cyan,green\" \"npm run dev --prefix frontend\" \"npm run dev --prefix backend\"",
+    "dev:front": "npm run dev --prefix frontend",
+    "dev:back": "npm run dev --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

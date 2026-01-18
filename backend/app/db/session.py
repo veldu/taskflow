@@ -1,0 +1,1 @@
+# Archivo creado para gestionar la sesión de la base de datos
