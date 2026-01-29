@@ -210,7 +210,7 @@ Dado que los modelos de lenguaje son no deterministas, se han incluido pruebas d
 
 **Autor:** Óscar Velduque Almenara
 
-**Tutor:** Aontonio Molina Marco
+**Tutor:** Antonio Molina Marco
 
 **Grado:** Grado en ingeniería informática
 

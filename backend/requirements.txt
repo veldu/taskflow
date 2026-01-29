@@ -1,0 +1,26 @@
+# --- Motor de Inteligencia Artificial (Apple Silicon) ---
+mlx-lm==0.29.1
+# Acelerador de descargas para Hugging Face (vital para tu conexión)
+hf_transfer==0.1.9
+# Monitor de rendimiento del sistema
+psutil
+
+# --- Backend API & Servidor ---
+# Framework web rápido para exponer la IA
+fastapi==0.128.0
+# Servidor ASGI para producción
+uvicorn==0.39.0
+# Validación de datos
+pydantic==2.12.5
+
+# --- Base de Datos ---
+# ORM que une SQL y Pydantic
+sqlmodel==0.0.31
+
+# --- Procesamiento de Documentos ---
+# Librería (C++) para leer PDFs y extraer texto limpio
+PyMuPDF==1.26.5
+
+# --- Utilidades Científicas ---
+# Gestión de arrays y cálculos numéricos (usado por MLX)
+numpy==2.0.2
