@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MainLayout } from './components/MainLayout.tsx'
+import { MainLayout } from './components/layout/MainLayout.tsx'
 
 function App() {
 
