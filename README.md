@@ -129,7 +129,6 @@ Esto iniciará concurrentemente el servidor FastAPI (puerto 8000) y la ventana d
 │   │   ├── /lib             # Utilidades (Cliente API, Helpers)
 │   │   └── /types           # Interfaces TypeScript
 │   ├── index.html
-│   ├── tailwind.config.js
 │   └── vite.config.ts
 │
 ├── /resources               # Archivos extra para el build (Iconos app, binarios)

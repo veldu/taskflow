@@ -1,13 +1,22 @@
-body {
-  background-color: transparent !important;
-  margin: 0;
-  overflow: hidden;
-  /* El arrastre ahora será gestionado por componentes específicos */
-  -webkit-app-region: no-drag; 
+@import "tailwindcss";
+
+@theme {
+  --color-apple-garya: #F5F5F7;
+  --color-apple-panel: rgba(255, 255, 255, 0.7);
+
+  /* Patrón de puntos fondo del workspace */
+  --background-image-dot-pattern: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%239C92AC' fill-opacity='0.2' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='1'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-#root {
-  background: transparent !important;
+:root {
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden; /* Importante para Canvas Infinito */
+  background-color: var(--color-apple-gray);
 }
 
 .card {
