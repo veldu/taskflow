@@ -1,6 +1,7 @@
 import React from 'react';
 import { WorkspaceCanvas } from '../features/workspace/WorkspaceCanvas';
 import { TitleBar } from './TitleBar';
+import { Sidebar } from './SideBar';
 
 export const MainLayout = () => {
   return (
@@ -10,6 +11,10 @@ export const MainLayout = () => {
       {/* No necesitamos header fijo aquí si queremos pantalla completa inmersiva,
         pero el main debe ocupar todo el alto.
       */}
+
+      <div className="flex flex-1 w-full h-full pt-0">
+        {/* Sidebar incorporado */}
+        <Sidebar />
       
       <main className="flex-1 relative overflow-hidden">
         
@@ -36,6 +41,7 @@ export const MainLayout = () => {
             salvo en los elementos interactivos hijos (pointer-events-auto) */}
 
       </main>
+      </div>
     </div>
   );
 };
