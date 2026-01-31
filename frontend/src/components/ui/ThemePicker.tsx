@@ -1,24 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Saturation, Hue } from '@uiw/react-color';
-import { colord } from 'colord'; // O la librería que prefieras para HSV -> RGB
-import { useThemeColor } from '../../hooks/useThemeColor';
+import { colord } from 'colord';
+import { useThemeEngine } from '../../hooks/useThemeEngine';
 
 export const ThemePicker = () => {
   // 1. Estado local para el picker (visual)
-  const [hsva, setHsva] = useState({ h: 210, s: 0, v: 100, a: 1 }); // Empieza en blanco
+  const [hsva, setHsva] = useState({ h: 210, s: 0, v: 100, a: 1 });
   
-  // 2. Tu hook "quirúrgico"
-  const updateTheme = useThemeColor();
+  // 2. Hook de tema dinámico con smart contrast
+  const { updateTheme } = useThemeEngine();
 
   // 3. Efecto: Cuando cambia el picker, actualiza el CSS global
   useEffect(() => {
     // Convertimos HSV a RGB
     const rgb = colord({ h: hsva.h, s: hsva.s, v: hsva.v }).toRgb();
     
-    // Inyectamos los números en tus variables CSS
+    // Inyectamos los números en CSS (tema color + contraste automático)
     updateTheme({ r: rgb.r, g: rgb.g, b: rgb.b });
-    
-  }, [hsva, updateTheme]);
+  }, [hsva]);
 
   return (
     <div className="flex flex-col gap-3 p-3 w-56 select-none" onMouseDown={(e) => e.stopPropagation()}>

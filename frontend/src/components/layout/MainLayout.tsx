@@ -8,7 +8,7 @@ export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-apple-gray">
+    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),var(--bg-opacity))]">
       
       {/* 1. TitleBar (Z-Index 100) */}
       <TitleBar 

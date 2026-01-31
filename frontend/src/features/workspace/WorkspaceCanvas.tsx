@@ -41,7 +41,7 @@ return (
     /* Viewport: La ventana visible */
     <div 
       ref={containerRef} 
-      className="w-full h-screen overflow-hidden bg-apple-gray relative"
+      className="w-full h-screen overflow-hidden relative transition-colors duration-300 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),var(--bg-opacity))]"
     >
       {/* Canvas: La superficie gigante arrastrable */}
       <motion.div
@@ -63,7 +63,8 @@ return (
             height: CANVAS_SIZE,
             x, 
             y,
-            cursor: "grab"
+            cursor: "grab",
+            backgroundImage: 'var(--background-image-dot-pattern)',
         }}
         // Al clicar, cambiamos el cursor
         whileTap={{ cursor: "grabbing" }}
@@ -71,8 +72,8 @@ return (
         // Posición inicial centrada (aprox)
         initial={{ x: -CANVAS_SIZE / 4, y: -CANVAS_SIZE / 4 }}
         
-        // Clase de Tailwind v4 para el patrón de fondo
-        className="relative bg-dot-pattern"
+        // Clase de Tailwind v4
+        className="relative"
       >
         {/* Contenedor interno con padding para que los widgets no toquen los bordes absolutos */}
         <div className="relative w-full h-full p-20">

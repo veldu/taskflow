@@ -19,7 +19,7 @@
   --border-opacity: 0.2;                      /* Border opacity for light theme */
   
   /* Adaptive Background Opacity (auto-calculated based on luminance) */
-  --bg-opacity: 0.03;                         /* Light theme: very subtle tint */
+  --bg-opacity: 0.01;                         /* Light theme: very subtle tint */
 }
 
 body {
