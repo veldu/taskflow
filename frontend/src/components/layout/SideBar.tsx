@@ -44,9 +44,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
         flex flex-col pt-12 z-[60] select-none
         
         /* Mantenemos el estilo Liquid Glass */
-        bg-gradient-to-b from-white/60 to-white/30 
+        bg-gradient-to-b from-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] to-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] 
         backdrop-blur-3xl 
-        border-r border-white/40 
+        border-r border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] 
         shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
@@ -60,7 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 
       {/* 2. MAIN ACTION */}
       <div className="px-4 mb-8">
-        <button className="relative w-full flex items-center gap-3 px-3 py-3 bg-white/50 hover:bg-white/80 border border-white/60 hover:border-white shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group">
+        <button className="relative w-full flex items-center gap-3 px-3 py-3 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),1)] shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group">
           <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-gray-800 to-black shadow-inner group-hover:scale-105 transition-transform duration-300">
             <Plus size={16} className="text-white" strokeWidth={3} />
           </div>
@@ -84,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
               onClick={() => setActiveId(ws.id)}
               className={`
                 relative flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all duration-300 group
-                ${isActive || isMenuOpen ? 'bg-white/60 shadow-sm ring-1 ring-white/50' : 'hover:bg-white/30'}
+                ${isActive || isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] shadow-sm ring-1 ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)]' : 'hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]'}
               `}
             >
               <div className="flex items-center gap-3">
@@ -100,7 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                 <MoreHorizontal size={16} />
               </button>
               {isMenuOpen && (
-                <div className="absolute right-2 top-8 z-[70] w-36 bg-white/90 backdrop-blur-xl border border-white/40 shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
+                <div className="absolute right-2 top-8 z-[70] w-36 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] backdrop-blur-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
                   <MenuAction icon={<Pin size={13} />} label="Pin Space" />
                   <MenuAction icon={<Pencil size={13} />} label="Rename" />
                   <div className="h-px bg-gray-200/50 my-1" />
@@ -114,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 
       {/* 4. FOOTER */}
       <div className="p-4 mt-auto">
-        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/40 text-gray-500 hover:text-gray-800 transition-all duration-200 group border border-transparent hover:border-white/20">
+        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] text-gray-500 hover:text-gray-800 transition-all duration-200 group border border-transparent hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
           <Settings size={16} className="group-hover:rotate-45 transition-transform duration-500" />
           <span className="text-[13px] font-medium">Settings</span>
         </button>
