@@ -78,7 +78,7 @@ return (
         <div className="relative w-full h-full p-20">
             
             {/* Marcador del origen (centro del canvas) solo visual */}
-            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-gray-400/50 text-sm font-medium pointer-events-none select-none">
+            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-[var(--text-secondary)] text-sm font-medium pointer-events-none select-none">
                 TaskFlow Workspace Origin
             </div>
             

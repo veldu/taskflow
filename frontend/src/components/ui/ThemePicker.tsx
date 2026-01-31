@@ -24,17 +24,17 @@ export const ThemePicker = () => {
     <div className="flex flex-col gap-3 p-3 w-56 select-none" onMouseDown={(e) => e.stopPropagation()}>
       {/* HEADER */}
       <div className="flex justify-between items-center mb-1">
-        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+        <span className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
           Tinte del Cristal
         </span>
         <div 
-          className="w-3 h-3 rounded-full border border-gray-200 shadow-sm"
+          className="w-3 h-3 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] shadow-sm"
           style={{ backgroundColor: `rgba(${colord(hsva).toRgb().r}, ${colord(hsva).toRgb().g}, ${colord(hsva).toRgb().b}, 1)` }}
         />
       </div>
 
       {/* SATURATION AREA (Cuadrado) */}
-      <div className="relative w-full h-28 rounded-lg overflow-hidden cursor-crosshair border border-gray-200/50 shadow-inner">
+      <div className="relative w-full h-28 rounded-lg overflow-hidden cursor-crosshair border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] shadow-inner">
         <Saturation 
           hsva={hsva} 
           onChange={(newColor) => setHsva({ ...hsva, ...newColor, a: hsva.a })} 
@@ -42,7 +42,7 @@ export const ThemePicker = () => {
       </div>
 
       {/* HUE BAR (Barra arcoiris) */}
-      <div className="relative w-full h-3 rounded-full overflow-hidden cursor-pointer border border-gray-200/50">
+      <div className="relative w-full h-3 rounded-full overflow-hidden cursor-pointer border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
         <Hue 
           hue={hsva.h} 
           onChange={(newHue) => setHsva({ ...hsva, ...newHue })} 

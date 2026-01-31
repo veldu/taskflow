@@ -19,14 +19,14 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
   
   const baseStyles = `
     relative overflow-hidden
-    bg-white/10 backdrop-blur-xl
-    border border-white/20
+    bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] backdrop-blur-xl
+    border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]
     shadow-[0_4px_12px_rgba(0,0,0,0.03)]
     transition-all duration-300 ease-out
   `;
 
   const interactiveStyles = isInteractive
-    ? "hover:bg-white/20 hover:border-white/40 hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] active:scale-[0.98] active:bg-white/30 cursor-pointer"
+    ? "hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] active:scale-[0.98] active:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] cursor-pointer"
     : "";
 
   const Component = motion[as] as any;

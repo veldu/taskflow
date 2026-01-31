@@ -23,7 +23,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
         
         {/* 2. CENTRO: Título */}
         <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <span className="text-[10px] font-bold text-black/30 tracking-[0.2em] uppercase mix-blend-overlay">
+          <span className="text-[10px] font-bold text-[var(--text-secondary)] tracking-[0.2em] uppercase mix-blend-overlay">
             TaskFlow
           </span>
         </div>
@@ -42,7 +42,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
               className={`
                 flex items-center justify-center w-8 h-8 rounded-full 
                 transition-colors duration-300
-                ${isPickerOpen ? 'text-gray-900 bg-black/5' : 'text-gray-400 hover:text-gray-700'}
+                ${isPickerOpen ? 'text-[var(--text-primary)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}
               `}
             >
               <Palette size={14} strokeWidth={2} />
@@ -79,7 +79,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
             className={`
               flex items-center justify-center w-8 h-8 rounded-full 
               transition-colors duration-300
-              ${isSidebarOpen ? 'text-gray-700' : 'text-gray-400'}
+              ${isSidebarOpen ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}
             `}
           >
             <PanelLeft size={14} strokeWidth={2} />

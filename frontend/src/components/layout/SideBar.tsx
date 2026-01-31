@@ -53,7 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
       
       {/* 1. HEADER + CLOSE BUTTON */}
       <div className="px-6 py-5 flex items-center justify-between">
-        <h2 className="text-[10px] font-black tracking-[0.25em] text-gray-400/80 uppercase">
+        <h2 className="text-[10px] font-black tracking-[0.25em] text-[var(--text-secondary)] uppercase">
           TaskFlow
         </h2>
       </div>
@@ -65,15 +65,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
             <Plus size={16} className="text-white" strokeWidth={3} />
           </div>
           <div className="flex flex-col items-start">
-            <span className="text-[13px] font-bold text-gray-800">New Space</span>
-            <span className="text-[10px] text-gray-500 font-medium">Create workspace</span>
+            <span className="text-[13px] font-bold text-[var(--text-primary)]">New Space</span>
+            <span className="text-[10px] text-[var(--text-secondary)] font-medium">Create workspace</span>
           </div>
         </button>
       </div>
 
       {/* 3. LISTA DE WORKSPACES */}
       <div className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar">
-        <p className="px-4 text-[10px] font-bold text-gray-400 uppercase mb-2 tracking-wider">My Spaces</p>
+        <p className="px-4 text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-2 tracking-wider">My Spaces</p>
         
         {MOCK_WORKSPACES.map((ws) => {
           const isActive = activeId === ws.id;
@@ -88,14 +88,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
               `}
             >
               <div className="flex items-center gap-3">
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${isActive ? 'bg-gray-800 scale-100' : 'bg-transparent scale-0'}`} />
-                <span className={`text-[13px] transition-colors duration-200 ${isActive ? 'text-gray-900 font-semibold' : 'text-gray-600 font-medium group-hover:text-gray-800 group-hover:translate-x-1 transition-transform'}`}>
+                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${isActive ? 'bg-[var(--text-primary)] scale-100' : 'bg-transparent scale-0'}`} />
+                <span className={`text-[13px] transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
                   {ws.name}
                 </span>
               </div>
               <button 
                 onClick={(e) => handleToggleMenu(e, ws.id)}
-                className={`p-1 rounded-md transition-all duration-200 z-10 ${isMenuOpen ? 'bg-gray-200/50 text-gray-800 opacity-100' : 'text-gray-400 opacity-0 group-hover:opacity-100 hover:bg-white/50 hover:text-gray-600'}`}
+                className={`p-1 rounded-md transition-all duration-200 z-10 ${isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] text-[var(--text-primary)] opacity-100' : 'text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] hover:text-[var(--text-primary)]'}`}
               >
                 <MoreHorizontal size={16} />
               </button>
@@ -114,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 
       {/* 4. FOOTER */}
       <div className="p-4 mt-auto">
-        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] text-gray-500 hover:text-gray-800 transition-all duration-200 group border border-transparent hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
+        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all duration-200 group border border-transparent hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
           <Settings size={16} className="group-hover:rotate-45 transition-transform duration-500" />
           <span className="text-[13px] font-medium">Settings</span>
         </button>
@@ -125,7 +125,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 };
 
 const MenuAction = ({ icon, label, isDanger = false }: any) => (
-  <button onClick={(e) => console.log(`Action: ${label}`)} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-gray-700 hover:bg-black/5'}`}>
+  <button onClick={(e) => console.log(`Action: ${label}`)} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
     {icon} <span>{label}</span>
   </button>
 );
