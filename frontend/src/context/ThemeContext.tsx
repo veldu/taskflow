@@ -14,7 +14,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const themeEngine = useThemeEngine();
 
   return (
-    <ThemeContext.Provider value={themeEngine}>
+    <ThemeContext.Provider value={themeEngine as ThemeContextType}>
       {children}
     </ThemeContext.Provider>
   );
@@ -25,3 +25,6 @@ export const useTheme = () => {
   if (!context) throw new Error("useTheme must be used within a ThemeProvider");
   return context;
 };
+
+// Exporta hsva y setHsva directamente para acceso sin hook
+export const { hsva, setHsva } = { hsva: undefined, setHsva: undefined };

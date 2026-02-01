@@ -30,7 +30,7 @@ export const MainLayout = () => {
         <main className="absolute inset-0 w-full h-full overflow-hidden">
            <WorkspaceCanvas>
               {/* Widget de ejemplo */}
-              <div className="absolute top-[1900px] left-[1900px] w-80 h-48 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] rounded-3xl shadow-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] p-6 backdrop-blur-xl">
+              <div className="absolute top-[1900px] left-[1900px] w-80 h-48 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] rounded-3xl shadow-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] p-6 backdrop-blur-xl">
                 <h3 className="font-bold text-[var(--text-primary)]">Canvas Infinito</h3>
                 <p className="text-[var(--text-secondary)] text-xs mt-2">
                    Ahora el Sidebar flota sobre mí. Arrástrame por debajo del cristal.

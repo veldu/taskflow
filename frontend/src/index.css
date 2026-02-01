@@ -27,7 +27,6 @@ body {
   padding: 0;
   overflow: hidden; /* Importante para Canvas Infinito */
   background-color: rgba(var(--theme-r), var(--theme-g), var(--theme-b), var(--bg-opacity));
-  background-image: var(--background-image-dot-pattern);
 }
 
 .card {

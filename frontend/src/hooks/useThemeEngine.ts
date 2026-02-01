@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 /**
  * useThemeEngine - Dynamic Theme Color with Smart Contrast
  * 
@@ -10,9 +12,38 @@
  * - --border-opacity, --bg-opacity (adaptive styling)
  * 
  * Usage:
- *   const updateTheme = useThemeEngine();
- *   updateTheme({ r: 100, g: 150, b: 255 }); // All variables auto-update
+ *   const { hsva, setHsva } = useThemeEngine();
+ *   setHsva({ h: 200, s: 50, v: 80, a: 1 }); // All variables auto-update
  */
+
+/**
+ * Convert HSVA to RGBA
+ */
+const hsvaToRgba = (h: number, s: number, v: number, a: number) => {
+  const hNorm = h / 360;
+  const sNorm = s / 100;
+  const vNorm = v / 100;
+
+  const c = vNorm * sNorm;
+  const x = c * (1 - Math.abs((hNorm * 6) % 2 - 1));
+  const m = vNorm - c;
+
+  let r = 0, g = 0, b = 0;
+
+  if (hNorm < 1/6) [r, g, b] = [c, x, 0];
+  else if (hNorm < 2/6) [r, g, b] = [x, c, 0];
+  else if (hNorm < 3/6) [r, g, b] = [0, c, x];
+  else if (hNorm < 4/6) [r, g, b] = [0, x, c];
+  else if (hNorm < 5/6) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  return {
+    r: Math.round((r + m) * 255),
+    g: Math.round((g + m) * 255),
+    b: Math.round((b + m) * 255),
+    a
+  };
+};
 
 /**
  * Calculate WCAG relative luminance from RGB values
@@ -49,16 +80,20 @@ const getContrastColors = (luminance: number) => {
 };
 
 export const useThemeEngine = () => {
-  const updateTheme = (color: { r: number; g: number; b: number }) => {
+  const [hsva, setHsvaState] = useState({ h: 200, s: 50, v: 80, a: 1 });
+
+  const setHsva = (color: { h: number; s: number; v: number; a: number }) => {
+    setHsvaState(color);
+    const rgba = hsvaToRgba(color.h, color.s, color.v, color.a);
     const root = document.documentElement.style;
 
     // Inject color channels
-    root.setProperty('--theme-r', String(Math.round(color.r)));
-    root.setProperty('--theme-g', String(Math.round(color.g)));
-    root.setProperty('--theme-b', String(Math.round(color.b)));
+    root.setProperty('--theme-r', String(rgba.r));
+    root.setProperty('--theme-g', String(rgba.g));
+    root.setProperty('--theme-b', String(rgba.b));
 
     // Calculate luminance and get contrast colors
-    const luminance = calculateLuminance(color.r, color.g, color.b);
+    const luminance = calculateLuminance(rgba.r, rgba.g, rgba.b);
     const contrastColors = getContrastColors(luminance);
 
     // Inject semantic variables
@@ -68,5 +103,5 @@ export const useThemeEngine = () => {
     root.setProperty('--bg-opacity', contrastColors.bgOpacity);
   };
 
-  return { updateTheme };
+  return { hsva, setHsva };
 };

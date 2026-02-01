@@ -78,10 +78,6 @@ return (
         {/* Contenedor interno con padding para que los widgets no toquen los bordes absolutos */}
         <div className="relative w-full h-full p-20">
             
-            {/* Marcador del origen (centro del canvas) solo visual */}
-            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-[var(--text-secondary)] text-sm font-medium pointer-events-none select-none">
-                TaskFlow Workspace Origin
-            </div>
             
             {children}
         </div>
