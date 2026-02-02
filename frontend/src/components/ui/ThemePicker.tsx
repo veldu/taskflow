@@ -1,11 +1,11 @@
 import React from 'react';
 import { Saturation, Hue } from '@uiw/react-color';
 import { colord } from 'colord';
-import { useThemeEngine } from '../../hooks/useThemeEngine';
+import { useTheme } from '../../context/ThemeContext';
 
 export const ThemePicker = () => {
-  // 1. Hook de tema dinámico con smart contrast
-  const { hsva, setHsva } = useThemeEngine();
+  // 1. Obtener hsva y setHsva desde el ThemeContext
+  const { hsva, setHsva } = useTheme();
 
   return (
     <div className="flex flex-col gap-3 p-3 w-56 select-none" onMouseDown={(e) => e.stopPropagation()}>
