@@ -1,7 +1,6 @@
 # Ruta: /backend/app/api/widgets.py
 
 from fastapi import APIRouter, Depends, HTTPException
-# CORRECCIÓN AQUÍ: sqlalchemy (sin la 'l' extra) y desde ext.asyncio
 from sqlalchemy.ext.asyncio import AsyncSession 
 
 from app.db.database import get_session

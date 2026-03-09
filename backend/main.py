@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import widgets
+from app.api import workspaces
 from contextlib import asynccontextmanager
 from sqlmodel import SQLModel
 from app.db.database import engine
@@ -33,6 +34,7 @@ app.add_middleware(
 )
 
 app.include_router(widgets.router, prefix="/api/widgets")
+app.include_router(workspaces.router, prefix="/api/workspaces")
 
 @app.get("/")
 async def root():

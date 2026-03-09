@@ -1,21 +1,83 @@
-// Ruta: /frontend/src/components/layout/MainLayout.tsx
-
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { TitleBar } from './TitleBar';
-import { Sidebar } from './Sidebar'; // Asegúrate de tener la "b" minúscula ;)
+import { Sidebar } from './Sidebar'; 
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import type { Workspace } from '../../types/workspace';
 
-// MOCK: MainLayout solo necesita saber los nombres e IDs para el Sidebar
-const INITIAL_SPACES: Workspace[] = [
-  { id: 'ws-1', name: 'Personal Study', widgets: [] },
-  { id: 'ws-2', name: 'Software Project', widgets: [] },
-];
-
 export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(INITIAL_SPACES[0].id);
+  
+  // Estados reales controlados por el Backend
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // 1. CARGA INICIAL Y CREACIÓN AUTOMÁTICA
+  useEffect(() => {
+    const initializeWorkspaces = async () => {
+      try {
+        const res = await fetch('http://localhost:8000/api/workspaces/');
+        
+        // --- LA PROTECCIÓN VITAL ---
+        if (!res.ok) {
+          throw new Error(`El backend devolvió un error ${res.status}. ¿Está encendido FastAPI?`);
+        }
+        
+        const data = await res.json();
+
+        // Validamos explícitamente que data sea un Array antes de hacer nada
+        if (Array.isArray(data) && data.length === 0) {
+          console.log("Creando workspace por defecto...");
+          const createRes = await fetch('http://localhost:8000/api/workspaces/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: 'Espacio de Trabajo' })
+          });
+          
+          if (!createRes.ok) throw new Error("Fallo al crear el workspace inicial");
+          
+          const newWorkspace = await createRes.json();
+          setWorkspaces([newWorkspace]);
+          setActiveWorkspaceId(newWorkspace.id);
+        } else if (Array.isArray(data)) {
+          setWorkspaces(data);
+          setActiveWorkspaceId(data[0].id);
+        }
+      } catch (error) {
+        console.error("Error crítico inicializando Workspaces:", error);
+        // Evitamos que pete la UI dejando un array vacío
+        setWorkspaces([]); 
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    initializeWorkspaces();
+  }, []);
+
+  // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
+  const handleCreateWorkspace = async () => {
+    try {
+      const res = await fetch('http://localhost:8000/api/workspaces/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Nuevo Espacio' })
+      });
+      
+      if (!res.ok) throw new Error("Fallo al crear el nuevo espacio");
+
+      const newWorkspace = await res.json();
+      setWorkspaces((prev) => [...prev, newWorkspace]);
+      setActiveWorkspaceId(newWorkspace.id);
+    } catch (error) {
+      console.error("Error creando workspace:", error);
+    }
+  };
+
+  if (isLoading) {
+    return <div className="h-screen w-screen flex items-center justify-center bg-slate-100 text-slate-500 font-medium">Iniciando TaskFlow...</div>;
+  }
 
   return (
     <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-slate-100">
@@ -28,16 +90,16 @@ export const MainLayout = () => {
         <AnimatePresence mode="wait">
           {isSidebarOpen && (
             <Sidebar
-              workspaces={INITIAL_SPACES} // Esto también vendrá del backend (GET /workspaces)
+              workspaces={workspaces}
               activeWorkspaceId={activeWorkspaceId}
               onSelectWorkspace={setActiveWorkspaceId}
+              onCreateWorkspace={handleCreateWorkspace}
             />
           )}
         </AnimatePresence>
 
         <main className="absolute inset-0 w-full h-full overflow-hidden">
-          {/* Aquí inyectamos el componente inteligente, pasándole el ID */}
-          <WorkspaceView workspaceId={activeWorkspaceId} />
+          {activeWorkspaceId && <WorkspaceView workspaceId={activeWorkspaceId} />}
         </main>
       </div>
     </div>
