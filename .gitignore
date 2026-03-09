@@ -25,6 +25,7 @@ backend/.venv/
 *$py.class
 .pytest_cache/
 .bundle/
+backend/taskflow.db
 
 # Base de Datos Local (Soberanía de datos)
 # Es vital no subir tu DB personal con tareas y notas

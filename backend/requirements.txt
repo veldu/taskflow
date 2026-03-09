@@ -22,6 +22,7 @@ pydantic==2.12.5
 sqlmodel==0.0.31
 # Driver asíncrono para SQLite (VITAL para no bloquear FastAPI en lecturas/escrituras)
 aiosqlite==0.21.0
+greenlet==3.2.5
 
 # --- Procesamiento de Documentos (RAG / Editor) ---
 # Librería (C++) para leer PDFs y extraer texto limpio

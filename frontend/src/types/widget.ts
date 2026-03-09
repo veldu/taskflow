@@ -6,10 +6,12 @@ export interface WidgetInstance {
   title: string;
   defaultSize: WidgetSize;
   data?: any;
-  layout?: {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  };
+  layout?: WidgetLayout;
+}
+export interface WidgetLayout {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  zIndex?: number; // <-- Añadido como opcional
 }

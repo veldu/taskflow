@@ -1,3 +1,5 @@
+// Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
+
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useMotionValue } from "framer-motion";
 
@@ -13,6 +15,7 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
     const updateConstraints = () => {
       if (containerRef.current) {
         const { width, height } = containerRef.current.getBoundingClientRect();
+        // Calculamos los límites para que el canvas no se escape de la pantalla
         setConstraints({
           left: -(CANVAS_SIZE - width),
           top: -(CANVAS_SIZE - height),
@@ -27,7 +30,10 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   return (
-    <div ref={containerRef} className="w-full h-screen overflow-hidden relative">
+    // Contenedor principal (la "ventana" de la pantalla)
+    <div ref={containerRef} className="w-full h-screen overflow-hidden bg-slate-50 relative">
+      
+      {/* El Lienzo Infinito */}
       <motion.div
         drag
         dragConstraints={constraints}
@@ -36,12 +42,15 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
         style={{ 
           width: CANVAS_SIZE, 
           height: CANVAS_SIZE, 
-          x, y,
-          backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.1) 1px, transparent 1px)',
+          x, 
+          y,
+          backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)',
           backgroundSize: '40px 40px'
         }}
-        initial={{ x: 0, y: 0 }}
-        className="relative" // Empieza en el tope izquierdo del canvas
+        // Empezamos enfocando el centro del canvas, no la esquina superior izquierda
+        initial={{ x: -(CANVAS_SIZE / 2) + 500, y: -(CANVAS_SIZE / 2) + 400 }}
+        // Quitamos el pt-40 y aseguramos que es relative para que los widgets usen absolute
+        className="relative cursor-grab active:cursor-grabbing" 
       >
         {children}
       </motion.div>
