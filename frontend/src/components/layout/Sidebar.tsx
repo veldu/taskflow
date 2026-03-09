@@ -9,6 +9,7 @@ interface SidebarProps {
   activeWorkspaceId: string | null;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace?: () => void;
+  onTogglePin?: (id: string, currentPinStatus: boolean) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -16,6 +17,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeWorkspaceId,
   onSelectWorkspace,
   onCreateWorkspace,
+  onTogglePin,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
@@ -90,11 +92,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ${isActive || isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] shadow-sm ring-1 ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)]' : 'hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]'}
               `}
             >
-              <div className="flex items-center gap-3">
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${isActive ? 'bg-[var(--text-primary)] scale-100' : 'bg-transparent scale-0'}`} />
-                <span className={`text-[13px] transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
-                  {ws.name}
-                </span>
+              <div className="flex items-center gap-3 overflow-hidden">
+                {/* El puntito indicador de activo */}
+                <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all duration-300 ${isActive ? 'bg-[var(--text-primary)] scale-100' : 'bg-transparent scale-0'}`} />
+                
+                <div className="flex items-center gap-2 overflow-hidden">
+                  {/* EL NUEVO ICONO DE PINEADO */}
+                  {ws.is_pinned && (
+                    <Pin 
+                      size={12} 
+                      className="text-[var(--text-secondary)] fill-current opacity-70 flex-shrink-0 -rotate-45" 
+                    />
+                  )}
+                  
+                  {/* El nombre del Workspace */}
+                  <span className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
+                    {ws.name}
+                  </span>
+                </div>
               </div>
               <button
                 onClick={(e) => handleToggleMenu(e, ws.id)}
@@ -104,7 +119,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
               {isMenuOpen && (
                 <div className="absolute right-2 top-8 z-[70] w-36 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] backdrop-blur-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
-                  <MenuAction icon={<Pin size={13} />} label="Pin Space" />
+                  
+                  {/* ACTUALIZADO: Pasamos el evento onClick */}
+                  <MenuAction 
+                    icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />} 
+                    label={ws.is_pinned ? "Unpin Space" : "Pin Space"} 
+                    onClick={() => {
+                      onTogglePin?.(ws.id, ws.is_pinned || false);
+                      setMenuOpenId(null); // Cerramos el menú tras hacer clic
+                    }}
+                  />
+                  
                   <MenuAction icon={<Pencil size={13} />} label="Rename" />
                   <div className="h-px bg-gray-200/50 my-1" />
                   <MenuAction icon={<Trash2 size={13} />} label="Delete" isDanger />
@@ -127,8 +152,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-const MenuAction = ({ icon, label, isDanger = false }: any) => (
-  <button onClick={() => console.log(`Action: ${label}`)} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
+const MenuAction = ({ icon, label, isDanger = false, onClick }: any) => (
+  <button onClick={onClick} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
     {icon} <span>{label}</span>
   </button>
 );

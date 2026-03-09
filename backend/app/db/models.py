@@ -6,17 +6,15 @@ from sqlalchemy import Column, JSON
 
 # --- WORKSPACE ---
 class Workspace(SQLModel, table=True):
-    # Generamos UUIDs por defecto como strings
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     name: str = Field(index=True)
     description: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
     
-    # Columna Documental: Metadatos globales del lienzo
-    metadata_config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    is_pinned: bool = Field(default=False) 
     
-    # Relación uno-a-muchos con Widgets
+    metadata_config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     widgets: List["Widget"] = Relationship(back_populates="workspace")
 
 

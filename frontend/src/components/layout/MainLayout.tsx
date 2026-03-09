@@ -74,6 +74,36 @@ export const MainLayout = () => {
       console.error("Error creando workspace:", error);
     }
   };
+  // 3. FUNCIÓN PARA PINEAR/DESPINEAR WORKSPACES
+  const handleTogglePin = async (workspaceId: string, currentPinStatus: boolean) => {
+    const newPinStatus = !currentPinStatus;
+
+    // A) Optimistic UI: Actualizamos y reordenamos al instante en React
+    setWorkspaces((prev) => {
+      const updated = prev.map(ws => 
+        ws.id === workspaceId ? { ...ws, is_pinned: newPinStatus } : ws
+      );
+      // Re-ordenamos: Pineados primero, luego por fecha (emulando lo que hace el backend)
+      return updated.sort((a, b) => {
+        if (a.is_pinned === b.is_pinned) return 0;
+        return a.is_pinned ? -1 : 1;
+      });
+    });
+
+    // B) Petición al Backend (PATCH)
+    try {
+      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_pinned: newPinStatus })
+      });
+      
+      if (!res.ok) throw new Error("Fallo al actualizar el pin en la BD");
+    } catch (error) {
+      console.error("Error al pinear:", error);
+      // Si falla, en el futuro haríamos un rollback visual aquí
+    }
+  };
 
   if (isLoading) {
     return <div className="h-screen w-screen flex items-center justify-center bg-slate-100 text-slate-500 font-medium">Iniciando TaskFlow...</div>;
@@ -94,6 +124,7 @@ export const MainLayout = () => {
               activeWorkspaceId={activeWorkspaceId}
               onSelectWorkspace={setActiveWorkspaceId}
               onCreateWorkspace={handleCreateWorkspace}
+              onTogglePin={handleTogglePin}
             />
           )}
         </AnimatePresence>
