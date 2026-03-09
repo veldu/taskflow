@@ -16,7 +16,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Notas Rápidas',
     description: 'Un bloc de notas minimalista con autoguardado para apuntes.',
     icon: FileText,
-    defaultWidth: 350,
-    defaultHeight: 400
+    defaultWidth: 550,
+    defaultHeight: 600
   }
 ];
