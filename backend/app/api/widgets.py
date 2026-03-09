@@ -54,9 +54,9 @@ async def update_widget_layout(
     if not widget:
         raise HTTPException(status_code=404, detail="Widget no encontrado")
     
+    # Hacemos una copia para que SQLAlchemy detecte el cambio en la columna JSON.
     current_layout = widget.layout or {}
-    current_layout.update(data.layout)
-    widget.layout = current_layout
+    widget.layout = {**current_layout, **data.layout}
     
     session.add(widget)
     await session.commit()
