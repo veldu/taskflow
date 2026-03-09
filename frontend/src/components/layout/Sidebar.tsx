@@ -10,6 +10,7 @@ interface SidebarProps {
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
+  onRenameWorkspace?: (id: string, newName: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -18,8 +19,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectWorkspace,
   onCreateWorkspace,
   onTogglePin,
+  onRenameWorkspace,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+
+  // Estados para el RENAME
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
+
+  // Función auxiliar para guardar y salir del modo edición
+  const handleSaveRename = (id: string) => {
+    if (editValue.trim() && onRenameWorkspace) {
+      onRenameWorkspace(id, editValue.trim());
+    }
+    setEditingId(null);
+  };
 
   // Listener para cerrar menú contextual
   useEffect(() => {
@@ -105,10 +119,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     />
                   )}
                   
-                  {/* El nombre del Workspace */}
-                  <span className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
-                    {ws.name}
-                  </span>
+                  {/* RENDERIZADO CONDICIONAL: Input o Texto */}
+                  {editingId === ws.id ? (
+                    <input
+                      autoFocus
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onBlur={() => handleSaveRename(ws.id)} // Guarda al hacer clic fuera
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveRename(ws.id); // Guarda con Enter
+                        if (e.key === 'Escape') setEditingId(null); // Cancela con Escape
+                      }}
+                      onClick={(e) => e.stopPropagation()} // Evita que se cambie de workspace al hacer clic en el input
+                      className="text-[13px] bg-transparent outline-none border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] text-[var(--text-primary)] font-semibold w-full ml-1 px-1"
+                    />
+                  ) : (
+                    <span className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
+                      {ws.name}
+                    </span>
+                  )}
                 </div>
               </div>
               <button
@@ -120,19 +149,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isMenuOpen && (
                 <div className="absolute right-2 top-8 z-[70] w-36 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] backdrop-blur-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
                   
-                  {/* ACTUALIZADO: Pasamos el evento onClick */}
+                  {/* 1. PIN SPACE */}
                   <MenuAction 
                     icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />} 
                     label={ws.is_pinned ? "Unpin Space" : "Pin Space"} 
                     onClick={() => {
                       onTogglePin?.(ws.id, ws.is_pinned || false);
-                      setMenuOpenId(null); // Cerramos el menú tras hacer clic
+                      setMenuOpenId(null);
                     }}
                   />
                   
-                  <MenuAction icon={<Pencil size={13} />} label="Rename" />
+                  {/* 2. RENAME */}
+                  <MenuAction 
+                    icon={<Pencil size={13} />} 
+                    label="Rename" 
+                    onClick={() => {
+                      setEditingId(ws.id);       // Activamos el modo edición
+                      setEditValue(ws.name);     // Rellenamos el input
+                      setMenuOpenId(null);       // Cerramos el menú
+                    }}
+                  />
+                  
                   <div className="h-px bg-gray-200/50 my-1" />
-                  <MenuAction icon={<Trash2 size={13} />} label="Delete" isDanger />
+                  
+                  {/* 3. DELETE */}
+                  <MenuAction 
+                    icon={<Trash2 size={13} />} 
+                    label="Delete" 
+                    isDanger 
+                    onClick={() => console.log("Próximamente: Delete")}
+                  />
                 </div>
               )}
             </div>

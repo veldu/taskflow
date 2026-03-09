@@ -104,6 +104,28 @@ export const MainLayout = () => {
       // Si falla, en el futuro haríamos un rollback visual aquí
     }
   };
+  // 4. FUNCIÓN PARA RENOMBRAR WORKSPACE
+  const handleRenameWorkspace = async (workspaceId: string, newName: string) => {
+    if (!newName.trim()) return; // Evitamos nombres vacíos
+
+    // A) Optimistic UI: Actualizamos el nombre al instante
+    setWorkspaces((prev) =>
+      prev.map((ws) => (ws.id === workspaceId ? { ...ws, name: newName } : ws))
+    );
+
+    // B) Mutación en SQLite (Fire and Forget)
+    try {
+      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newName }) // Solo enviamos el nombre
+      });
+      
+      if (!res.ok) throw new Error("Fallo al renombrar en la BD");
+    } catch (error) {
+      console.error("Error al renombrar:", error);
+    }
+  };
 
   if (isLoading) {
     return <div className="h-screen w-screen flex items-center justify-center bg-slate-100 text-slate-500 font-medium">Iniciando TaskFlow...</div>;
@@ -125,6 +147,7 @@ export const MainLayout = () => {
               onSelectWorkspace={setActiveWorkspaceId}
               onCreateWorkspace={handleCreateWorkspace}
               onTogglePin={handleTogglePin}
+              onRenameWorkspace={handleRenameWorkspace}
             />
           )}
         </AnimatePresence>
