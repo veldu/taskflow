@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/components/ui/WidgetContainer.tsx
 import React, { forwardRef } from 'react';
-import { cn } from '../../lib/utils'; // Asegúrate de tener tu helper o usa templates literales
+import { cn } from '../../lib/utils'; 
 
 interface WidgetContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string;
@@ -14,33 +14,45 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
         ref={ref}
         style={style}
         className={cn(
-          "flex flex-col h-full rounded-2xl border border-white/40 bg-white/70 backdrop-blur-xl shadow-lg overflow-hidden select-none",
+          /* USANDO EL TEMA: Cambiamos bg-white por rgba(var(--theme-r)...) */
+          "flex flex-col h-full rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.05)] overflow-hidden select-none",
           className
         )}
         {...props}
       >
-        {/* HEADER: La zona de arrastre (Drag Handle) */}
-        {/* IMPORTANTE: Aquí NO ponemos e.stopPropagation(). Dejamos que el clic suba al motion.div */}
-        <div className="drag-handle flex items-center justify-between px-4 py-3 cursor-grab active:cursor-grabbing border-b border-black/5 bg-white/30">
-          <div className="flex gap-2 group">
-            <button onClick={(e) => { e.stopPropagation(); onClose?.(); }} className="w-3 h-3 rounded-full bg-red-500/80 hover:bg-red-500 shadow-inner" />
-            <button onClick={(e) => e.stopPropagation()} className="w-3 h-3 rounded-full bg-yellow-400/80 hover:bg-yellow-400 shadow-inner" />
-            <button onClick={(e) => e.stopPropagation()} className="w-3 h-3 rounded-full bg-green-500/80 hover:bg-green-500 shadow-inner" />
+        {/* HEADER: Drag Handle con estilo Liquid */}
+        <div className="drag-handle flex items-center justify-between px-4 py-3 cursor-grab active:cursor-grabbing border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
+          <div className="flex gap-1.5 group">
+            <button 
+                onClick={(e) => { e.stopPropagation(); onClose?.(); }} 
+                className="w-3 h-3 rounded-full bg-red-500/80 hover:bg-red-500 transition-colors shadow-sm" 
+            />
+            {/* Botones decorativos estilo macOS, sutilmente transparentes */}
+            <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
+            <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
           </div>
-          <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">{title}</span>
+          
+          <span className="text-[10px] font-black text-[var(--text-secondary)] uppercase tracking-[0.15em] opacity-80">
+            {title}
+          </span>
+          
+          {/* Espaciador para equilibrar el título central */}
           <div className="w-12" />
         </div>
 
-        {/* CONTENIDO: El interior del Widget */}
+        {/* CONTENIDO: Sin fondo para que se vea el cristal */}
         <div 
-          className="flex-1 overflow-auto p-4 cursor-default"
-          // IMPORTANTE: Aquí SÍ detenemos la propagación. 
-          // Si el usuario arrastra una tarjeta del Kanban, no arrastrará la ventana entera.
+          className="flex-1 overflow-auto p-4 cursor-default text-[var(--text-primary)]"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {children}
         </div>
+        
+        {/* Sutil brillo superior (como en LiquidContainer) */}
+        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent opacity-40 pointer-events-none" />
       </div>
     );
   }
 );
+
+WidgetContainer.displayName = "WidgetContainer";
