@@ -67,3 +67,21 @@ async def get_workspace(workspace_id: str, session: AsyncSession = Depends(get_s
         raise HTTPException(status_code=404, detail="Workspace no encontrado")
         
     return workspace
+
+@router.delete("/{workspace_id}")
+async def delete_workspace(
+    workspace_id: str, 
+    session: AsyncSession = Depends(get_session)
+):
+    """
+    Borra un workspace de forma asíncrona usando el ORM.
+    """
+    workspace = await session.get(Workspace, workspace_id)
+    
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace no encontrado")
+    
+    await session.delete(workspace)
+    await session.commit()
+    
+    return {"status": "success", "message": f"Workspace {workspace_id} eliminado correctamente"}

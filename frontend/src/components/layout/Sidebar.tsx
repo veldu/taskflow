@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Settings, MoreHorizontal, Pin, Pencil, Trash2 } from 'lucide-react';
-import { motion } from 'framer-motion'; // Importamos motion
+import { AnimatePresence, motion } from 'framer-motion'; // Importamos motion
 import type { Workspace } from '../../types/workspace';
 
 // Props para controlar la selección de workspaces
@@ -11,6 +11,7 @@ interface SidebarProps {
   onCreateWorkspace?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
+  onDeleteRequest?: (id: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -20,6 +21,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCreateWorkspace,
   onTogglePin,
   onRenameWorkspace,
+  onDeleteRequest,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
@@ -177,7 +179,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     icon={<Trash2 size={13} />} 
                     label="Delete" 
                     isDanger 
-                    onClick={() => console.log("Próximamente: Delete")}
+                    onClick={() => {
+                      onDeleteRequest?.(ws.id); // Avisamos al MainLayout que queremos eliminar este workspace
+                      setMenuOpenId(null);
+                    }}
                   />
                 </div>
               )}

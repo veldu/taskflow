@@ -1,9 +1,13 @@
+// Ruta: /frontend/src/components/layout/MainLayout.tsx
+
 import { useState, useEffect } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Trash2 } from 'lucide-react'; // Importamos para el modal
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar'; 
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import type { Workspace } from '../../types/workspace';
+import { AlertModal } from '../ui/AlertModal';
 
 export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -13,20 +17,21 @@ export const MainLayout = () => {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Estado para el control del Modal Global de Borrado
+  const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
+
   // 1. CARGA INICIAL Y CREACIÓN AUTOMÁTICA
   useEffect(() => {
     const initializeWorkspaces = async () => {
       try {
         const res = await fetch('http://localhost:8000/api/workspaces/');
         
-        // --- LA PROTECCIÓN VITAL ---
         if (!res.ok) {
-          throw new Error(`El backend devolvió un error ${res.status}. ¿Está encendido FastAPI?`);
+          throw new Error(`El backend devolvió un error ${res.status}.`);
         }
         
         const data = await res.json();
 
-        // Validamos explícitamente que data sea un Array antes de hacer nada
         if (Array.isArray(data) && data.length === 0) {
           console.log("Creando workspace por defecto...");
           const createRes = await fetch('http://localhost:8000/api/workspaces/', {
@@ -46,7 +51,6 @@ export const MainLayout = () => {
         }
       } catch (error) {
         console.error("Error crítico inicializando Workspaces:", error);
-        // Evitamos que pete la UI dejando un array vacío
         setWorkspaces([]); 
       } finally {
         setIsLoading(false);
@@ -74,56 +78,70 @@ export const MainLayout = () => {
       console.error("Error creando workspace:", error);
     }
   };
+
   // 3. FUNCIÓN PARA PINEAR/DESPINEAR WORKSPACES
   const handleTogglePin = async (workspaceId: string, currentPinStatus: boolean) => {
     const newPinStatus = !currentPinStatus;
 
-    // A) Optimistic UI: Actualizamos y reordenamos al instante en React
     setWorkspaces((prev) => {
       const updated = prev.map(ws => 
         ws.id === workspaceId ? { ...ws, is_pinned: newPinStatus } : ws
       );
-      // Re-ordenamos: Pineados primero, luego por fecha (emulando lo que hace el backend)
       return updated.sort((a, b) => {
         if (a.is_pinned === b.is_pinned) return 0;
         return a.is_pinned ? -1 : 1;
       });
     });
 
-    // B) Petición al Backend (PATCH)
     try {
-      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
+      await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_pinned: newPinStatus })
       });
-      
-      if (!res.ok) throw new Error("Fallo al actualizar el pin en la BD");
     } catch (error) {
       console.error("Error al pinear:", error);
-      // Si falla, en el futuro haríamos un rollback visual aquí
     }
   };
+
   // 4. FUNCIÓN PARA RENOMBRAR WORKSPACE
   const handleRenameWorkspace = async (workspaceId: string, newName: string) => {
-    if (!newName.trim()) return; // Evitamos nombres vacíos
+    if (!newName.trim()) return;
 
-    // A) Optimistic UI: Actualizamos el nombre al instante
     setWorkspaces((prev) =>
       prev.map((ws) => (ws.id === workspaceId ? { ...ws, name: newName } : ws))
     );
 
-    // B) Mutación en SQLite (Fire and Forget)
     try {
-      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
+      await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName }) // Solo enviamos el nombre
+        body: JSON.stringify({ name: newName })
       });
-      
-      if (!res.ok) throw new Error("Fallo al renombrar en la BD");
     } catch (error) {
       console.error("Error al renombrar:", error);
+    }
+  };
+
+  // 5. FUNCIÓN FINAL DE ELIMINACIÓN (Se ejecuta tras confirmar en el modal)
+  const handleDeleteWorkspace = async (workspaceId: string) => {
+    // Cerramos modal
+    setWorkspaceToDelete(null);
+
+    // UI Optimista
+    setWorkspaces((prev) => prev.filter((ws) => ws.id !== workspaceId));
+    if (activeWorkspaceId === workspaceId) {
+      const nextActive = workspaces.find(ws => ws.id !== workspaceId);
+      setActiveWorkspaceId(nextActive ? nextActive.id : null);
+    }
+
+    try {
+      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error("Error en el servidor al borrar");
+    } catch (error) {
+      console.error("Error al eliminar:", error);
     }
   };
 
@@ -132,7 +150,7 @@ export const MainLayout = () => {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-slate-100">
+    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-slate-100 font-sans">
       <TitleBar 
         isSidebarOpen={isSidebarOpen} 
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
@@ -148,6 +166,8 @@ export const MainLayout = () => {
               onCreateWorkspace={handleCreateWorkspace}
               onTogglePin={handleTogglePin}
               onRenameWorkspace={handleRenameWorkspace}
+              // Cambiamos el nombre de la prop para indicar que es una "petición" de borrado
+              onDeleteRequest={setWorkspaceToDelete} 
             />
           )}
         </AnimatePresence>
@@ -156,6 +176,18 @@ export const MainLayout = () => {
           {activeWorkspaceId && <WorkspaceView workspaceId={activeWorkspaceId} />}
         </main>
       </div>
+
+      {/* --- MODAL GLOBAL DE CONFIRMACIÓN --- */}
+      <AlertModal
+        isOpen={!!workspaceToDelete}
+        onClose={() => setWorkspaceToDelete(null)}
+        onConfirm={() => handleDeleteWorkspace(workspaceToDelete!)}
+        title="¿Eliminar espacio de trabajo?"
+        description="Esta acción borrará permanentemente el espacio y todos sus widgets. No se puede deshacer."
+        confirmLabel="Eliminar espacio"
+        variant="danger"
+        Icon={Trash2}
+      />
     </div>
   );
 };
