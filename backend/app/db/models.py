@@ -15,7 +15,10 @@ class Workspace(SQLModel, table=True):
     is_pinned: bool = Field(default=False) 
     
     metadata_config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    widgets: List["Widget"] = Relationship(back_populates="workspace")
+    widgets: List["Widget"] = Relationship(
+        back_populates="workspace", 
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
 
 
 # --- WIDGET ---

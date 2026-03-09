@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Settings, MoreHorizontal, Pin, Pencil, Trash2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion'; // Importamos motion
+import { motion } from 'framer-motion'; // Importamos motion
 import type { Workspace } from '../../types/workspace';
 
 // Props para controlar la selección de workspaces

@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/components/layout/MainLayout.tsx
 
 import { useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react'; // Importamos para el modal
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar'; 
