@@ -32,9 +32,9 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({ isOpen
           >
             {/* Cabecera del menú */}
             <div className="mb-6">
-              <h2 className="text-2xl font-bold text-[var(--text-primary)]">Añadir Widget</h2>
+              <h2 className="text-2xl font-bold text-[var(--text-primary)]">Add Widget</h2>
               <p className="text-[14px] text-[var(--text-secondary)] mt-1">
-                Selecciona una herramienta para añadirla a tu espacio de trabajo.
+                Select a tool to add it to your workspace.
               </p>
             </div>
 

@@ -30,23 +30,37 @@ async def update_workspace(
     session: AsyncSession = Depends(get_session)
 ):
     """Actualiza propiedades básicas del workspace (como el nombre o si está pineado)"""
+
+    # Cargamos el workspace (sin widgets) para hacer la actualización.
     workspace = await session.get(Workspace, workspace_id)
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace no encontrado")
-    
+
     # Solo actualizamos lo que nos envíen en el JSON
     if data.name is not None:
         workspace.name = data.name
     if data.is_pinned is not None:
         workspace.is_pinned = data.is_pinned
-        
+
     workspace.updated_at = datetime.utcnow()
-    
+
     session.add(workspace)
     await session.commit()
-    await session.refresh(workspace)
-    
-    return workspace
+
+    # Re-cargamos el objeto ya con los widgets para que FastAPI no intente hacer lazy-loading
+    # después de que la sesión ya haya terminado.
+    statement = (
+        select(Workspace)
+        .where(Workspace.id == workspace_id)
+        .options(selectinload(Workspace.widgets))
+    )
+    result = await session.execute(statement)
+    workspace_with_widgets = result.scalar_one_or_none()
+
+    if not workspace_with_widgets:
+        raise HTTPException(status_code=404, detail="Workspace no encontrado")
+
+    return workspace_with_widgets
 
 @router.post("/", response_model=WorkspaceRead)
 async def create_workspace(data: WorkspaceCreate, session: AsyncSession = Depends(get_session)):

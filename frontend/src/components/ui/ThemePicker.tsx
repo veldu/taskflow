@@ -11,7 +11,7 @@ export const ThemePicker = () => {
       {/* HEADER */}
       <div className="flex justify-between items-center mb-1">
         <span className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-          Tinte del Cristal
+          Select a Theme Color
         </span>
         <div 
           className="w-3 h-3 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] shadow-sm"

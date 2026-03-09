@@ -23,8 +23,10 @@ class WidgetRead(SQLModel):
     layout: Dict[str, Any]
     config: Dict[str, Any]
 
-    class Config:
-        orm_mode = True
+    # Pydantic v2: use from_attributes en lugar de orm_mode
+    model_config = {
+        "from_attributes": True,
+    }
 
 
 class WorkspaceRead(SQLModel):
@@ -34,5 +36,6 @@ class WorkspaceRead(SQLModel):
     is_pinned: bool
     widgets: List[WidgetRead] = []
 
-    class Config:
-        orm_mode = True
+    model_config = {
+        "from_attributes": True,
+    }

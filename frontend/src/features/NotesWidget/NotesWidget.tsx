@@ -154,7 +154,7 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
             lowlight,
             defaultLanguage: 'javascript',
         }),
-      Placeholder.configure({ placeholder: "Pulsa '/' para ver comandos..." }),
+      Placeholder.configure({ placeholder: "Write '/' to see commands..." }),
     ],
     content: content,
     editorProps: {

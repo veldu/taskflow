@@ -13,8 +13,8 @@ export interface WidgetDefinition {
 export const WIDGET_CATALOG: WidgetDefinition[] = [
   {
     type: 'notes',
-    title: 'Notas Rápidas',
-    description: 'Un bloc de notas minimalista con autoguardado para apuntes.',
+    title: 'Notes',
+    description: 'Take quick notes and jot down ideas.',
     icon: FileText,
     defaultWidth: 550,
     defaultHeight: 600
