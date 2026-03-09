@@ -1,5 +1,12 @@
 from pydantic import BaseModel
-from typing import Dict, Any
+from typing import Optional, Dict, Any
+
+class WidgetCreate(BaseModel):
+    name: str
+    type: str
+    workspace_id: str
+    config: Optional[Dict[str, Any]] = {}
+    layout: Optional[Dict[str, Any]] = {}
 
 class WidgetLayoutUpdate(BaseModel):
     """

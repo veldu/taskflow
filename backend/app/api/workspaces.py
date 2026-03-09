@@ -1,25 +1,29 @@
+from datetime import datetime
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
-from datetime import datetime
 
 from app.db.database import get_session
 from app.db.models import Workspace
-from app.schemas.workspace import WorkspaceCreate
-from app.schemas.workspace import WorkspaceUpdate
+from app.schemas.workspace import WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
 
 router = APIRouter()
 
-@router.get("/")
+@router.get("/", response_model=List[WorkspaceRead])
 async def get_all_workspaces(session: AsyncSession = Depends(get_session)):
-    """Obtiene la lista de todos los workspaces. Los pineados salen primero."""
-    # order_by acepta múltiples parámetros: primero los pineados (descendente para que True vaya antes que False), luego por fecha
-    statement = select(Workspace).order_by(Workspace.is_pinned.desc(), Workspace.created_at)
+    """Obtiene la lista de todos los workspaces con sus widgets."""
+    statement = (
+        select(Workspace)
+        .options(selectinload(Workspace.widgets))
+        .order_by(Workspace.is_pinned.desc(), Workspace.created_at)
+    )
     result = await session.execute(statement)
     return result.scalars().all()
 
-@router.patch("/{workspace_id}")
+@router.patch("/{workspace_id}", response_model=WorkspaceRead)
 async def update_workspace(
     workspace_id: str, 
     data: WorkspaceUpdate, 
@@ -44,15 +48,15 @@ async def update_workspace(
     
     return workspace
 
-@router.post("/")
+@router.post("/", response_model=WorkspaceRead)
 async def create_workspace(data: WorkspaceCreate, session: AsyncSession = Depends(get_session)):
     new_workspace = Workspace(name=data.name, description=data.description)
     session.add(new_workspace)
     await session.commit()
     await session.refresh(new_workspace)
-    return {**new_workspace.dict(), "widgets": []}
+    return new_workspace
 
-@router.get("/{workspace_id}")
+@router.get("/{workspace_id}", response_model=WorkspaceRead)
 async def get_workspace(workspace_id: str, session: AsyncSession = Depends(get_session)):
     """Obtiene un workspace específico con todos sus widgets (El que ya teníamos)"""
     statement = (

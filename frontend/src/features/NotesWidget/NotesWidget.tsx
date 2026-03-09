@@ -1,37 +1,16 @@
 // Ruta: /frontend/src/features/widgets/NotesWidget.tsx
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { debounce } from 'lodash'; // Necesitarás instalar lodash: npm install lodash @types/lodash
+import React from 'react';
 
 interface NotesWidgetProps {
   widgetId: string;
-  initialContent?: string;
+  content: string;
+  onContentChange: (newContent: string) => void;
 }
 
-export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, initialContent = "" }) => {
-  const [content, setContent] = useState(initialContent);
-
-  // 1. FUNCIÓN DE GUARDADO (Debounced)
-  const saveContent = useCallback(
-    debounce(async (newText: string) => {
-      try {
-        await fetch(`http://localhost:8000/api/widgets/${widgetId}/config`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ config: { content: newText } })
-        });
-        console.log("Nota guardada en SQLite");
-      } catch (error) {
-        console.error("Error guardando nota:", error);
-      }
-    }, 1000), // Espera 1 segundo tras dejar de escribir
-    [widgetId]
-  );
-
+export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onContentChange }) => {
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setContent(value);
-    saveContent(value);
+    onContentChange(e.target.value);
   };
 
   return (

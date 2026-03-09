@@ -1,67 +1,100 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceRenderer.tsx
-import React from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect } from 'react';
+import { motion, useDragControls, useMotionValue } from 'framer-motion';
 import { WidgetContainer } from '../../components/ui/WidgetContainer';
-import { type WidgetInstance } from '../../types/widget';
-import { NotesWidget } from '../NotesWidget/NotesWidget';
+import type { WidgetInstance, WidgetLayout } from '../../types/widget';
+import { NotesWidget } from '../notesWidget/NotesWidget';
 
 interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
-  onWidgetMove?: (id: string, newX: number, newY: number) => void; 
+  onWidgetMove?: (id: string, layout: WidgetLayout) => void;
+  onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
 }
 
-export const WorkspaceRenderer: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove }) => {
+// 1. CREAMOS UN SUBCOMPONENTE PARA CONTROLAR CADA WIDGET INDIVIDUALMENTE
+const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widget: WidgetInstance, onWidgetMove?: any, onWidgetConfigUpdate?: (id: string, newConfig: any) => void }) => {
+  // Inicializamos el controlador de arrastre de Framer Motion
+  const controls = useDragControls();
+
+  const x = widget.layout?.x ?? 0;
+  const y = widget.layout?.y ?? 0;
+  const width = widget.layout?.w ?? 400;
+  const height = widget.layout?.h ?? 500;
+
+  const xMv = useMotionValue(x);
+  const yMv = useMotionValue(y);
+
+  // Sincronizamos la posición cuando la prop cambia (p.ej. carga inicial o actualización remota)
+  useEffect(() => {
+    xMv.set(x);
+    yMv.set(y);
+  }, [x, y, xMv, yMv]);
+
+  return (
+    <motion.div 
+      key={widget.id} 
+      drag 
+      dragControls={controls} // Conectamos el controlador
+      dragListener={false}    // Desactivamos el arrastre por defecto (ahora solo funciona si el controlador lo ordena)
+      dragMomentum={false} 
+      dragElastic={0.1}
+      dragPropagation={false}
+      initial={false} 
+      onDragEnd={(_event, info) => {
+        if (onWidgetMove) {
+          const newLayout: WidgetLayout = {
+            x: x + info.offset.x,
+            y: y + info.offset.y,
+            w: widget.layout?.w ?? width,
+            h: widget.layout?.h ?? height,
+            zIndex: widget.layout?.zIndex ?? 10,
+          };
+          onWidgetMove(widget.id, newLayout);
+        }
+      }}
+      style={{
+        position: 'absolute',
+        width,
+        height,
+        zIndex: widget.layout?.zIndex || 10,
+        x: xMv,
+        y: yMv,
+      }}
+    >
+      <WidgetContainer 
+        title={widget.name} 
+        onClose={() => console.log("Cerrar widget:", widget.id)}
+        // Le mandamos la orden de iniciar el arrastre SOLO cuando se clica el header
+        onPointerDownHeader={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          controls.start(e);
+        }}
+      >
+          {widget.type === 'notes' && (
+          <NotesWidget 
+            widgetId={widget.id} 
+            content={widget.config?.content ?? ""} 
+            onContentChange={(content) => onWidgetConfigUpdate?.(widget.id, { content })}
+          />
+        )}
+      </WidgetContainer>
+    </motion.div>
+  );
+};
+
+// 2. EL RENDERIZADOR PRINCIPAL SIMPLEMENTE HACE EL MAP
+export const WorkspaceRenderer: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove, onWidgetConfigUpdate }) => {
   return (
     <>
-      {widgets.map((widget) => {
-        // Valores por defecto para evitar sustos si el layout viene incompleto
-        const x = widget.layout?.x ?? 0;
-        const y = widget.layout?.y ?? 0;
-        const width = widget.layout?.w ?? 400;
-        const height = widget.layout?.h ?? 500;
-
-        return (
-          <motion.div 
-            key={widget.id} 
-            drag 
-            dragMomentum={false} 
-            // Usamos dragElastic para que se sienta "orgánico" al llegar a los bordes
-            dragElastic={0.1}
-            initial={false} // Evita animaciones raras al montar el componente
-            animate={{ x, y }}
-            onDragEnd={(_event, info) => {
-              if (onWidgetMove) {
-                // info.offset es la distancia total recorrida desde que empezó el drag
-                onWidgetMove(widget.id, x + info.offset.x, y + info.offset.y);
-              }
-            }}
-            // Clase para que el cursor cambie solo en el header (definido en WidgetContainer)
-            dragListener={false} 
-            dragControls={undefined} // En el futuro podemos usar esto para arrastrar solo desde el header
-            style={{
-              position: 'absolute',
-              width,
-              height,
-              zIndex: widget.layout?.zIndex || 10,
-            }}
-          >
-            <WidgetContainer 
-              title={widget.name} // Cambiado widget.title por widget.name para ser fiel a tu modelo
-              onClose={() => console.log("Cerrar widget:", widget.id)}
-            >
-               {/* RENDERIZADO DINÁMICO: Corregido de 'widget' a 'w' */}
-               {widget.type === 'notes' && (
-                <NotesWidget 
-                  widgetId={widget.id} 
-                  initialContent={widget.config?.content || ""} 
-                />
-              )}
-              
-              {/* Aquí irán apareciendo el resto de widgets */}
-            </WidgetContainer>
-          </motion.div>
-        );
-      })}
+      {widgets.map((widget) => (
+        <DraggableWidget 
+          key={widget.id} 
+          widget={widget} 
+          onWidgetMove={onWidgetMove} 
+          onWidgetConfigUpdate={onWidgetConfigUpdate}
+        />
+      ))}
     </>
   );
 };

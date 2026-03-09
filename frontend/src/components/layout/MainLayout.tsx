@@ -6,143 +6,47 @@ import { Trash2 } from 'lucide-react'; // Importamos para el modal
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar'; 
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
-import type { Workspace } from '../../types/workspace';
 import { AlertModal } from '../ui/AlertModal';
+import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  
-  // Estados reales controlados por el Backend
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  // Estado para el control del Modal Global de Borrado
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
+  const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
 
-  // 1. CARGA INICIAL Y CREACIÓN AUTOMÁTICA
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const isLoading = useWorkspaceStore((state) => state.isLoading);
+
+  const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
+  const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
+  const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
+  const togglePin = useWorkspaceStore((state) => state.togglePin);
+  const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
+  const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
+  const addWidget = useWorkspaceStore((state) => state.addWidget);
+
+  // 1. CARGA INICIAL
   useEffect(() => {
-    const initializeWorkspaces = async () => {
-      try {
-        const res = await fetch('http://localhost:8000/api/workspaces/');
-        
-        if (!res.ok) {
-          throw new Error(`El backend devolvió un error ${res.status}.`);
-        }
-        
-        const data = await res.json();
-
-        if (Array.isArray(data) && data.length === 0) {
-          console.log("Creando workspace por defecto...");
-          const createRes = await fetch('http://localhost:8000/api/workspaces/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: 'Espacio de Trabajo' })
-          });
-          
-          if (!createRes.ok) throw new Error("Fallo al crear el workspace inicial");
-          
-          const newWorkspace = await createRes.json();
-          setWorkspaces([newWorkspace]);
-          setActiveWorkspaceId(newWorkspace.id);
-        } else if (Array.isArray(data)) {
-          setWorkspaces(data);
-          setActiveWorkspaceId(data[0].id);
-        }
-      } catch (error) {
-        console.error("Error crítico inicializando Workspaces:", error);
-        setWorkspaces([]); 
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    initializeWorkspaces();
-  }, []);
+    loadWorkspaces();
+  }, [loadWorkspaces]);
 
   // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
   const handleCreateWorkspace = async () => {
-    try {
-      const res = await fetch('http://localhost:8000/api/workspaces/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Nuevo Espacio' })
-      });
-      
-      if (!res.ok) throw new Error("Fallo al crear el nuevo espacio");
-
-      const newWorkspace = await res.json();
-      setWorkspaces((prev) => [...prev, newWorkspace]);
-      setActiveWorkspaceId(newWorkspace.id);
-    } catch (error) {
-      console.error("Error creando workspace:", error);
-    }
+    await createWorkspace('Nuevo Espacio');
   };
 
-  // 3. FUNCIÓN PARA PINEAR/DESPINEAR WORKSPACES
-  const handleTogglePin = async (workspaceId: string, currentPinStatus: boolean) => {
-    const newPinStatus = !currentPinStatus;
-
-    setWorkspaces((prev) => {
-      const updated = prev.map(ws => 
-        ws.id === workspaceId ? { ...ws, is_pinned: newPinStatus } : ws
-      );
-      return updated.sort((a, b) => {
-        if (a.is_pinned === b.is_pinned) return 0;
-        return a.is_pinned ? -1 : 1;
-      });
-    });
-
-    try {
-      await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_pinned: newPinStatus })
-      });
-    } catch (error) {
-      console.error("Error al pinear:", error);
-    }
-  };
-
-  // 4. FUNCIÓN PARA RENOMBRAR WORKSPACE
-  const handleRenameWorkspace = async (workspaceId: string, newName: string) => {
-    if (!newName.trim()) return;
-
-    setWorkspaces((prev) =>
-      prev.map((ws) => (ws.id === workspaceId ? { ...ws, name: newName } : ws))
-    );
-
-    try {
-      await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName })
-      });
-    } catch (error) {
-      console.error("Error al renombrar:", error);
-    }
-  };
-
-  // 5. FUNCIÓN FINAL DE ELIMINACIÓN (Se ejecuta tras confirmar en el modal)
+  // 3. FUNCIÓN PARA EL BOTÓN DE BORRAR WORKSPACE
   const handleDeleteWorkspace = async (workspaceId: string) => {
-    // Cerramos modal
     setWorkspaceToDelete(null);
+    await deleteWorkspace(workspaceId);
+  };
 
-    // UI Optimista
-    setWorkspaces((prev) => prev.filter((ws) => ws.id !== workspaceId));
-    if (activeWorkspaceId === workspaceId) {
-      const nextActive = workspaces.find(ws => ws.id !== workspaceId);
-      setActiveWorkspaceId(nextActive ? nextActive.id : null);
-    }
-
-    try {
-      const res = await fetch(`http://localhost:8000/api/workspaces/${workspaceId}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) throw new Error("Error en el servidor al borrar");
-    } catch (error) {
-      console.error("Error al eliminar:", error);
-    }
+  // 4. FUNCIÓN PARA AÑADIR WIDGETS
+  const handleAddWidget = async (widgetType: string) => {
+    setIsWidgetSelectorOpen(false);
+    await addWidget(widgetType);
   };
 
   if (isLoading) {
@@ -153,7 +57,8 @@ export const MainLayout = () => {
     <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-slate-100 font-sans">
       <TitleBar 
         isSidebarOpen={isSidebarOpen} 
-        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
+        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+        onAddWidget={() => setIsWidgetSelectorOpen(true)}
       />
       
       <div className="relative w-full h-full pt-0">
@@ -162,18 +67,18 @@ export const MainLayout = () => {
             <Sidebar
               workspaces={workspaces}
               activeWorkspaceId={activeWorkspaceId}
-              onSelectWorkspace={setActiveWorkspaceId}
+              onSelectWorkspace={setActiveWorkspace}
               onCreateWorkspace={handleCreateWorkspace}
-              onTogglePin={handleTogglePin}
-              onRenameWorkspace={handleRenameWorkspace}
+              onTogglePin={togglePin}
+              onRenameWorkspace={renameWorkspace}
               // Cambiamos el nombre de la prop para indicar que es una "petición" de borrado
               onDeleteRequest={setWorkspaceToDelete} 
             />
           )}
         </AnimatePresence>
 
-        <main className="absolute inset-0 w-full h-full overflow-hidden">
-          {activeWorkspaceId && <WorkspaceView workspaceId={activeWorkspaceId} />}
+        <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
+          <WorkspaceView />
         </main>
       </div>
 
@@ -187,6 +92,12 @@ export const MainLayout = () => {
         confirmLabel="Eliminar espacio"
         variant="danger"
         Icon={Trash2}
+      />
+      {/* --- MENÚ DE SELECCIÓN DE WIDGETS --- */}
+      <WidgetSelectorModal
+        isOpen={isWidgetSelectorOpen}
+        onClose={() => setIsWidgetSelectorOpen(false)}
+        onSelect={handleAddWidget}
       />
     </div>
   );

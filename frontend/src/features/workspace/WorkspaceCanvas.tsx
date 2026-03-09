@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
 
 import React, { useRef, useEffect, useState } from "react";
-import { motion, useMotionValue } from "framer-motion";
+import { motion, useDragControls, useMotionValue } from "framer-motion";
 
 const CANVAS_SIZE = 4000;
 
@@ -10,6 +10,7 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const x = useMotionValue(0);
   const y = useMotionValue(0);
+  const controls = useDragControls();
 
   useEffect(() => {
     const updateConstraints = () => {
@@ -36,9 +37,17 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
       {/* El Lienzo Infinito */}
       <motion.div
         drag
+        dragControls={controls}
+        dragListener={false}
         dragConstraints={constraints}
         dragMomentum={true}
         dragTransition={{ power: 0.2, timeConstant: 250 }}
+        onPointerDown={(e) => {
+          // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)
+          if (e.target === e.currentTarget) {
+            controls.start(e.nativeEvent);
+          }
+        }}
         style={{ 
           width: CANVAS_SIZE, 
           height: CANVAS_SIZE, 

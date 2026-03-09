@@ -1,15 +1,20 @@
+// Ruta: /frontend/src/components/layout/TitleBar.tsx
+
 import React, { useState } from "react";
-import { PanelLeft, Palette } from "lucide-react";
+// 1. Añadimos 'Plus' a los iconos importados
+import { PanelLeft, Palette, Plus } from "lucide-react"; 
 import { LiquidContainer } from "../ui/LiquidContainer";
 import { AnimatePresence, motion } from "framer-motion";
-import { ThemePicker } from "../ui/ThemePicker"; // Asegúrate que la ruta sea correcta
+import { ThemePicker } from "../ui/ThemePicker";
 
 interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
+  // 2. Añadimos la función para abrir el menú de widgets
+  onAddWidget: () => void; 
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSidebar }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSidebar, onAddWidget }) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   return (
@@ -30,10 +35,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
 
         {/* 3. DERECHA: Botones */}
         <div 
-          className="flex items-center gap-2" // gap-2 para separar los botones
+          className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          {/* --- A. BOTÓN COLOR PICKER --- */}
+          {/* --- A. (NUEVO) BOTÓN AÑADIR WIDGET --- */}
+          <LiquidContainer
+            as="button"
+            isInteractive
+            onClick={onAddWidget}
+            className="flex items-center justify-center w-8 h-8 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-300"
+          >
+            <Plus size={16} strokeWidth={2} />
+          </LiquidContainer>
+
+          {/* --- B. BOTÓN COLOR PICKER --- */}
           <div className="relative">
             <LiquidContainer
               as="button"
@@ -56,14 +71,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.95 }}
                   transition={{ duration: 0.2, ease: "easeOut" }}
-                  className="
-                    absolute top-full right-0 mt-3 z-[110]
-                    /* Usamos tus variables para asegurar que el cristal sea idéntico al Sidebar */
-                    bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)]
-                    border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)]
-                    backdrop-blur-3xl
-                    shadow-2xl rounded-xl overflow-hidden
-                  "
+                  className="absolute top-full right-0 mt-3 z-[110] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] backdrop-blur-3xl shadow-2xl rounded-xl overflow-hidden"
                 >
                   <ThemePicker />
                 </motion.div>
@@ -71,7 +79,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
             </AnimatePresence>
           </div>
 
-          {/* --- B. BOTÓN SIDEBAR (Original) --- */}
+          {/* --- C. BOTÓN SIDEBAR --- */}
           <LiquidContainer
             as="button"
             isInteractive
@@ -87,7 +95,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
         </div>
       </header>
 
-      {/* Overlay invisible para cerrar al hacer clic fuera */}
+      {/* Overlay invisible */}
       {isPickerOpen && (
         <div 
           className="fixed inset-0 z-[90] bg-transparent"

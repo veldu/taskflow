@@ -7,8 +7,42 @@ from app.db.database import get_session
 from app.db.models import Widget
 from app.schemas.widget import WidgetLayoutUpdate
 from app.schemas.widget import WidgetUpdateConfig
+from app.schemas.widget import WidgetCreate
 
 router = APIRouter()
+
+@router.post("/")
+async def create_widget(
+    widget_in: WidgetCreate, 
+    session: AsyncSession = Depends(get_session) # O AsyncSession si estás usando asíncrono
+):
+    """
+    Crea un nuevo widget asociado a un workspace.
+    """
+    # Verificamos que el workspace existe (opcional pero recomendado)
+    # workspace = await session.get(Workspace, widget_in.workspace_id)
+    # if not workspace:
+    #     raise HTTPException(status_code=404, detail="Workspace no encontrado")
+        
+    new_widget = Widget(
+        name=widget_in.name,
+        type=widget_in.type,
+        workspace_id=widget_in.workspace_id,
+        config=widget_in.config,
+        layout=widget_in.layout
+    )
+    
+    session.add(new_widget)
+    
+    # Si usas base de datos asíncrona (await):
+    await session.commit()
+    await session.refresh(new_widget)
+    
+    # Si usas base de datos síncrona, quita los await:
+    # session.commit()
+    # session.refresh(new_widget)
+    
+    return new_widget
 
 @router.patch("/{widget_id}/layout")
 async def update_widget_layout(
