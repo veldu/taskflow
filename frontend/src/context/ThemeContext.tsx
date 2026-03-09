@@ -1,4 +1,4 @@
-import React, { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { useThemeEngine } from '../hooks/useThemeEngine';
 
 // Definimos el tipo del contexto

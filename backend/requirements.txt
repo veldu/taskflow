@@ -10,17 +10,29 @@ psutil
 fastapi==0.128.0
 # Servidor ASGI para producción
 uvicorn==0.39.0
-# Validación de datos
+# Manejo de subida de archivos (necesario para cuando envíes PDFs/CSVs al backend)
+python-multipart==0.0.20
+# Gestión de variables de entorno y configuración (separado del core en Pydantic v2)
+pydantic-settings==2.7.1
+# Validación de datos core
 pydantic==2.12.5
 
-# --- Base de Datos ---
+# --- Base de Datos (El "Sweet Spot") ---
 # ORM que une SQL y Pydantic
 sqlmodel==0.0.31
+# Driver asíncrono para SQLite (VITAL para no bloquear FastAPI en lecturas/escrituras)
+aiosqlite==0.21.0
 
-# --- Procesamiento de Documentos ---
+# --- Procesamiento de Documentos (RAG / Editor) ---
 # Librería (C++) para leer PDFs y extraer texto limpio
 PyMuPDF==1.26.5
 
 # --- Utilidades Científicas ---
 # Gestión de arrays y cálculos numéricos (usado por MLX)
 numpy==2.0.2
+
+# --- Testing (Basado en tu estructura /tests) ---
+pytest==8.3.4
+pytest-asyncio==0.25.3
+# Cliente HTTP asíncrono para testear los endpoints de FastAPI
+httpx==0.28.1

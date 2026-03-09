@@ -18,7 +18,7 @@ function createWindow() {
     frame: false,                 // Quita la barra superior estándar
     titleBarStyle: 'hiddenInset', // Mantiene botones de cerrar pero integrados
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.ts'),
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -28,7 +28,7 @@ function createWindow() {
   win.loadURL('http://localhost:5173');
 
   // Opcional: Abre las herramientas de desarrollo
-  // win.webContents.openDevTools();
+  win.webContents.openDevTools();
 }
 
 app.whenReady().then(createWindow);

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Saturation, Hue } from '@uiw/react-color';
 import { colord } from 'colord';
 import { useTheme } from '../../context/ThemeContext';

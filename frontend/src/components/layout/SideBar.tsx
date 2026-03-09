@@ -1,21 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, Settings, MoreHorizontal, Pin, Pencil, Trash2} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Plus, Settings, MoreHorizontal, Pin, Pencil, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion'; // Importamos motion
+import type { Workspace } from '../../types/workspace';
 
-// Props para controlar el cierre
+// Props para controlar la selección de workspaces
 interface SidebarProps {
-  onClose: () => void;
+  workspaces: Workspace[];
+  activeWorkspaceId: string | null;
+  onSelectWorkspace: (id: string) => void;
+  onCreateWorkspace?: () => void;
 }
 
-const MOCK_WORKSPACES = [
-  { id: 1, name: 'Personal Study'},
-  { id: 2, name: 'Software Project'},
-  { id: 3, name: 'Trip to Tokyo'},
-];
-
-export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
-  const [activeId, setActiveId] = useState<number>(2);
-  const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
+export const Sidebar: React.FC<SidebarProps> = ({
+  workspaces,
+  activeWorkspaceId,
+  onSelectWorkspace,
+  onCreateWorkspace,
+}) => {
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
   // Listener para cerrar menú contextual
   useEffect(() => {
@@ -26,18 +28,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     return () => document.removeEventListener('click', handleGlobalClick);
   }, [menuOpenId]);
 
-  const handleToggleMenu = (e: React.MouseEvent, id: number) => {
-    e.stopPropagation(); 
+  const handleToggleMenu = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
     setMenuOpenId(menuOpenId === id ? null : id);
   };
 
   return (
-    <motion.aside 
+    <motion.aside
       initial={{ x: -260, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: -260, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      
+      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       className="
         /* CAMBIO CLAVE: De relative a absolute */
         absolute top-0 left-0 h-full w-64 
@@ -50,8 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
         shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
-      
-      {/* 1. HEADER + CLOSE BUTTON */}
+      {/* 1. HEADER */}
       <div className="px-6 py-5 flex items-center justify-between">
         <h2 className="text-[10px] font-black tracking-[0.25em] text-[var(--text-secondary)] uppercase">
           TaskFlow
@@ -60,7 +60,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 
       {/* 2. MAIN ACTION */}
       <div className="px-4 mb-8">
-        <button className="relative w-full flex items-center gap-3 px-3 py-3 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),1)] shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group">
+        <button
+          onClick={onCreateWorkspace}
+          className="relative w-full flex items-center gap-3 px-3 py-3 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),1)] shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group"
+        >
           <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-gray-800 to-black shadow-inner group-hover:scale-105 transition-transform duration-300">
             <Plus size={16} className="text-white" strokeWidth={3} />
           </div>
@@ -74,14 +77,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
       {/* 3. LISTA DE WORKSPACES */}
       <div className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar">
         <p className="px-4 text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-2 tracking-wider">My Spaces</p>
-        
-        {MOCK_WORKSPACES.map((ws) => {
-          const isActive = activeId === ws.id;
+
+        {workspaces.map((ws) => {
+          const isActive = activeWorkspaceId === ws.id;
           const isMenuOpen = menuOpenId === ws.id;
           return (
-            <div 
+            <div
               key={ws.id}
-              onClick={() => setActiveId(ws.id)}
+              onClick={() => onSelectWorkspace(ws.id)}
               className={`
                 relative flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all duration-300 group
                 ${isActive || isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] shadow-sm ring-1 ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)]' : 'hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]'}
@@ -93,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                   {ws.name}
                 </span>
               </div>
-              <button 
+              <button
                 onClick={(e) => handleToggleMenu(e, ws.id)}
                 className={`p-1 rounded-md transition-all duration-200 z-10 ${isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] text-[var(--text-primary)] opacity-100' : 'text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] hover:text-[var(--text-primary)]'}`}
               >
@@ -125,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 };
 
 const MenuAction = ({ icon, label, isDanger = false }: any) => (
-  <button onClick={(e) => console.log(`Action: ${label}`)} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
+  <button onClick={() => console.log(`Action: ${label}`)} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
     {icon} <span>{label}</span>
   </button>
 );

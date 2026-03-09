@@ -1,28 +1,18 @@
-import React, { useRef, useEffect, useState} from "react";
+import React, { useRef, useEffect, useState } from "react";
 import { motion, useMotionValue } from "framer-motion";
 
-// Tamaño del lienzo
 const CANVAS_SIZE = 4000;
 
-interface WorkspaceCanvasProps {
-  children: React.ReactNode;
-}
-
-const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({ children }) => {
+export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
-
-  // Valores de posición, coordenadas
   const x = useMotionValue(0);
   const y = useMotionValue(0);
 
-  // Configurar las restricciones de arrastre basadas en el tamaño del contenedor
   useEffect(() => {
     const updateConstraints = () => {
       if (containerRef.current) {
         const { width, height } = containerRef.current.getBoundingClientRect();
-        // El canvas debe poder moverse hasta que sus bordes toquen los bordes del viewport
-        // TamañoCanvas - TamañoViewport
         setConstraints({
           left: -(CANVAS_SIZE - width),
           top: -(CANVAS_SIZE - height),
@@ -31,59 +21,30 @@ const WorkspaceCanvas: React.FC<WorkspaceCanvasProps> = ({ children }) => {
         });
       }
     };
-
     updateConstraints();
     window.addEventListener("resize", updateConstraints);
     return () => window.removeEventListener("resize", updateConstraints);
   }, []);
 
-return (
-    /* Viewport: La ventana visible */
-    <div 
-      ref={containerRef} 
-      className="w-full h-screen overflow-hidden relative transition-colors duration-300 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),var(--bg-opacity))]"
-    >
-      {/* Canvas: La superficie gigante arrastrable */}
+  return (
+    <div ref={containerRef} className="w-full h-screen overflow-hidden relative">
       <motion.div
         drag
         dragConstraints={constraints}
-        dragElastic={0.2}     // Rebote elástico al llegar al borde
-        dragMomentum={true}   // Inercia física al soltar
-
-        // Controlar frenado de la inercia
-        dragTransition={{ 
-            power: 0.15,        // Cuanto menor sea, menos desliza tras soltar
-            timeConstant: 200,  // Cuanto menor sea, más rápido llega al reposo
-            modifyTarget: target => Math.round(target / 20) * 20 // Snap sutil a la rejilla
-        }}
-        
-        // Framer Motion maneja x e y automáticamente.
+        dragMomentum={true}
+        dragTransition={{ power: 0.2, timeConstant: 250 }}
         style={{ 
-            width: CANVAS_SIZE, 
-            height: CANVAS_SIZE,
-            x, 
-            y,
-            cursor: "grab",
-            backgroundImage: 'var(--background-image-dot-pattern)',
+          width: CANVAS_SIZE, 
+          height: CANVAS_SIZE, 
+          x, y,
+          backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.1) 1px, transparent 1px)',
+          backgroundSize: '40px 40px'
         }}
-        // Al clicar, cambiamos el cursor
-        whileTap={{ cursor: "grabbing" }}
-        
-        // Posición inicial centrada (aprox)
-        initial={{ x: -CANVAS_SIZE / 4, y: -CANVAS_SIZE / 4 }}
-        
-        // Clase de Tailwind v4
-        className="relative"
+        initial={{ x: 0, y: 0 }}
+        className="relative" // Empieza en el tope izquierdo del canvas
       >
-        {/* Contenedor interno con padding para que los widgets no toquen los bordes absolutos */}
-        <div className="relative w-full h-full p-20">
-            
-            
-            {children}
-        </div>
+        {children}
       </motion.div>
     </div>
   );
 };
-
-export { WorkspaceCanvas };
