@@ -32,8 +32,8 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
 
   return (
     // Contenedor principal (la "ventana" de la pantalla)
-    <div ref={containerRef} className="w-full h-screen overflow-hidden bg-slate-50 relative">
-      
+    <div ref={containerRef} className="w-full h-screen overflow-hidden bg-transparent relative">
+
       {/* El Lienzo Infinito */}
       <motion.div
         drag
@@ -48,10 +48,10 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
             controls.start(e.nativeEvent);
           }
         }}
-        style={{ 
-          width: CANVAS_SIZE, 
-          height: CANVAS_SIZE, 
-          x, 
+        style={{
+          width: CANVAS_SIZE,
+          height: CANVAS_SIZE,
+          x,
           y,
           backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)',
           backgroundSize: '40px 40px'
@@ -59,7 +59,7 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
         // Empezamos enfocando el centro del canvas, no la esquina superior izquierda
         initial={{ x: -(CANVAS_SIZE / 2) + 500, y: -(CANVAS_SIZE / 2) + 400 }}
         // Quitamos el pt-40 y aseguramos que es relative para que los widgets usen absolute
-        className="relative cursor-grab active:cursor-grabbing" 
+        className="relative cursor-grab active:cursor-grabbing"
       >
         {children}
       </motion.div>

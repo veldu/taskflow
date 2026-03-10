@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react'; // Importamos para el modal
 import { TitleBar } from './TitleBar';
-import { Sidebar } from './Sidebar'; 
+import { Sidebar } from './Sidebar';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
@@ -50,17 +50,17 @@ export const MainLayout = () => {
   };
 
   if (isLoading) {
-    return <div className="h-screen w-screen flex items-center justify-center bg-slate-100 text-slate-500 font-medium">Iniciando TaskFlow...</div>;
+    return <div className="h-screen w-screen flex items-center justify-center bg-transparent text-slate-500 font-medium">Iniciando TaskFlow...</div>;
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-slate-100 font-sans">
-      <TitleBar 
-        isSidebarOpen={isSidebarOpen} 
+    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-transparent font-sans">
+      <TitleBar
+        isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
         onAddWidget={() => setIsWidgetSelectorOpen(true)}
       />
-      
+
       <div className="relative w-full h-full pt-0">
         <AnimatePresence mode="wait">
           {isSidebarOpen && (
@@ -72,7 +72,7 @@ export const MainLayout = () => {
               onTogglePin={togglePin}
               onRenameWorkspace={renameWorkspace}
               // Cambiamos el nombre de la prop para indicar que es una "petición" de borrado
-              onDeleteRequest={setWorkspaceToDelete} 
+              onDeleteRequest={setWorkspaceToDelete}
             />
           )}
         </AnimatePresence>
