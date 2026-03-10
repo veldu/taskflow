@@ -17,13 +17,13 @@ interface NotesWidgetProps {
 }
 
 const SLASH_COMMANDS = [
-  { id: 'p', label: 'Texto', desc: 'Escribe texto plano', icon: Type, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setNode('paragraph').run() },
-  { id: 'h1', label: 'Título1', desc: 'Encabezado grande', icon: Heading1, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run() },
-  { id: 'h2', label: 'Título2', desc: 'Encabezado mediano', icon: Heading2, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 2 }).run() },
-  { id: 'h3', label: 'Título3', desc: 'Encabezado pequeño', icon: Heading3, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run() },
-  { id: 'code', label: 'Código', desc: 'Bloque de código', icon: Code, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
-  { id: 'quote', label: 'Cita', desc: 'Bloque destacado', icon: Quote, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setBlockquote().run() },
-  { id: 'divider', label: 'Separador', desc: 'Línea horizontal', icon: Minus, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run() },
+  { id: 'p', label: 'Text', desc: 'Write plain text', icon: Type, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setNode('paragraph').run() },
+  { id: 'h1', label: 'Title1', desc: 'Large header', icon: Heading1, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run() },
+  { id: 'h2', label: 'Title2', desc: 'Medium header', icon: Heading2, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 2 }).run() },
+  { id: 'h3', label: 'Title3', desc: 'Small header', icon: Heading3, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run() },
+  { id: 'code', label: 'Code', desc: 'Code block', icon: Code, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
+  { id: 'quote', label: 'Quote', desc: 'Quote block', icon: Quote, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setBlockquote().run() },
+  { id: 'divider', label: 'Divider', desc: 'Horizontal line', icon: Minus, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run() },
 ];
 
 const normalizeText = (text: string) => {
@@ -86,15 +86,14 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
                       setIsDropdownOpen(false);
                       setSearch('');
                     }}
-                    className={`w-full text-left px-3 py-2 text-[11px] hover:bg-white/10 rounded-lg transition-colors ${
-                      language === lang ? 'text-white bg-white/5' : 'text-[#a9b1d6]'
-                    }`}
+                    className={`w-full text-left px-3 py-2 text-[11px] hover:bg-white/10 rounded-lg transition-colors ${language === lang ? 'text-white bg-white/5' : 'text-[#a9b1d6]'
+                      }`}
                   >
                     {lang}
                   </button>
                 ))}
                 {filteredLanguages.length === 0 && (
-                  <div className="p-3 text-[10px] text-white/30 text-center italic">No hay resultados</div>
+                  <div className="p-3 text-[10px] text-white/30 text-center italic">No results</div>
                 )}
               </div>
             </div>
@@ -124,8 +123,8 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
 
   const filteredCommands = SLASH_COMMANDS.filter(cmd => {
     const normalizedQuery = normalizeText(slashState.query);
-    return normalizeText(cmd.label).includes(normalizedQuery) || 
-           normalizeText(cmd.desc).includes(normalizedQuery);
+    return normalizeText(cmd.label).includes(normalizedQuery) ||
+      normalizeText(cmd.desc).includes(normalizedQuery);
   });
 
   // Reiniciar el índice cuando cambia la búsqueda
@@ -148,12 +147,12 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
       }),
       CodeBlockLowlight.extend({
         addNodeView() {
-            return ReactNodeViewRenderer(CodeBlockComponent);
+          return ReactNodeViewRenderer(CodeBlockComponent);
         },
-        }).configure({
-            lowlight,
-            defaultLanguage: 'javascript',
-        }),
+      }).configure({
+        lowlight,
+        defaultLanguage: 'javascript',
+      }),
       Placeholder.configure({ placeholder: "Write '/' to see commands..." }),
     ],
     content: content,
@@ -164,46 +163,46 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
       handleKeyDown: (view, event) => {
         // Lógica para insertar espacios al pulsar Tab dentro de un bloque de código
         if (event.key === 'Tab') {
-            const { state } = view;
-            const { selection } = state;
-            const { $from } = selection;
-            
-            // Verificamos si estamos dentro de un bloque de código
-            // Buscamos en el nodo actual o en el padre inmediato
-            const isCodeBlock = $from.node(-1).type.name === 'codeBlock' || $from.parent.type.name === 'codeBlock';
+          const { state } = view;
+          const { selection } = state;
+          const { $from } = selection;
 
-            if (isCodeBlock) {
+          // Verificamos si estamos dentro de un bloque de código
+          // Buscamos en el nodo actual o en el padre inmediato
+          const isCodeBlock = $from.node(-1).type.name === 'codeBlock' || $from.parent.type.name === 'codeBlock';
+
+          if (isCodeBlock) {
             event.preventDefault();
             // Insertamos los 2 espacios
-            view.dispatch(state.tr.insertText('  ')); 
+            view.dispatch(state.tr.insertText('  '));
             return true;
-            }
+          }
         }
         // 2. LÓGICA DEL MENÚ SLASH (Solo si está abierto)
         if (slashState.isOpen) {
-            if (event.key === 'ArrowUp') {
-                event.preventDefault();
-                setSelectedIndex((prev) => Math.max(0, prev - 1));
-                return true;
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setSelectedIndex((prev) => Math.max(0, prev - 1));
+            return true;
+          }
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setSelectedIndex((prev) => Math.min(filteredCommands.length - 1, prev + 1));
+            return true;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            if (filteredCommands.length > 0) {
+              filteredCommands[selectedIndex].action(editor!, slashState.range);
+              setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
             }
-            if (event.key === 'ArrowDown') {
-                event.preventDefault();
-                setSelectedIndex((prev) => Math.min(filteredCommands.length - 1, prev + 1));
-                return true;
-            }
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                if (filteredCommands.length > 0) {
-                    filteredCommands[selectedIndex].action(editor!, slashState.range);
-                    setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
-                }
-                return true;
-            }
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
-                return true;
-            }
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+            return true;
+          }
         }
         return false;
       },
@@ -223,7 +222,7 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
 
       if (match) {
         const query = match[1];
-        const from = $head.pos - query.length - 1; 
+        const from = $head.pos - query.length - 1;
         const to = $head.pos;
         setSlashState({ isOpen: true, query, range: { from, to } });
       } else {
@@ -260,11 +259,11 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--text-primary)] border-opacity-10 bg-black/5">
               <Search size={14} className="text-[var(--text-secondary)] opacity-70" />
               <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                {slashState.query ? `Buscando: ${slashState.query}` : 'Comandos básicos'}
+                {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
               </span>
             </div>
-            
-            <div 
+
+            <div
               ref={scrollContainerRef}
               className="flex flex-col max-h-[180px] overflow-y-auto custom-scrollbar p-1.5 scroll-smooth"
             >
@@ -309,7 +308,7 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
                 })
               ) : (
                 <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary)]">
-                  No se encontraron resultados para "{slashState.query}"
+                  No results for "{slashState.query}"
                 </div>
               )}
             </div>
@@ -327,15 +326,15 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
         .ProseMirror h2 { font-size: 1.3rem; font-weight: 700; margin-top: 0.8em; margin-bottom: 0.4em; }
         .ProseMirror h3 { font-size: 1.1rem; font-weight: 600; margin-top: 0.8em; margin-bottom: 0.4em; color: var(--text-secondary); }
         .ProseMirror blockquote {
-            border-left: 4px solid rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.8);
-            background: rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.05);
+            border-left: 4px solid var(--text-primary);
+            background: color-mix(in srgb, var(--text-primary) 4%, transparent);
             padding: 0.75rem 1.2rem;
             margin: 1.5rem 0;
             border-radius: 0 12px 12px 0;
             font-style: italic;
             color: var(--text-primary);
             opacity: 0.9;
-            }
+        }
         .ProseMirror code { background: rgba(0,0,0,0.15); padding: 0.2em 0.4em; border-radius: 6px; font-family: monospace; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.1); }
         .ProseMirror pre {
             background: #1a1b26;
@@ -349,22 +348,22 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
             overflow-x: auto;      /* Si la línea es muy larga, aparece scroll horizontal interno */
             
             line-height: 1.5;
-            }
+        }
 
-            /* Tokens de Highlight.js (Los colores que pusimos antes) */
-            .hljs-comment, .hljs-quote { color: #565f89; font-style: italic; }
-            .hljs-keyword, .hljs-selector-tag { color: #bb9af7; }
-            .hljs-string, .hljs-doctag { color: #9ece6a; }
-            .hljs-title, .hljs-section, .hljs-name { color: #7aa2f7; }
-            .hljs-variable, .hljs-template-variable { color: #e0af68; }
-            .hljs-number, .hljs-literal { color: #ff9e64; }
-            .hljs-function, .hljs-attr { color: #7eeaf2; }
-            .hljs-punctuation { color: #89ddff; }
+        /* Tokens de Highlight.js (Los colores que pusimos antes) */
+        .hljs-comment, .hljs-quote { color: #565f89; font-style: italic; }
+        .hljs-keyword, .hljs-selector-tag { color: #bb9af7; }
+        .hljs-string, .hljs-doctag { color: #9ece6a; }
+        .hljs-title, .hljs-section, .hljs-name { color: #7aa2f7; }
+        .hljs-variable, .hljs-template-variable { color: #e0af68; }
+        .hljs-number, .hljs-literal { color: #ff9e64; }
+        .hljs-function, .hljs-attr { color: #7eeaf2; }
+        .hljs-punctuation { color: #89ddff; }
         .ProseMirror pre code { background: none; border: none; color: inherit; padding: 0; font-size: 0.85em; }
         .code-block {
             position: relative;
             margin: 1.5rem 0;
-            }
+        }
         .code-block select {
             position: absolute;
             top: 0.5rem;
@@ -388,16 +387,18 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
         }
         .ProseMirror hr {
             border: none;
-            border-top: 2px solid rgba(var(--text-primary-rgb), 0.2); /* Color basado en tu texto */
+            border-top: 2px solid color-mix(in srgb, var(--text-primary) 20%, transparent);
             margin: 2rem 0;
             cursor: default;
-            }
+            transition: all 0.2s ease;
+        }
 
-            /* Cuando está seleccionado en el editor */
-            .ProseMirror hr.ProseMirror-selectednode {
+        /* Cuando está seleccionado en el editor */
+        .ProseMirror hr.ProseMirror-selectednode {
             border-top-color: var(--text-primary);
             outline: none;
-            }
+            box-shadow: 0 0 8px color-mix(in srgb, var(--text-primary) 20%, transparent);
+        }
       `}</style>
     </div>
   );
