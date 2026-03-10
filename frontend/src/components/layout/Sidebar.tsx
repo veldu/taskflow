@@ -57,14 +57,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: -260, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+      style={{
+        WebkitBackdropFilter: 'blur(32px)',
+        backdropFilter: 'blur(32px)',
+      }}
       className="
         /* CAMBIO CLAVE: De relative a absolute */
         absolute top-0 left-0 h-full w-64 
         flex flex-col pt-12 z-[60] select-none
         
         /* Mantenemos el estilo Liquid Glass */
-        bg-gradient-to-b from-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] to-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] 
-        backdrop-blur-3xl 
+        bg-gradient-to-b from-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] to-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] 
         border-r border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] 
         shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
@@ -111,16 +114,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center gap-3 overflow-hidden">
                 {/* El puntito indicador de activo */}
                 <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all duration-300 ${isActive ? 'bg-[var(--text-primary)] scale-100' : 'bg-transparent scale-0'}`} />
-                
+
                 <div className="flex items-center gap-2 overflow-hidden">
                   {/* EL NUEVO ICONO DE PINEADO */}
                   {ws.is_pinned && (
-                    <Pin 
-                      size={12} 
-                      className="text-[var(--text-secondary)] fill-current opacity-70 flex-shrink-0 -rotate-45" 
+                    <Pin
+                      size={12}
+                      className="text-[var(--text-secondary)] fill-current opacity-70 flex-shrink-0 -rotate-45"
                     />
                   )}
-                  
+
                   {/* RENDERIZADO CONDICIONAL: Input o Texto */}
                   {editingId === ws.id ? (
                     <input
@@ -150,35 +153,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
               {isMenuOpen && (
                 <div className="absolute right-2 top-8 z-[70] w-36 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] backdrop-blur-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
-                  
+
                   {/* 1. PIN SPACE */}
-                  <MenuAction 
-                    icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />} 
-                    label={ws.is_pinned ? "Unpin Space" : "Pin Space"} 
+                  <MenuAction
+                    icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />}
+                    label={ws.is_pinned ? "Unpin Space" : "Pin Space"}
                     onClick={() => {
                       onTogglePin?.(ws.id, ws.is_pinned || false);
                       setMenuOpenId(null);
                     }}
                   />
-                  
+
                   {/* 2. RENAME */}
-                  <MenuAction 
-                    icon={<Pencil size={13} />} 
-                    label="Rename" 
+                  <MenuAction
+                    icon={<Pencil size={13} />}
+                    label="Rename"
                     onClick={() => {
                       setEditingId(ws.id);       // Activamos el modo edición
                       setEditValue(ws.name);     // Rellenamos el input
                       setMenuOpenId(null);       // Cerramos el menú
                     }}
                   />
-                  
+
                   <div className="h-px bg-gray-200/50 my-1" />
-                  
+
                   {/* 3. DELETE */}
-                  <MenuAction 
-                    icon={<Trash2 size={13} />} 
-                    label="Delete" 
-                    isDanger 
+                  <MenuAction
+                    icon={<Trash2 size={13} />}
+                    label="Delete"
+                    isDanger
                     onClick={() => {
                       onDeleteRequest?.(ws.id); // Avisamos al MainLayout que queremos eliminar este workspace
                       setMenuOpenId(null);
