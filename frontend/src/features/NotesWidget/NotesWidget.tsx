@@ -123,8 +123,17 @@ export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onC
 
   const filteredCommands = SLASH_COMMANDS.filter(cmd => {
     const normalizedQuery = normalizeText(slashState.query);
-    return normalizeText(cmd.label).includes(normalizedQuery) ||
-      normalizeText(cmd.desc).includes(normalizedQuery);
+    if (!normalizedQuery) return true;
+
+    // Tanto para el label como para la descripción, exigimos que alguna
+    // de las palabras EMPIECE por la búsqueda.
+    const labelWords = normalizeText(cmd.label).split(/\s+/);
+    const descWords = normalizeText(cmd.desc).split(/\s+/);
+
+    const matchLabel = labelWords.some(word => word.startsWith(normalizedQuery));
+    const matchDesc = descWords.some(word => word.startsWith(normalizedQuery));
+
+    return matchLabel || matchDesc;
   });
 
   // Reiniciar el índice cuando cambia la búsqueda
