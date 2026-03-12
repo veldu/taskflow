@@ -67,8 +67,21 @@ async def create_workspace(data: WorkspaceCreate, session: AsyncSession = Depend
     new_workspace = Workspace(name=data.name, description=data.description)
     session.add(new_workspace)
     await session.commit()
-    await session.refresh(new_workspace)
-    return new_workspace
+
+    # Para evitar lazy-loading fuera del contexto de la sesión, cargamos los widgets
+    # explícitamente antes de devolver el objeto.
+    statement = (
+        select(Workspace)
+        .where(Workspace.id == new_workspace.id)
+        .options(selectinload(Workspace.widgets))
+    )
+    result = await session.execute(statement)
+    workspace_with_widgets = result.scalar_one_or_none()
+
+    if not workspace_with_widgets:
+        raise HTTPException(status_code=500, detail="No se pudo cargar el workspace creado")
+
+    return workspace_with_widgets
 
 @router.get("/{workspace_id}", response_model=WorkspaceRead)
 async def get_workspace(workspace_id: str, session: AsyncSession = Depends(get_session)):

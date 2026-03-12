@@ -34,7 +34,7 @@ export const MainLayout = () => {
 
   // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
   const handleCreateWorkspace = async () => {
-    await createWorkspace('Nuevo Espacio');
+    await createWorkspace('Untitled Space');
   };
 
   // 3. FUNCIÓN PARA EL BOTÓN DE BORRAR WORKSPACE
