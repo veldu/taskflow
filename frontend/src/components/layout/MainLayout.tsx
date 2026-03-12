@@ -14,6 +14,8 @@ export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
+  // Initial viewport center matches the initial canvas focus in WorkspaceCanvas.
+  const [viewportCenter, setViewportCenter] = useState<{ x: number; y: number } | null>({ x: 500, y: 400 });
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -46,11 +48,11 @@ export const MainLayout = () => {
   // 4. FUNCIÓN PARA AÑADIR WIDGETS
   const handleAddWidget = async (widgetType: string) => {
     setIsWidgetSelectorOpen(false);
-    await addWidget(widgetType);
+    await addWidget(widgetType, viewportCenter ?? undefined);
   };
 
   if (isLoading) {
-    return <div className="h-screen w-screen flex items-center justify-center bg-transparent text-slate-500 font-medium">Iniciando TaskFlow...</div>;
+    return <div className="h-screen w-screen flex items-center justify-center bg-transparent text-slate-500 font-medium">Launching TaskFlow...</div>;
   }
 
   return (
@@ -78,7 +80,7 @@ export const MainLayout = () => {
         </AnimatePresence>
 
         <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
-          <WorkspaceView />
+          <WorkspaceView onViewportCenterChange={setViewportCenter} />
         </main>
       </div>
 
@@ -87,9 +89,9 @@ export const MainLayout = () => {
         isOpen={!!workspaceToDelete}
         onClose={() => setWorkspaceToDelete(null)}
         onConfirm={() => handleDeleteWorkspace(workspaceToDelete!)}
-        title="¿Eliminar espacio de trabajo?"
-        description="Esta acción borrará permanentemente el espacio y todos sus widgets. No se puede deshacer."
-        confirmLabel="Eliminar espacio"
+        title="Delete space?"
+        description="This action will permanently delete the space and all its widgets. This cannot be undone."
+        confirmLabel="Delete space"
         variant="danger"
         Icon={Trash2}
       />

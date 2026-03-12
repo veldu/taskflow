@@ -30,7 +30,7 @@ export type WorkspaceStore = {
   togglePin: (workspaceId: string) => Promise<void>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<void>;
 
-  addWidget: (type: string) => Promise<WidgetInstance | null>;
+  addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
 };
@@ -205,7 +205,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
     // Añade un widget nuevo al workspace activo. Se crea en el backend y se agrega al estado.
     // Usa el catálogo de widgets para obtener valores por defecto (tamaño, título, etc.).
-    addWidget: async (type: string) => {
+    // Si se proporciona `center`, el widget se posicionará centrado en ese punto.
+    addWidget: async (type: string, center?: { x: number; y: number }) => {
       const activeId = get().activeWorkspaceId;
       if (!activeId) return null;
 
@@ -213,8 +214,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       if (!widgetDef) return null;
 
       const layout = {
-        x: 100 + Math.random() * 50,
-        y: 100 + Math.random() * 50,
+        x: center ? center.x - widgetDef.defaultWidth / 2 : 100 + Math.random() * 50,
+        y: center ? center.y - widgetDef.defaultHeight / 2 : 100 + Math.random() * 50,
         w: widgetDef.defaultWidth,
         h: widgetDef.defaultHeight,
         zIndex: 100,

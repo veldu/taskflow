@@ -5,30 +5,80 @@ import { motion, useDragControls, useMotionValue } from "framer-motion";
 
 const CANVAS_SIZE = 4000;
 
-export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const WorkspaceCanvas: React.FC<{
+  children: React.ReactNode;
+  onViewportCenterChange?: (center: { x: number; y: number }) => void;
+}> = ({ children, onViewportCenterChange }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const containerSizeRef = useRef({ width: 0, height: 0 });
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
+  const initialX = -(CANVAS_SIZE / 2) + 500;
+  const initialY = -(CANVAS_SIZE / 2) + 400;
+  const x = useMotionValue(initialX);
+  const y = useMotionValue(initialY);
   const controls = useDragControls();
 
+  const reportCenter = (xVal: number, yVal: number) => {
+    if (!onViewportCenterChange) return;
+    const { width, height } = containerSizeRef.current;
+    if (!width || !height) return;
+    onViewportCenterChange({ x: -xVal + width / 2, y: -yVal + height / 2 });
+  };
+
   useEffect(() => {
-    const updateConstraints = () => {
-      if (containerRef.current) {
-        const { width, height } = containerRef.current.getBoundingClientRect();
-        // Calculamos los límites para que el canvas no se escape de la pantalla
-        setConstraints({
-          left: -(CANVAS_SIZE - width),
-          top: -(CANVAS_SIZE - height),
-          right: 0,
-          bottom: 0,
-        });
-      }
+    if (!containerRef.current) return;
+
+    const updateConstraints = (width: number, height: number) => {
+      // Guardamos el tamaño para poder calcular el centro de la vista
+      containerSizeRef.current = { width, height };
+
+      // Calculamos los límites para que el canvas no se escape de la pantalla
+      setConstraints({
+        left: -(CANVAS_SIZE - width),
+        top: -(CANVAS_SIZE - height),
+        right: 0,
+        bottom: 0,
+      });
+
+      // Reportamos el centro a quien lo necesite
+      reportCenter(x.get(), y.get());
     };
-    updateConstraints();
-    window.addEventListener("resize", updateConstraints);
-    return () => window.removeEventListener("resize", updateConstraints);
-  }, []);
+
+    // Usamos ResizeObserver para detectar cuando el container ya tiene tamaño.
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      updateConstraints(width, height);
+    });
+
+    ro.observe(containerRef.current);
+
+    // Fallback en caso de navegadores sin ResizeObserver o si no se dispara.
+    const handleResize = () => {
+      if (!containerRef.current) return;
+      const { width, height } = containerRef.current.getBoundingClientRect();
+      updateConstraints(width, height);
+    };
+
+    window.addEventListener("resize", handleResize);
+    handleResize();
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []); // x e y son referencias estables de useMotionValue
+
+  useEffect(() => {
+    // Cuando la cámara se mueve (x/y), recalculamos el centro de la vista
+    const unsubscribeX = x.onChange((val) => reportCenter(val, y.get()));
+    const unsubscribeY = y.onChange((val) => reportCenter(x.get(), val));
+    return () => {
+      unsubscribeX();
+      unsubscribeY();
+    };
+  }, []); // x e y son referencias estables de useMotionValue
 
   return (
     // Contenedor principal (la "ventana" de la pantalla)
@@ -57,7 +107,7 @@ export const WorkspaceCanvas: React.FC<{ children: React.ReactNode }> = ({ child
           backgroundSize: '40px 40px'
         }}
         // Empezamos enfocando el centro del canvas, no la esquina superior izquierda
-        initial={{ x: -(CANVAS_SIZE / 2) + 500, y: -(CANVAS_SIZE / 2) + 400 }}
+        initial={{ x: initialX, y: initialY }}
         // Quitamos el pt-40 y aseguramos que es relative para que los widgets usen absolute
         className="relative cursor-grab active:cursor-grabbing"
       >
