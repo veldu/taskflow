@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
+import { AIInputBar } from '../ui/AIInputBar';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 export const MainLayout = () => {
@@ -82,6 +83,14 @@ export const MainLayout = () => {
         <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
           <WorkspaceView onViewportCenterChange={setViewportCenter} />
         </main>
+
+        <AIInputBar 
+          isSidebarOpen={isSidebarOpen} 
+          onSubmit={(text) => {
+            console.log("Comando de IA:", text);
+            // TODO: Integrar lógica de IA
+          }} 
+        />
       </div>
 
       {/* --- MODAL GLOBAL DE CONFIRMACIÓN --- */}

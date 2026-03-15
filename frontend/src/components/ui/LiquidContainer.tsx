@@ -4,6 +4,7 @@ import { motion, type HTMLMotionProps } from "framer-motion";
 interface LiquidContainerProps extends HTMLMotionProps<"div"> {
   children: React.ReactNode;
   className?: string;
+  contentClassName?: string;
   isInteractive?: boolean;
   as?: "div" | "button" | "section" | "article";
 }
@@ -12,6 +13,7 @@ interface LiquidContainerProps extends HTMLMotionProps<"div"> {
 export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerProps>(({
   children,
   className = "",
+  contentClassName = "",
   isInteractive = false,
   as = "div",
   ...props
@@ -39,7 +41,7 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
     >
       <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-60 pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-b from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-      <div className="relative z-10">
+      <div className={`relative z-10 ${contentClassName}`}>
         {children}
       </div>
     </Component>
