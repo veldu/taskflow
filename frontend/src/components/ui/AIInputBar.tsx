@@ -53,21 +53,21 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
         } -translate-x-1/2 transform pointer-events-auto`}
       style={{ bottom: '2rem' }}
     >
-    <LiquidContainer
-      className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
-      contentClassName="w-full h-full px-5 py-[12px] flex items-center"
-    >
-      <textarea
-        ref={inputRef}
-        rows={1}
-        value={inputValue}
-        onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        placeholder="Describe tu necesidad (ej: 'Organizar un viaje')..."
-        className="w-full bg-transparent border-none outline-none text-[var(--text-primary)] placeholder-[var(--text-secondary)] text-[14px] font-medium focus:ring-0 resize-none overflow-y-auto custom-scrollbar"
-        style={{ height: '20px', lineHeight: '20px' }}
-      />
-    </LiquidContainer>
+      <LiquidContainer
+        className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
+        contentClassName="w-full h-full px-5 py-[12px] flex items-center"
+      >
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={inputValue}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          placeholder="Describe your needs..."
+          className="w-full bg-transparent border-none outline-none text-[var(--text-primary)] placeholder-[var(--text-secondary)] text-[14px] font-medium focus:ring-0 resize-none overflow-y-auto custom-scrollbar"
+          style={{ height: '20px', lineHeight: '20px' }}
+        />
+      </LiquidContainer>
 
       <LiquidContainer
         as="button"

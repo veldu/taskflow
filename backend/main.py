@@ -2,8 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api import widgets
 from app.api import workspaces
+from app.api import ai_input
 from contextlib import asynccontextmanager
 from sqlmodel import SQLModel
+from sqlalchemy import text
 from app.db.database import engine
 from app.db import models
 
@@ -15,6 +17,16 @@ async def lifespan(app: FastAPI):
         # Crea las tablas si no existen en taskflow.db
         await conn.run_sync(SQLModel.metadata.create_all)
     print("Base de datos lista.")
+    
+    # Purgar widgets archivados hace más de 7 días (hard-delete automático)
+    async with engine.begin() as conn:
+        result = await conn.execute(
+            text("DELETE FROM widget WHERE is_archived = 1 AND updated_at < datetime('now', '-7 days')")
+        )
+        if result.rowcount > 0:
+            print(f"Auto-purge: {result.rowcount} widget(s) archivado(s) eliminados definitivamente (>7 días).")
+        else:
+            print("Auto-purge: No hay widgets obsoletos que purgar.")
     
     yield # Aquí FastAPI empieza a recibir tráfico
     
@@ -35,6 +47,7 @@ app.add_middleware(
 
 app.include_router(widgets.router, prefix="/api/widgets")
 app.include_router(workspaces.router, prefix="/api/workspaces")
+app.include_router(ai_input.router, prefix="/api/ai_input")
 
 @app.get("/")
 async def root():

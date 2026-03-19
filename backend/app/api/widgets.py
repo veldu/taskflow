@@ -79,3 +79,30 @@ async def update_widget_config(
     await session.commit()
     await session.refresh(widget)
     return widget
+
+@router.patch("/{widget_id}/restore")
+async def restore_widget(
+    widget_id: str,
+    session: AsyncSession = Depends(get_session)
+):
+    """Restaura un widget archivado (Soft Delete → Undo)."""
+    widget = await session.get(Widget, widget_id)
+    if not widget:
+        raise HTTPException(status_code=404, detail="Widget no encontrado")
+    
+    widget.is_archived = False
+    session.add(widget)
+    await session.commit()
+    await session.refresh(widget)
+    
+    return {
+        "status": "success",
+        "widget": {
+            "id": widget.id,
+            "type": widget.type,
+            "name": widget.name,
+            "config": widget.config,
+            "layout": widget.layout,
+            "workspace_id": widget.workspace_id
+        }
+    }

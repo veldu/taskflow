@@ -12,6 +12,12 @@ from app.schemas.workspace import WorkspaceCreate, WorkspaceRead, WorkspaceUpdat
 
 router = APIRouter()
 
+def _filter_archived(workspaces):
+    """Filtra widgets archivados de cada workspace cargado en memoria."""
+    for ws in workspaces:
+        ws.widgets = [w for w in ws.widgets if not w.is_archived]
+    return workspaces
+
 @router.get("/", response_model=List[WorkspaceRead])
 async def get_all_workspaces(session: AsyncSession = Depends(get_session)):
     """Obtiene la lista de todos los workspaces con sus widgets."""
@@ -21,7 +27,7 @@ async def get_all_workspaces(session: AsyncSession = Depends(get_session)):
         .order_by(Workspace.is_pinned.desc(), Workspace.created_at)
     )
     result = await session.execute(statement)
-    return result.scalars().all()
+    return _filter_archived(result.scalars().all())
 
 @router.patch("/{workspace_id}", response_model=WorkspaceRead)
 async def update_workspace(
@@ -60,6 +66,7 @@ async def update_workspace(
     if not workspace_with_widgets:
         raise HTTPException(status_code=404, detail="Workspace no encontrado")
 
+    _filter_archived([workspace_with_widgets])
     return workspace_with_widgets
 
 @router.post("/", response_model=WorkspaceRead)
@@ -96,7 +103,8 @@ async def get_workspace(workspace_id: str, session: AsyncSession = Depends(get_s
     
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace no encontrado")
-        
+
+    _filter_archived([workspace])
     return workspace
 
 @router.delete("/{workspace_id}")

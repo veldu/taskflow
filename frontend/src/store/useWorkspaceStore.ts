@@ -33,6 +33,8 @@ export type WorkspaceStore = {
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
+  applyAIOperation: (operation: string, widgetId: string, patch: Record<string, any>) => void;
+  restoreWidget: (widgetId: string) => Promise<void>;
 };
 
 // Helper para crear un nuevo objeto de workspace basado en el anterior.
@@ -110,7 +112,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         const res = await fetch(`${BASE_API}/workspaces/`);
         if (!res.ok) throw new Error(`Error cargando workspaces: ${res.status}`);
         const workspaces: Workspace[] = await res.json();
-        set({ workspaces, activeWorkspaceId: workspaces[0]?.id ?? null, isLoading: false });
+        set((state) => {
+          const stillExists = workspaces.some(ws => ws.id === state.activeWorkspaceId);
+          const activeWorkspaceId = stillExists ? state.activeWorkspaceId : (workspaces[0]?.id ?? null);
+          return { workspaces, activeWorkspaceId, isLoading: false };
+        });
       } catch (error: any) {
         console.error(error);
         set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
@@ -287,6 +293,126 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
         return { ...w, config: updatedConfig };
       });
+    },
+
+    // Aplica los cambios de IA de forma optimista
+    applyAIOperation: (operation: string, widgetId: string, patch: Record<string, any>) => {
+      const activeId = get().activeWorkspaceId;
+      if (!activeId) return;
+
+      if (operation === 'CREATE') {
+        // En una creación ideal el backend devuelve el objeto completo,
+        // pero aquí inferimos valores por defecto.
+        const newWidget: WidgetInstance = {
+          id: widgetId,
+          type: patch.type || 'notes',
+          name: patch.title || 'Nueva Nota',
+          config: { content: patch.content || '' },
+          layout: { x: 500, y: 400, w: 550, h: 600, zIndex: 100 }
+        };
+
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) =>
+            ws.id === activeId ? { ...ws, widgets: [...ws.widgets, newWidget] } : ws
+          ),
+        }));
+      } else if (operation === 'UPDATE') {
+        updateWidgetInStore(widgetId, (w) => {
+          const newConfig = { ...w.config };
+          if (patch.content !== undefined) newConfig.content = patch.content;
+
+          return {
+            ...w,
+            name: patch.title ?? w.name,
+            config: newConfig
+          };
+        });
+      } else if (operation === 'DELETE' || operation === 'ARCHIVE') {
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) => ({
+            ...ws,
+            widgets: ws.widgets.filter((w) => w.id !== widgetId),
+          })),
+        }));
+      } else if (operation === 'BULK_DELETE' || operation === 'BULK_ARCHIVE') {
+        const targetType = patch.target_type || patch.type || 'all';
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) => ({
+            ...ws,
+            widgets: ws.widgets.filter((w) =>
+              targetType === 'all' ? false : w.type !== targetType
+            ),
+          })),
+        }));
+      } else if (operation === 'BULK_UPDATE') {
+        const targetType = patch.target_type;
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) => ({
+            ...ws,
+            widgets: ws.widgets.map((w) => {
+              if (targetType !== 'all' && w.type !== targetType) return w;
+              return {
+                ...w,
+                name: patch.title ?? w.name,
+                config: {
+                  ...w.config,
+                  ...(patch.content !== undefined ? { content: patch.content } : {}),
+                },
+              };
+            }),
+          })),
+        }));
+      } else if (operation === 'RESTORE') {
+        // Reinyectar widget restaurado al workspace activo
+        const restoredWidget: WidgetInstance = {
+          id: widgetId,
+          type: patch.type || 'notes',
+          name: patch.title || 'Widget Restaurado',
+          config: { content: patch.content || '' },
+          layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
+        };
+
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) =>
+            ws.id === activeId ? { ...ws, widgets: [...ws.widgets, restoredWidget] } : ws
+          ),
+        }));
+      } else if (operation === 'BULK_RESTORE') {
+        // Dado que un Bulk Restore restaura múltiples widgets cuyos estados y configuraciones
+        // desconocemos localmente, solicitamos hacer un reload completo desde el backend
+        get().loadWorkspaces();
+      }
+    },
+
+    // Restaura un widget archivado (Undo de Soft-Delete)
+    restoreWidget: async (widgetId: string) => {
+      try {
+        const res = await fetch(`${BASE_API}/widgets/${widgetId}/restore`, {
+          method: 'PATCH',
+        });
+        if (!res.ok) throw new Error(`Error restaurando widget: ${res.status}`);
+        const data = await res.json();
+        const w = data.widget;
+
+        const restoredWidget: WidgetInstance = {
+          id: w.id,
+          type: w.type,
+          name: w.name,
+          config: w.config,
+          layout: w.layout,
+          workspace_id: w.workspace_id,
+        };
+
+        set((state) => ({
+          workspaces: state.workspaces.map((ws) =>
+            ws.id === w.workspace_id
+              ? { ...ws, widgets: [...ws.widgets, restoredWidget] }
+              : ws
+          ),
+        }));
+      } catch (error) {
+        console.error('Error restaurando widget', error);
+      }
     },
   };
 });

@@ -17,6 +17,9 @@ pydantic-settings==2.7.1
 # Validación de datos core
 pydantic==2.12.5
 
+# Fuzzy Matching rápido y nativo
+rapidfuzz==3.6.1
+
 # --- Base de Datos (El "Sweet Spot") ---
 # ORM que une SQL y Pydantic
 sqlmodel==0.0.31

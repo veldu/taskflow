@@ -19,6 +19,21 @@ class Workspace(SQLModel, table=True):
         back_populates="workspace", 
         sa_relationship_kwargs={"cascade": "all, delete-orphan"}
     )
+    chat_history: List["ChatHistory"] = Relationship(
+        back_populates="workspace",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan", "order_by": "ChatHistory.created_at"}
+    )
+
+
+# --- CHAT HISTORY ---
+class ChatHistory(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    user_prompt: str
+    ai_action: str = Field(description="JSON summary of tool call, e.g. {'tool': 'UpdateNoteTool', 'target': 'Patria'}")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    
+    workspace: Optional[Workspace] = Relationship(back_populates="chat_history")
 
 
 # --- WIDGET ---
@@ -33,6 +48,12 @@ class Widget(SQLModel, table=True):
     layout: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # config: {title, color_theme, columns...}
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    
+    # Timestamps para purga automática
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    
+    # Soft Delete flag
+    is_archived: bool = Field(default=False, index=True)
     
     # Relación inversa
     workspace: Optional[Workspace] = Relationship(back_populates="widgets")

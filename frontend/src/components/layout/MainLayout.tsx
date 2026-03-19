@@ -1,14 +1,15 @@
 // Ruta: /frontend/src/components/layout/MainLayout.tsx
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { Trash2 } from 'lucide-react'; // Importamos para el modal
+import { Trash2 } from 'lucide-react';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
+import { UndoToast } from '../ui/UndoToast';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 export const MainLayout = () => {
@@ -29,6 +30,16 @@ export const MainLayout = () => {
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
   const addWidget = useWorkspaceStore((state) => state.addWidget);
+  const applyAIOperation = useWorkspaceStore((state) => state.applyAIOperation);
+  const restoreWidget = useWorkspaceStore((state) => state.restoreWidget);
+
+  // Estado para el Toast de Undo (Soft-Delete)
+  const [undoToast, setUndoToast] = useState<{
+    message: string;
+    widgetIds: string[];
+  } | null>(null);
+
+  const dismissToast = useCallback(() => setUndoToast(null), []);
 
   // 1. CARGA INICIAL
   useEffect(() => {
@@ -86,9 +97,55 @@ export const MainLayout = () => {
 
         <AIInputBar 
           isSidebarOpen={isSidebarOpen} 
-          onSubmit={(text) => {
+          onSubmit={async (text) => {
             console.log("Comando de IA:", text);
-            // TODO: Integrar lógica de IA
+            if (!activeWorkspaceId) {
+              console.error("No hay workspace activo para inyectar comandos IA.");
+              return;
+            }
+            try {
+              const res = await fetch('http://localhost:8000/api/ai_input', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: text, workspace_id: activeWorkspaceId })
+              });
+              const data = await res.json();
+              console.log("AI Response:", data);
+              if (data.status === 'success') {
+                // Actualización Optimista de la UI iterando sobre el array de mutaciones
+                if (Array.isArray(data.mutations)) {
+                  const deletedIds: string[] = [];
+                  let isBulkDelete = false;
+
+                  data.mutations.forEach((mut: any) => {
+                    applyAIOperation(mut.operation, mut.widget_id, mut.patch);
+                    
+                    if (mut.operation === 'DELETE' || mut.operation === 'ARCHIVE') {
+                      deletedIds.push(mut.widget_id);
+                    } else if (mut.operation === 'BULK_DELETE' || mut.operation === 'BULK_ARCHIVE') {
+                      isBulkDelete = true;
+                    }
+                  });
+
+                  // Mostrar toast de Undo agrupado si hubo borrados
+                  if (isBulkDelete) {
+                    setUndoToast({
+                      message: 'Widgets eliminados',
+                      widgetIds: [], // Bulk: reload completo en caso de restore
+                    });
+                  } else if (deletedIds.length > 0) {
+                    setUndoToast({
+                      message: deletedIds.length > 1 ? 'Widgets eliminados' : 'Widget eliminado',
+                      widgetIds: deletedIds,
+                    });
+                  }
+                }
+              } else {
+                console.error("AI Error:", data.error_message);
+              }
+            } catch (err) {
+              console.error("Failed to connect to AI backend:", err);
+            }
           }} 
         />
       </div>
@@ -110,6 +167,28 @@ export const MainLayout = () => {
         onClose={() => setIsWidgetSelectorOpen(false)}
         onSelect={handleAddWidget}
       />
+
+      {/* --- TOAST DE UNDO (SOFT DELETE) --- */}
+      <AnimatePresence>
+        {undoToast && (
+          <UndoToast
+            isSidebarOpen={isSidebarOpen}
+            message={undoToast.message}
+            onUndo={async () => {
+              // Restaurar cada widget borrado
+              for (const id of undoToast.widgetIds) {
+                await restoreWidget(id);
+              }
+              // Si fue BULK y no tenemos IDs, reload completo
+              if (undoToast.widgetIds.length === 0) {
+                await loadWorkspaces();
+              }
+              setUndoToast(null);
+            }}
+            onDismiss={dismissToast}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
