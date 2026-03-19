@@ -48,11 +48,12 @@ class UpdateNoteContentTool(BaseToolCall):
         default=None,
         description="CRITICAL: If there is a CURRENTLY FOCUSED WIDGET and the user's request is ambiguous (e.g., 'write a poem', 'summarize', 'delete it'), you MUST fill this field with its UUID."
     )
-    widget_name: str = Field(
+    widget_name: Optional[str] = Field(
+        default=None,
         description="Fill this ONLY if you don't have a widget_id or if the user explicitly names a different note."
     )
     action: Literal["append", "replace", "clear"] = Field(
-        description="If the focused note already has content and the user asks to 'add' or 'write' something, default to 'append' to avoid destroying existing text, UNLESS the user implies replacing it."
+        description="Use 'replace' when the user asks to improve, rewrite, enhance, redo, or generate NEW full content for the note. Use 'append' ONLY when the user explicitly asks to ADD something at the end (e.g., 'add a paragraph about X'). Use 'clear' to erase all content. When in doubt, default to 'replace'."
     )
     content: str = Field(
         default="", 

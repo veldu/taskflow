@@ -27,6 +27,9 @@ sqlmodel==0.0.31
 aiosqlite==0.21.0
 greenlet==3.2.5
 
+# --- Conversión Markdown → HTML (Para inyectar contenido de IA en TipTap) ---
+markdown==3.9
+
 # --- Procesamiento de Documentos (RAG / Editor) ---
 # Librería (C++) para leer PDFs y extraer texto limpio
 PyMuPDF==1.26.5

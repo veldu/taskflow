@@ -1,31 +1,12 @@
 import json
 from typing import List, Dict, Any, Optional
 
-def _format_history_block(chat_history: List[Dict[str, str]]) -> str:
-    if not chat_history:
-        return ""
-    
-    lines = ["", "[RECENT ACTION HISTORY - For context only, do NOT imitate this format in your response]"]
-    for entry in chat_history:
-        lines.append(f"- User: \"{entry['user_prompt']}\" → AI Action: {entry['ai_action']}")
-    lines.append("[END HISTORY]")
-    return "\n".join(lines)
-
-def build_system_prompt(
-    tools_schema: Dict[str, Any], 
-    active_context: str,
-    chat_history: Optional[List[Dict[str, str]]] = None
-) -> str:
-    history_block = _format_history_block(chat_history) if chat_history else ""
-    
+def _build_base_rules(tools_schema: Dict[str, Any]) -> str:
     return f"""You are TaskFlow AI, an intelligent agent managing a productivity dashboard.
 You must use the provided tools to fulfill the user's request. 
 
 AVAILABLE TOOLS (JSON Schema format):
 {json.dumps(tools_schema, indent=2)}
-
-{active_context}
-{history_block}
 
 CRITICAL RULES:
 1. You must ALWAYS output a valid JSON array containing one or more tool objects. [{{...}}, {{...}}]
@@ -38,6 +19,76 @@ CRITICAL RULES:
 8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
+
+def _build_focus_context(focused_w: Any) -> str:
+    content = focused_w.config.get("content", "") if isinstance(focused_w.config, dict) else ""
+    return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id})
+[ CONTENT START ]
+{content}
+[ CONTENT END ]
+
+[!] EDITOR'S LICENSE & GRAVITY RULE:
+You are actively focused on editing the widget above. You possess FULL CREATIVE LICENSE. Be bold, proactive, and extensive.
+- Assume ALL vague commands ("write a poem", "summarize", "delete it") are strictly targeting this widget UUID.
+- ONLY manage or create a NEW widget if the user explicitly says "create a new note".
+- When writing content, you MUST produce VISUALLY RICH Markdown. Use a DIVERSE MIX of these elements:
+  * # for the main title, ## for sections, ### for subsections (vary heading levels!)
+  * **bold** for key terms and important concepts
+  * *italic* for emphasis, foreign words, or subtle highlights
+  * Bullet lists (- item) and numbered lists (1. item) to organize information
+  * > blockquotes for notable quotes, definitions, or callouts
+  * `inline code` for technical terms
+  * --- horizontal rules to separate major sections
+  * Combine them! e.g. a paragraph, then a list, then a quote, then another paragraph
+- NEVER write walls of plain paragraphs. Always break content into varied visual blocks."""
+
+def _build_minimap(widgets: List[Any], exclude_id: Optional[str] = None) -> str:
+    active_context = "CURRENT WIDGETS IN WORKSPACE (Mini-Map):\n"
+    count = 0
+    for w in widgets:
+        if exclude_id and str(w.id) == exclude_id:
+            continue
+        count += 1
+        content = w.config.get("content", "") if isinstance(w.config, dict) else ""
+        clean_content = content.replace('\n', ' ').replace('\r', '') 
+        preview = clean_content[:100] + ("..." if len(clean_content) > 100 else "")
+        active_context += f'- "{w.name}" (Type: {w.type}, ID: {w.id}, Content preview: "{preview}")\n'
+    
+    if count == 0:
+        return "CURRENT WIDGETS IN WORKSPACE: None"
+    return active_context
+
+def _format_history_block(chat_history: List[Dict[str, str]]) -> str:
+    if not chat_history:
+        return ""
+    lines = ["", "[RECENT ACTION HISTORY - For context only, do NOT imitate this format in your response]"]
+    for entry in chat_history:
+        lines.append(f"- User: \"{entry['user_prompt']}\" → AI Action: {entry['ai_action']}")
+    lines.append("[END HISTORY]")
+    return "\n".join(lines)
+
+def build_system_prompt(
+    tools_schema: Dict[str, Any], 
+    widgets: List[Any],
+    focused_widget_id: Optional[str] = None,
+    chat_history: Optional[List[Dict[str, str]]] = None
+) -> str:
+    parts = [_build_base_rules(tools_schema)]
+    
+    if focused_widget_id:
+        focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)
+        if focused_w:
+            parts.append(_build_focus_context(focused_w))
+            parts.append(_build_minimap(widgets, exclude_id=focused_widget_id))
+        else:
+            parts.append(_build_minimap(widgets))
+    else:
+        parts.append(_build_minimap(widgets))
+        
+    if chat_history:
+        parts.append(_format_history_block(chat_history))
+        
+    return "\n\n".join(parts)
 
 def build_retry_message(error_msg: str) -> str:
     return (

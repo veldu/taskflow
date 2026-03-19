@@ -4,6 +4,7 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from rapidfuzz import process, fuzz
+import markdown
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -39,9 +40,15 @@ class AIOrchestrator:
         except Exception as e:
             raise ValueError(f"Invalid JSON array format or Schema validation failed: {str(e)}\nRaw Response: {text_response}")
 
-    async def _generate_with_retry(self, user_prompt: str, active_context: str, chat_history: List[Dict[str, str]] = None) -> ToolCallList:
+    async def _generate_with_retry(
+        self, 
+        user_prompt: str, 
+        widgets: List[Widget],
+        focused_widget_id: Optional[str] = None,
+        chat_history: List[Dict[str, str]] = None
+    ) -> ToolCallList:
         tools_schema = ToolCallList.model_json_schema()
-        system_prompt = prompts.build_system_prompt(tools_schema, active_context, chat_history)
+        system_prompt = prompts.build_system_prompt(tools_schema, widgets, focused_widget_id, chat_history)
         
         messages = [
             {"role": "system", "content": system_prompt},
@@ -50,7 +57,7 @@ class AIOrchestrator:
         
         try:
             logger.info("Orchestrator: Solicitando generación al LLM (Intento 1)...")
-            response_text = await engine.generate_response(messages)
+            response_text = await engine.generate_response(messages, max_tokens=4096)
             logger.info(f"Orchestrator: Respuesta raw de la IA:\n{response_text}")
             
             return self._parse_and_validate(response_text)
@@ -59,7 +66,7 @@ class AIOrchestrator:
             messages.append({"role": "assistant", "content": response_text})
             messages.append({"role": "user", "content": prompts.build_retry_message(str(e))})
             
-            response_text2 = await engine.generate_response(messages)
+            response_text2 = await engine.generate_response(messages, max_tokens=4096)
             logger.info(f"Orchestrator: Respuesta raw (Intento 2):\n{response_text2}")
             return self._parse_and_validate(response_text2)
 
@@ -107,10 +114,12 @@ class AIOrchestrator:
             w = next((w for w in widgets if str(w.id) == tool_widget_id), None)
             if w:
                 return w
+            # ID was provided but not found - raise clear error
+            raise SemanticValidationError(f"Widget con ID '{tool_widget_id}' no encontrado en el workspace actual.")
         
         if tool_widget_name:
             return self._fuzzy_match(tool_widget_name, widgets)
-            
+        
         raise SemanticValidationError("No se especificó un destino válido para la operación.")
 
     async def process_user_intent(
@@ -122,38 +131,27 @@ class AIOrchestrator:
         focused_widget_id: Optional[str] = None
     ) -> Dict[str, Any]:
         
-        # 1. Recuperar contexto ligero del estado activo para inyectar en el prompt
+        print(f"[ORCHESTRATOR] Modo: {'🎯 FOCO (' + focused_widget_id + ')' if focused_widget_id else '🌍 GLOBAL'}")
+        logger.info(f"Orchestrator: Modo {'FOCO (' + focused_widget_id + ')' if focused_widget_id else 'GLOBAL'}")
+        # 1. Recuperar contexto ligero del estado activo para inyectar en el prompt mediante el patrón Builder Modulares
         widgets = await self._get_widgets(session, workspace_id, archived=False)
-        active_context = ""
-        focused_node_context = ""
-
-        if focused_widget_id:
-            focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)
-            if focused_w:
-                content = focused_w.config.get("content", "") if isinstance(focused_w.config, dict) else ""
-                snippet = content[:100] + ("..." if len(content) > 100 else "")
-                focused_node_context = f"""🎯 CURRENTLY FOCUSED WIDGET:
-- Name: "{focused_w.name}"
-- ID: "{focused_w.id}"
-- Content Preview: "{snippet}"
-[!] GRAVITY RULE: The user's screen is totally focused on this widget. Assume ALL vague/ambiguous commands (like "write a poem", "close", "delete", "summarize") are STRICTLY targeting this ID. ONLY create a new widget if the user explicitly says "create" or "new"."""
-                
-        if widgets:
-            active_context = "CURRENT WIDGETS IN WORKSPACE:\n"
-            for w in widgets:
-                content = w.config.get("content", "") if isinstance(w.config, dict) else ""
-                preview = content[:100] + ("..." if len(content) > 100 else "")
-                active_context += f'- "{w.name}" (Type: {w.type}, Content preview: "{preview}")\n'
-        else:
-            active_context = "CURRENT WIDGETS IN WORKSPACE: None"
-
-        if focused_node_context:
-            active_context = focused_node_context + "\n\n" + active_context
         
-        tool_call_list = await self._generate_with_retry(user_prompt, active_context, chat_history)
+        tool_call_list = await self._generate_with_retry(user_prompt, widgets, focused_widget_id, chat_history)
         mutations = []
 
         for tool in tool_call_list.root:
+            print(f"[ORCHESTRATOR] Tool: {type(tool).__name__} | widget_id={getattr(tool, 'widget_id', 'N/A')} | widget_name={getattr(tool, 'widget_name', 'N/A')}")
+            
+            # Fallback defensivo: Si estamos en modo FOCO y la herramienta no tiene destino, inyectar el ID enfocado
+            if focused_widget_id and hasattr(tool, 'widget_id') and not getattr(tool, 'widget_id', None) and not getattr(tool, 'widget_name', None):
+                tool.widget_id = focused_widget_id
+                print(f"[ORCHESTRATOR] Fallback: Inyectado focused_widget_id={focused_widget_id}")
+            
+            # Convertir Markdown crudo de la IA a HTML para que TipTap lo renderice correctamente
+            if hasattr(tool, "content") and isinstance(tool.content, str) and tool.content:
+                tool.content = markdown.markdown(tool.content, extensions=['fenced_code', 'tables'])
+            if hasattr(tool, "initial_content") and isinstance(tool.initial_content, str) and tool.initial_content:
+                tool.initial_content = markdown.markdown(tool.initial_content, extensions=['fenced_code', 'tables'])
             try:
                 if isinstance(tool, ManageWidgetTool):
                     if tool.action == "create":
