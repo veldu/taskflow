@@ -1,7 +1,9 @@
 // Ruta: /frontend/src/components/ui/AIInputBar.tsx
 import React, { useState, useRef, useEffect } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Globe, StickyNote, X } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
 
 interface AIInputBarProps {
   isSidebarOpen: boolean;
@@ -11,6 +13,19 @@ interface AIInputBarProps {
 export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit }) => {
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const focusedWidgetId = useWorkspaceStore((state) => state.focusedWidgetId);
+  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
+  
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  
+  const focusedWidget = workspaces
+    .find((w) => w.id === activeWorkspaceId)
+    ?.widgets.find((w) => w.id === focusedWidgetId);
+    
+  const FocusedIcon = focusedWidget 
+    ? WIDGET_CATALOG.find(def => def.type === focusedWidget.type)?.icon || StickyNote
+    : null;
 
   const handleSubmit = () => {
     if (inputValue.trim() && onSubmit) {
@@ -53,6 +68,31 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
         } -translate-x-1/2 transform pointer-events-auto`}
       style={{ bottom: '2rem' }}
     >
+      {/* Botón Izquierdo - Focus Indicator */}
+      <LiquidContainer
+        as="button"
+        isInteractive
+        onClick={() => {
+          if (focusedWidgetId) {
+            setFocusedWidgetId(null);
+          }
+        }}
+        className={`flex items-center justify-center w-[44px] h-[44px] rounded-[22px] shadow-lg flex-shrink-0 group transition-colors duration-300 ${
+          focusedWidgetId 
+            ? 'text-[rgb(var(--theme-r),var(--theme-g),var(--theme-b))] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]' 
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        {focusedWidgetId && FocusedIcon ? (
+          <div className="relative flex items-center justify-center">
+            <FocusedIcon size={18} strokeWidth={2.5} className="group-hover:opacity-0 transition-opacity duration-200" />
+            <X size={18} strokeWidth={2.5} className="absolute opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+          </div>
+        ) : (
+          <Globe size={18} strokeWidth={2.5} className="group-hover:-translate-y-[2px] transition-transform duration-300" />
+        )}
+      </LiquidContainer>
+
       <LiquidContainer
         className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
         contentClassName="w-full h-full px-5 py-[12px] flex items-center"

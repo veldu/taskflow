@@ -35,6 +35,7 @@ CRITICAL RULES:
 5. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
 6. Do NOT greet the user, explain your reasoning, or add any commentary.
 7. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
+8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 

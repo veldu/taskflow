@@ -1,7 +1,7 @@
 import json
 import re
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from rapidfuzz import process, fuzz
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,16 +102,42 @@ class AIOrchestrator:
             
         return best_match
 
+    def _resolve_target(self, tool_widget_id: Optional[str], tool_widget_name: Optional[str], widgets: List[Widget]) -> Widget:
+        if tool_widget_id:
+            w = next((w for w in widgets if str(w.id) == tool_widget_id), None)
+            if w:
+                return w
+        
+        if tool_widget_name:
+            return self._fuzzy_match(tool_widget_name, widgets)
+            
+        raise SemanticValidationError("No se especificó un destino válido para la operación.")
+
     async def process_user_intent(
         self, 
         user_prompt: str, 
         workspace_id: str,
         session: AsyncSession,
-        chat_history: List[Dict[str, str]] = None
+        chat_history: List[Dict[str, str]] = None,
+        focused_widget_id: Optional[str] = None
     ) -> Dict[str, Any]:
         
         # 1. Recuperar contexto ligero del estado activo para inyectar en el prompt
         widgets = await self._get_widgets(session, workspace_id, archived=False)
+        active_context = ""
+        focused_node_context = ""
+
+        if focused_widget_id:
+            focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)
+            if focused_w:
+                content = focused_w.config.get("content", "") if isinstance(focused_w.config, dict) else ""
+                snippet = content[:100] + ("..." if len(content) > 100 else "")
+                focused_node_context = f"""🎯 CURRENTLY FOCUSED WIDGET:
+- Name: "{focused_w.name}"
+- ID: "{focused_w.id}"
+- Content Preview: "{snippet}"
+[!] GRAVITY RULE: The user's screen is totally focused on this widget. Assume ALL vague/ambiguous commands (like "write a poem", "close", "delete", "summarize") are STRICTLY targeting this ID. ONLY create a new widget if the user explicitly says "create" or "new"."""
+                
         if widgets:
             active_context = "CURRENT WIDGETS IN WORKSPACE:\n"
             for w in widgets:
@@ -120,6 +146,9 @@ class AIOrchestrator:
                 active_context += f'- "{w.name}" (Type: {w.type}, Content preview: "{preview}")\n'
         else:
             active_context = "CURRENT WIDGETS IN WORKSPACE: None"
+
+        if focused_node_context:
+            active_context = focused_node_context + "\n\n" + active_context
         
         tool_call_list = await self._generate_with_retry(user_prompt, active_context, chat_history)
         mutations = []
@@ -162,7 +191,7 @@ class AIOrchestrator:
                                 "patch": {"type": tool.widget_type}
                             })
                         else:
-                            w = self._fuzzy_match(tool.widget_name, widgets)
+                            w = self._resolve_target(getattr(tool, 'widget_id', None), tool.widget_name, widgets)
                             w.is_archived = True
                             session.add(w)
                             await session.commit()
@@ -186,9 +215,9 @@ class AIOrchestrator:
                                 "patch": {"type": tool.widget_type}
                             })
                         else:
-                            if tool.widget_name:
+                            if getattr(tool, 'widget_id', None) or tool.widget_name:
                                 try:
-                                    w = self._fuzzy_match(tool.widget_name, archived)
+                                    w = self._resolve_target(getattr(tool, 'widget_id', None), tool.widget_name, archived)
                                 except SemanticValidationError:
                                     if archived:
                                         w = archived[0]
@@ -216,7 +245,7 @@ class AIOrchestrator:
 
                 elif isinstance(tool, RenameWidgetTool):
                     widgets = await self._get_widgets(session, workspace_id, archived=False)
-                    w = self._fuzzy_match(tool.widget_name, widgets)
+                    w = self._resolve_target(getattr(tool, 'widget_id', None), tool.widget_name, widgets)
                     w.name = tool.new_name
                     session.add(w)
                     await session.commit()
@@ -228,7 +257,7 @@ class AIOrchestrator:
 
                 elif isinstance(tool, UpdateNoteContentTool):
                     widgets = await self._get_widgets(session, workspace_id, archived=False)
-                    w = self._fuzzy_match(tool.widget_name, widgets)
+                    w = self._resolve_target(getattr(tool, 'widget_id', None), tool.widget_name, widgets)
                     
                     new_config = dict(w.config)
                     current_text = new_config.get("content", "")

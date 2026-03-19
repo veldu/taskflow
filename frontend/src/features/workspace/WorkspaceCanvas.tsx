@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
+import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 
 const CANVAS_SIZE = 4000;
 
@@ -17,6 +18,7 @@ export const WorkspaceCanvas: React.FC<{
   const x = useMotionValue(initialX);
   const y = useMotionValue(initialY);
   const controls = useDragControls();
+  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
 
   const reportCenter = (xVal: number, yVal: number) => {
     if (!onViewportCenterChange) return;
@@ -96,6 +98,7 @@ export const WorkspaceCanvas: React.FC<{
           // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)
           if (e.target === e.currentTarget) {
             controls.start(e.nativeEvent);
+            setFocusedWidgetId(null);
           }
         }}
         style={{

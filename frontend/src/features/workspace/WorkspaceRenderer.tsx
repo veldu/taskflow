@@ -3,7 +3,8 @@ import React, { useEffect } from 'react';
 import { motion, useDragControls, useMotionValue } from 'framer-motion';
 import { WidgetContainer } from '../../components/ui/WidgetContainer';
 import type { WidgetInstance, WidgetLayout } from '../../types/widget';
-import { NotesWidget } from '../notesWidget/NotesWidget';
+import { NotesWidget } from '../NotesWidget/NotesWidget';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
@@ -15,6 +16,8 @@ interface WorkspaceRendererProps {
 const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widget: WidgetInstance, onWidgetMove?: any, onWidgetConfigUpdate?: (id: string, newConfig: any) => void }) => {
   // Inicializamos el controlador de arrastre de Framer Motion
   const controls = useDragControls();
+  
+  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
 
   const x = widget.layout?.x ?? 0;
   const y = widget.layout?.y ?? 0;
@@ -40,6 +43,7 @@ const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widge
       dragElastic={0.1}
       dragPropagation={false}
       initial={false} 
+      onPointerDownCapture={() => setFocusedWidgetId(widget.id)}
       onDragEnd={(_event, info) => {
         if (onWidgetMove) {
           const newLayout: WidgetLayout = {

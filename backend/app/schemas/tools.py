@@ -13,6 +13,10 @@ class ManageWidgetTool(BaseToolCall):
     widget_type: Literal["notes"] = Field(
         description="El tipo de widget. (Solo 'notes' soportado actualmente)."
     )
+    widget_id: Optional[str] = Field(
+        default=None,
+        description="SOLO populado si la intención del usuario recae explícitamente sobre el widget enfocado (indicado en el system prompt). Si el usuario nombra OTRO widget, dejar vacío."
+    )
     widget_name: Optional[str] = Field(
         default=None,
         description="El nombre del widget objetivo. Si el prompt contiene exclusiones o negaciones, deduce el objetivo correcto basándote en el contexto proporcionado y copia su nombre EXACTO. Ignorar si apply_to_all es true."
@@ -28,6 +32,10 @@ class ManageWidgetTool(BaseToolCall):
 
 class RenameWidgetTool(BaseToolCall):
     tool_name: Literal["RenameWidgetTool"]
+    widget_id: Optional[str] = Field(
+        default=None,
+        description="SOLO populado si la intención del usuario recae explícitamente sobre el widget enfocado (indicado en el system prompt). Si el usuario nombra OTRO widget, dejar vacío."
+    )
     widget_name: str = Field(
         description="El nombre del widget objetivo a modificar. Si el prompt contiene exclusiones o negaciones, deduce el objetivo correcto basándote en el contexto proporcionado y copia su nombre EXACTO."
     )
@@ -36,10 +44,16 @@ class RenameWidgetTool(BaseToolCall):
 class UpdateNoteContentTool(BaseToolCall):
     """Herramienta hiper-específica y segura para editar el texto de una nota existente."""
     tool_name: Literal["UpdateNoteContentTool"]
-    widget_name: str = Field(
-        description="El nombre de la nota objetivo a modificar. Si el prompt contiene exclusiones o negaciones, deduce el objetivo correcto basándote en el contexto proporcionado y copia su nombre EXACTO."
+    widget_id: Optional[str] = Field(
+        default=None,
+        description="CRITICAL: If there is a CURRENTLY FOCUSED WIDGET and the user's request is ambiguous (e.g., 'write a poem', 'summarize', 'delete it'), you MUST fill this field with its UUID."
     )
-    action: Literal["append", "replace", "clear"]
+    widget_name: str = Field(
+        description="Fill this ONLY if you don't have a widget_id or if the user explicitly names a different note."
+    )
+    action: Literal["append", "replace", "clear"] = Field(
+        description="If the focused note already has content and the user asks to 'add' or 'write' something, default to 'append' to avoid destroying existing text, UNLESS the user implies replacing it."
+    )
     content: str = Field(
         default="", 
         description="El texto en Markdown. Obligatoriamente vacío ('') si la action es 'clear'."

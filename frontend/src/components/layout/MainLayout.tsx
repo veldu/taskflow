@@ -21,6 +21,7 @@ export const MainLayout = () => {
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const focusedWidgetId = useWorkspaceStore((state) => state.focusedWidgetId);
   const isLoading = useWorkspaceStore((state) => state.isLoading);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
@@ -107,7 +108,7 @@ export const MainLayout = () => {
               const res = await fetch('http://localhost:8000/api/ai_input', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: text, workspace_id: activeWorkspaceId })
+                body: JSON.stringify({ prompt: text, workspace_id: activeWorkspaceId, focused_widget_id: focusedWidgetId })
               });
               const data = await res.json();
               console.log("AI Response:", data);

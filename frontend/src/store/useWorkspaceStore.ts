@@ -21,10 +21,13 @@ export type WorkspaceStore = {
   isLoading: boolean;
   // Mensaje de error si algo falla en las llamadas a la API.
   error?: string;
+  // Widget enfocado actualmente por el usuario para contexto de IA
+  focusedWidgetId: string | null;
 
   // Actions
   loadWorkspaces: () => Promise<void>;
   setActiveWorkspace: (id: string | null) => void;
+  setFocusedWidgetId: (id: string | null) => void;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
@@ -99,8 +102,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
   return {
     workspaces: [],
     activeWorkspaceId: null,
+    focusedWidgetId: null,
     isLoading: false,
     error: undefined,
+
+    setFocusedWidgetId: (id: string | null) => set({ focusedWidgetId: id }),
 
     // --- CARGA / SELECCIÓN DE WORKSPACES ---
     // Trae la lista de workspaces desde el backend y establece el primero como activo.
@@ -127,7 +133,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     setActiveWorkspace: (id: string | null) => {
       // Aseguramos guardar cualquier cambio pendiente antes de cambiar de workspace
       flushPendingWidgetSaves();
-      set({ activeWorkspaceId: id });
+      set({ activeWorkspaceId: id, focusedWidgetId: null });
     },
 
     // Crea un nuevo workspace en el backend y lo añade al estado local.
@@ -158,6 +164,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       set((state) => ({
         workspaces: state.workspaces.filter((ws) => ws.id !== workspaceId),
         activeWorkspaceId: state.activeWorkspaceId === workspaceId ? state.workspaces[0]?.id ?? null : state.activeWorkspaceId,
+        focusedWidgetId: state.activeWorkspaceId === workspaceId ? null : state.focusedWidgetId,
       }));
 
       try {
@@ -333,17 +340,26 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
             ...ws,
             widgets: ws.widgets.filter((w) => w.id !== widgetId),
           })),
+          focusedWidgetId: state.focusedWidgetId === widgetId ? null : state.focusedWidgetId,
         }));
       } else if (operation === 'BULK_DELETE' || operation === 'BULK_ARCHIVE') {
         const targetType = patch.target_type || patch.type || 'all';
-        set((state) => ({
-          workspaces: state.workspaces.map((ws) => ({
-            ...ws,
-            widgets: ws.widgets.filter((w) =>
-              targetType === 'all' ? false : w.type !== targetType
-            ),
-          })),
-        }));
+        set((state) => {
+          const focusedWidget = state.focusedWidgetId ? 
+            state.workspaces.flatMap(ws => ws.widgets).find(w => w.id === state.focusedWidgetId) : null;
+          
+          const willDeleteFocused = focusedWidget && (targetType === 'all' || focusedWidget.type === targetType);
+
+          return {
+            workspaces: state.workspaces.map((ws) => ({
+              ...ws,
+              widgets: ws.widgets.filter((w) =>
+                targetType === 'all' ? false : w.type !== targetType
+              ),
+            })),
+            focusedWidgetId: willDeleteFocused ? null : state.focusedWidgetId,
+          };
+        });
       } else if (operation === 'BULK_UPDATE') {
         const targetType = patch.target_type;
         set((state) => ({
