@@ -12,6 +12,8 @@ import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
+const UNRECOGNIZED_AI_INTENT_MESSAGE = 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.';
+
 export const MainLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export const MainLayout = () => {
             console.log("Comando de IA:", text);
             if (!activeWorkspaceId) {
               console.error("No hay workspace activo para inyectar comandos IA.");
-              return;
+              return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
             }
             try {
               const res = await fetch('http://localhost:8000/api/ai_input', {
@@ -117,40 +119,45 @@ export const MainLayout = () => {
               });
               const data = await res.json();
               console.log("AI Response:", data);
-              if (data.status === 'success') {
+              const hasMutations = Array.isArray(data.mutations) && data.mutations.length > 0;
+
+              if (data.status === 'success' && hasMutations) {
                 // Actualización Optimista de la UI iterando sobre el array de mutaciones
-                if (Array.isArray(data.mutations)) {
-                  const deletedIds: string[] = [];
-                  let isBulkDelete = false;
+                const deletedIds: string[] = [];
+                let isBulkDelete = false;
 
-                  data.mutations.forEach((mut: any) => {
-                    applyAIOperation(mut.operation, mut.widget_id, mut.patch);
-                    
-                    if (mut.operation === 'DELETE' || mut.operation === 'ARCHIVE') {
-                      deletedIds.push(mut.widget_id);
-                    } else if (mut.operation === 'BULK_DELETE' || mut.operation === 'BULK_ARCHIVE') {
-                      isBulkDelete = true;
-                    }
-                  });
-
-                  // Mostrar toast de Undo agrupado si hubo borrados
-                  if (isBulkDelete) {
-                    setUndoToast({
-                      message: 'Widgets eliminados',
-                      widgetIds: [], // Bulk: reload completo en caso de restore
-                    });
-                  } else if (deletedIds.length > 0) {
-                    setUndoToast({
-                      message: deletedIds.length > 1 ? 'Widgets eliminados' : 'Widget eliminado',
-                      widgetIds: deletedIds,
-                    });
+                data.mutations.forEach((mut: any) => {
+                  applyAIOperation(mut.operation, mut.widget_id, mut.patch);
+                  
+                  if (mut.operation === 'DELETE' || mut.operation === 'ARCHIVE') {
+                    deletedIds.push(mut.widget_id);
+                  } else if (mut.operation === 'BULK_DELETE' || mut.operation === 'BULK_ARCHIVE') {
+                    isBulkDelete = true;
                   }
+                });
+
+                // Mostrar toast de Undo agrupado si hubo borrados
+                if (isBulkDelete) {
+                  setUndoToast({
+                    message: 'Widgets eliminados',
+                    widgetIds: [], // Bulk: reload completo en caso de restore
+                  });
+                } else if (deletedIds.length > 0) {
+                  setUndoToast({
+                    message: deletedIds.length > 1 ? 'Widgets eliminados' : 'Widget eliminado',
+                    widgetIds: deletedIds,
+                  });
                 }
-              } else {
+                return;
+              }
+
+              if (data.status === 'error' || !hasMutations) {
                 console.error("AI Error:", data.error_message);
+                return { unrecognizedMessage: data.error_message || UNRECOGNIZED_AI_INTENT_MESSAGE };
               }
             } catch (err) {
               console.error("Failed to connect to AI backend:", err);
+              return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
             }
           }} 
         />
