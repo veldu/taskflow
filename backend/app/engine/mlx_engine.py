@@ -122,5 +122,16 @@ class MLXEngine:
                 
             return response
 
+    async def warmup(self):
+        """
+        Ejecuta una inferencia mínima para precargar el modelo y reducir la latencia
+        del primer prompt real del usuario.
+        """
+        warmup_messages = [
+            {"role": "system", "content": "You are performing a model warmup. Reply with a single token."},
+            {"role": "user", "content": "Warm up."}
+        ]
+        await self.generate_response(warmup_messages, max_tokens=1, temperature=0.0)
+
 # Creamos y exportamos la instancia global (Singleton)
 engine = MLXEngine()

@@ -8,6 +8,7 @@ from sqlmodel import SQLModel
 from sqlalchemy import text
 from app.db.database import engine
 from app.db import models
+from app.engine.mlx_engine import engine as llm_engine
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,6 +28,13 @@ async def lifespan(app: FastAPI):
             print(f"Auto-purge: {result.rowcount} widget(s) archivado(s) eliminados definitivamente (>7 días).")
         else:
             print("Auto-purge: No hay widgets obsoletos que purgar.")
+
+    try:
+        print("Warm-up: precargando modelo de IA...")
+        await llm_engine.warmup()
+        print("Warm-up: modelo listo en memoria.")
+    except Exception as exc:
+        print(f"Warm-up: fallo al precargar el modelo ({exc}). La app seguirá arrancando.")
     
     yield # Aquí FastAPI empieza a recibir tráfico
     
