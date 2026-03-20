@@ -1,6 +1,8 @@
 import json
 import re
 import logging
+import uuid
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 from rapidfuzz import process, fuzz
@@ -9,7 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app.schemas.tools import (
-    ToolCallList, ManageWidgetTool, RenameWidgetTool, UpdateNoteContentTool
+    ToolCallList,
+    ManageWidgetTool,
+    RenameWidgetTool,
+    UpdateNoteContentTool,
+    ManageKanbanColumnTool,
+    ManageKanbanTaskTool,
 )
 from app.db.models import Widget
 from app.engine.mlx_engine import engine
@@ -33,6 +40,7 @@ class AIOrchestrator:
     ) -> Dict[str, float]:
         default_dimensions = {
             "notes": {"w": 550, "h": 600},
+            "kanban": {"w": 900, "h": 620},
         }
         dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
         center = viewport_center or {"x": 500, "y": 400}
@@ -144,6 +152,93 @@ class AIOrchestrator:
         
         raise SemanticValidationError("No se especificó un destino válido para la operación.")
 
+    async def _get_widget_by_id(
+        self,
+        session: AsyncSession,
+        workspace_id: str,
+        widget_id: str,
+        expected_type: Optional[str] = None,
+    ) -> Widget:
+        widget = await session.get(Widget, widget_id)
+        if not widget or widget.workspace_id != workspace_id or widget.is_archived:
+            raise SemanticValidationError(f"Widget con ID '{widget_id}' no encontrado en el workspace actual.")
+        if expected_type and widget.type != expected_type:
+            raise SemanticValidationError(
+                f"Widget con ID '{widget_id}' no es de tipo '{expected_type}', sino '{widget.type}'."
+            )
+        return widget
+
+    def _generate_kanban_column_id(self) -> str:
+        return str(uuid.uuid4())
+
+    def _generate_kanban_task_id(self) -> str:
+        return str(uuid.uuid4())
+
+    def _normalize_kanban_config(self, raw_config: Any) -> Dict[str, Any]:
+        if not isinstance(raw_config, dict):
+            raw_config = {}
+
+        tasks: Dict[str, Dict[str, Any]] = {}
+        raw_tasks = raw_config.get("tasks")
+        if isinstance(raw_tasks, dict):
+            for task_id, task in raw_tasks.items():
+                if not isinstance(task_id, str) or not isinstance(task, dict):
+                    continue
+                tasks[task_id] = {
+                    "id": task_id,
+                    "content": task.get("content") if isinstance(task.get("content"), str) else "",
+                    "createdAt": task.get("createdAt") if isinstance(task.get("createdAt"), str) else datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                }
+
+        columns: Dict[str, Dict[str, Any]] = {}
+        raw_columns = raw_config.get("columns")
+        if isinstance(raw_columns, dict):
+            for column_id, column in raw_columns.items():
+                if not isinstance(column_id, str) or not isinstance(column, dict):
+                    continue
+                raw_task_ids = column.get("taskIds") if isinstance(column.get("taskIds"), list) else []
+                columns[column_id] = {
+                    "id": column_id,
+                    "title": column.get("title") if isinstance(column.get("title"), str) and column.get("title").strip() else "Nueva columna",
+                    "taskIds": [task_id for task_id in raw_task_ids if isinstance(task_id, str) and task_id in tasks],
+                }
+
+        raw_order = raw_config.get("columnOrder") if isinstance(raw_config.get("columnOrder"), list) else []
+        column_order = [column_id for column_id in raw_order if isinstance(column_id, str) and column_id in columns]
+        for column_id in columns.keys():
+            if column_id not in column_order:
+                column_order.append(column_id)
+
+        if not column_order:
+            first_column_id = self._generate_kanban_column_id()
+            second_column_id = self._generate_kanban_column_id()
+            columns = {
+                first_column_id: {"id": first_column_id, "title": "Por hacer", "taskIds": []},
+                second_column_id: {"id": second_column_id, "title": "En progreso", "taskIds": []},
+            }
+            column_order = [first_column_id, second_column_id]
+
+        return {
+            "version": 1,
+            "columnOrder": column_order,
+            "columns": columns,
+            "tasks": tasks,
+        }
+
+    def _find_task_column_id(self, kanban_config: Dict[str, Any], task_id: str) -> Optional[str]:
+        columns = kanban_config.get("columns", {})
+        if not isinstance(columns, dict):
+            return None
+
+        for column_id, column in columns.items():
+            if not isinstance(column, dict):
+                continue
+            task_ids = column.get("taskIds") if isinstance(column.get("taskIds"), list) else []
+            if task_id in task_ids:
+                return column_id
+
+        return None
+
     async def process_user_intent(
         self, 
         user_prompt: str, 
@@ -170,10 +265,10 @@ class AIOrchestrator:
                 tool.widget_id = focused_widget_id
                 print(f"[ORCHESTRATOR] Fallback: Inyectado focused_widget_id={focused_widget_id}")
             
-            # Convertir Markdown crudo de la IA a HTML para que TipTap lo renderice correctamente
-            if hasattr(tool, "content") and isinstance(tool.content, str) and tool.content:
+            # Convertir Markdown crudo de la IA a HTML solo para notas.
+            if isinstance(tool, UpdateNoteContentTool) and isinstance(tool.content, str) and tool.content:
                 tool.content = markdown.markdown(tool.content, extensions=['fenced_code', 'tables'])
-            if hasattr(tool, "initial_content") and isinstance(tool.initial_content, str) and tool.initial_content:
+            if isinstance(tool, ManageWidgetTool) and isinstance(tool.initial_content, str) and tool.initial_content:
                 tool.initial_content = markdown.markdown(tool.initial_content, extensions=['fenced_code', 'tables'])
             try:
                 if isinstance(tool, ManageWidgetTool):
@@ -257,6 +352,7 @@ class AIOrchestrator:
                                 "patch": {
                                     "type": w.type,
                                     "title": w.name,
+                                    "config": w.config,
                                     "content": w.config.get("content", ""),
                                     "layout": w.layout
                                 }
@@ -297,6 +393,110 @@ class AIOrchestrator:
                         "operation": "UPDATE",
                         "widget_id": str(w.id),
                         "patch": {"content": new_text}
+                    })
+
+                elif isinstance(tool, ManageKanbanColumnTool):
+                    w = await self._get_widget_by_id(session, workspace_id, tool.widget_id, expected_type="kanban")
+                    kanban_config = self._normalize_kanban_config(w.config)
+                    columns = kanban_config["columns"]
+                    column_order = kanban_config["columnOrder"]
+
+                    if tool.action == "create":
+                        if not tool.title or not tool.title.strip():
+                            raise SemanticValidationError("Para crear una columna kanban se requiere un título.")
+                        column_id = self._generate_kanban_column_id()
+                        columns[column_id] = {
+                            "id": column_id,
+                            "title": tool.title.strip(),
+                            "taskIds": [],
+                        }
+                        column_order.append(column_id)
+                    elif tool.action == "rename":
+                        if not tool.column_id or tool.column_id not in columns:
+                            raise SemanticValidationError("La columna kanban objetivo no existe para renombrar.")
+                        if not tool.title or not tool.title.strip():
+                            raise SemanticValidationError("Para renombrar una columna kanban se requiere un título.")
+                        columns[tool.column_id]["title"] = tool.title.strip()
+                    elif tool.action == "delete":
+                        if not tool.column_id or tool.column_id not in columns:
+                            raise SemanticValidationError("La columna kanban objetivo no existe para borrar.")
+                        task_ids = list(columns[tool.column_id].get("taskIds", []))
+                        for task_id in task_ids:
+                            kanban_config["tasks"].pop(task_id, None)
+                        del columns[tool.column_id]
+                        kanban_config["columnOrder"] = [
+                            column_id for column_id in column_order if column_id != tool.column_id
+                        ]
+                        if not kanban_config["columnOrder"]:
+                            raise SemanticValidationError("Un tablero kanban debe conservar al menos una columna.")
+
+                    w.config = kanban_config
+                    session.add(w)
+                    await session.commit()
+                    await session.refresh(w)
+
+                    mutations.append({
+                        "operation": "UPDATE",
+                        "widget_id": str(w.id),
+                        "patch": {"config": w.config}
+                    })
+
+                elif isinstance(tool, ManageKanbanTaskTool):
+                    w = await self._get_widget_by_id(session, workspace_id, tool.widget_id, expected_type="kanban")
+                    kanban_config = self._normalize_kanban_config(w.config)
+                    columns = kanban_config["columns"]
+                    tasks = kanban_config["tasks"]
+
+                    if tool.action == "create":
+                        target_column_id = tool.target_column_id or (kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None)
+                        if not target_column_id or target_column_id not in columns:
+                            raise SemanticValidationError("No se pudo resolver la columna destino para crear la tarea.")
+                        if not tool.content or not tool.content.strip():
+                            raise SemanticValidationError("Para crear una tarea kanban se requiere contenido.")
+                        task_id = self._generate_kanban_task_id()
+                        tasks[task_id] = {
+                            "id": task_id,
+                            "content": tool.content.strip(),
+                            "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                        }
+                        columns[target_column_id]["taskIds"].append(task_id)
+                    elif tool.action == "edit":
+                        if not tool.task_id or tool.task_id not in tasks:
+                            raise SemanticValidationError("La tarea kanban objetivo no existe para editar.")
+                        if not tool.content or not tool.content.strip():
+                            raise SemanticValidationError("Para editar una tarea kanban se requiere contenido.")
+                        tasks[tool.task_id]["content"] = tool.content.strip()
+                    elif tool.action == "move":
+                        if not tool.task_id or tool.task_id not in tasks:
+                            raise SemanticValidationError("La tarea kanban objetivo no existe para mover.")
+                        if not tool.target_column_id or tool.target_column_id not in columns:
+                            raise SemanticValidationError("La columna destino de la tarea kanban no existe.")
+                        source_column_id = self._find_task_column_id(kanban_config, tool.task_id)
+                        if not source_column_id:
+                            raise SemanticValidationError("No se encontró la columna origen de la tarea kanban.")
+                        columns[source_column_id]["taskIds"] = [
+                            task_id for task_id in columns[source_column_id]["taskIds"] if task_id != tool.task_id
+                        ]
+                        columns[tool.target_column_id]["taskIds"].append(tool.task_id)
+                    elif tool.action == "delete":
+                        if not tool.task_id or tool.task_id not in tasks:
+                            raise SemanticValidationError("La tarea kanban objetivo no existe para borrar.")
+                        source_column_id = self._find_task_column_id(kanban_config, tool.task_id)
+                        if source_column_id:
+                            columns[source_column_id]["taskIds"] = [
+                                task_id for task_id in columns[source_column_id]["taskIds"] if task_id != tool.task_id
+                            ]
+                        del tasks[tool.task_id]
+
+                    w.config = kanban_config
+                    session.add(w)
+                    await session.commit()
+                    await session.refresh(w)
+
+                    mutations.append({
+                        "operation": "UPDATE",
+                        "widget_id": str(w.id),
+                        "patch": {"config": w.config}
                     })
             except SemanticValidationError as e:
                 logger.warning(f"Herramienta ignorada por seguridad: {str(e)}")

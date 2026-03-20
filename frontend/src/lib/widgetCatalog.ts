@@ -1,4 +1,4 @@
-import { FileText, CheckSquare, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { FileText, KanbanSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -18,5 +18,13 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: FileText,
     defaultWidth: 550,
     defaultHeight: 600
+  },
+  {
+    type: 'kanban',
+    title: 'Kanban',
+    description: 'Organize tasks in flexible status columns.',
+    icon: KanbanSquare,
+    defaultWidth: 900,
+    defaultHeight: 620
   }
 ];

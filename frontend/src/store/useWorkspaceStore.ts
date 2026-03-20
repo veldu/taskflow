@@ -2,8 +2,17 @@ import { create } from 'zustand';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
+import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
 
 const BASE_API = 'http://localhost:8000/api';
+
+const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] => {
+  if (type === 'kanban') {
+    return createDefaultKanbanConfig();
+  }
+
+  return {};
+};
 
 // Este store centraliza el estado de los workspaces y sus widgets.
 // Se usa desde los componentes para leer y modificar datos (crear workspace,
@@ -243,7 +252,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
             name: widgetDef.title,
             type,
             workspace_id: activeId,
-            config: {},
+            config: getDefaultWidgetConfig(type),
             layout,
           }),
         });
@@ -339,7 +348,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           id: widgetId,
           type: patch.type || 'notes',
           name: patch.title || 'Nueva Nota',
-          config: { content: patch.content || '' },
+          config: patch.config || { content: patch.content || '' },
           layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 }
         };
 
@@ -350,6 +359,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         }));
       } else if (operation === 'UPDATE') {
         updateWidgetInStore(widgetId, (w) => {
+          if (patch.config !== undefined) {
+            return {
+              ...w,
+              name: patch.title ?? w.name,
+              config: patch.config,
+            };
+          }
+
           const newConfig = { ...w.config };
           if (patch.content !== undefined) newConfig.content = patch.content;
 
@@ -409,7 +426,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           id: widgetId,
           type: patch.type || 'notes',
           name: patch.title || 'Widget Restaurado',
-          config: { content: patch.content || '' },
+          config: patch.config || { content: patch.content || '' },
           layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
         };
 

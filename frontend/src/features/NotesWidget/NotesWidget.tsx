@@ -114,6 +114,7 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
 };
 
 export const NotesWidget: React.FC<NotesWidgetProps> = ({ widgetId, content, onContentChange }) => {
+  void widgetId;
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
 

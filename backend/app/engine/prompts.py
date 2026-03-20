@@ -21,6 +21,23 @@ CRITICAL RULES:
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 
 def _build_focus_context(focused_w: Any) -> str:
+    focused_widget_type = getattr(focused_w, "type", "")
+
+    if focused_widget_type == "kanban":
+        dynamic_focus_rules = f"""
+🎯 TARGET: FOCUS MODE ACTIVE ON A 'KANBAN' WIDGET.
+[!] PROJECT MANAGER LICENSE: You are actively managing this board.
+- Use `ManageKanbanColumnTool` and `ManageKanbanTaskTool` to manipulate the board.
+- ALWAYS use the exact `task_id` and `column_id` provided in the JSON structure below.
+- If asked to create a task without specifying a column, place it in the first available column.
+"""
+        board_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
+        return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id}, Type: kanban)
+{dynamic_focus_rules}
+[ BOARD JSON START ]
+{board_json}
+[ BOARD JSON END ]"""
+
     content = focused_w.config.get("content", "") if isinstance(focused_w.config, dict) else ""
     return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id})
 [ CONTENT START ]

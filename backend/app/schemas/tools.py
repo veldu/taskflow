@@ -60,8 +60,44 @@ class UpdateNoteContentTool(BaseToolCall):
         description="El texto en Markdown. Obligatoriamente vacío ('') si la action es 'clear'."
     )
 
+class ManageKanbanColumnTool(BaseToolCall):
+    tool_name: Literal["ManageKanbanColumnTool"]
+    widget_id: str = Field(description="El UUID del widget kanban objetivo.")
+    action: Literal["create", "rename", "delete"]
+    column_id: Optional[str] = Field(
+        default=None,
+        description="Requerido para rename y delete."
+    )
+    title: Optional[str] = Field(
+        default=None,
+        description="Requerido para create y rename."
+    )
+
+class ManageKanbanTaskTool(BaseToolCall):
+    tool_name: Literal["ManageKanbanTaskTool"]
+    widget_id: str = Field(description="El UUID del widget kanban objetivo.")
+    action: Literal["create", "edit", "move", "delete"]
+    task_id: Optional[str] = Field(
+        default=None,
+        description="Requerido para edit, move y delete."
+    )
+    content: Optional[str] = Field(
+        default=None,
+        description="Requerido para create y edit."
+    )
+    target_column_id: Optional[str] = Field(
+        default=None,
+        description="Requerido para create y move."
+    )
+
 ToolCallSchema = Annotated[
-    Union[ManageWidgetTool, RenameWidgetTool, UpdateNoteContentTool],
+    Union[
+        ManageWidgetTool,
+        RenameWidgetTool,
+        UpdateNoteContentTool,
+        ManageKanbanColumnTool,
+        ManageKanbanTaskTool,
+    ],
     Discriminator("tool_name")
 ]
 

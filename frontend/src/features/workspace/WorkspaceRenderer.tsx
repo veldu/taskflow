@@ -6,6 +6,7 @@ import { WidgetContainer } from '../../components/ui/WidgetContainer';
 import { AlertModal } from '../../components/ui/AlertModal';
 import type { WidgetInstance, WidgetLayout } from '../../types/widget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
+import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 interface WorkspaceRendererProps {
@@ -85,6 +86,12 @@ const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widge
               widgetId={widget.id}
               content={widget.config?.content ?? ""}
               onContentChange={(content) => onWidgetConfigUpdate?.(widget.id, { content })}
+            />
+          )}
+          {widget.type === 'kanban' && (
+            <KanbanWidget
+              config={widget.config}
+              onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
             />
           )}
         </WidgetContainer>
