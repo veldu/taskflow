@@ -17,6 +17,7 @@ class AIInputRequest(BaseModel):
     prompt: str
     workspace_id: str
     focused_widget_id: Optional[str] = None
+    viewport_center: Optional[Dict[str, float]] = None
 
 class AIInputResponse(BaseModel):
     status: str
@@ -46,7 +47,12 @@ async def process_ai_input(
         
         # 2. El Orchestrator orquesta Inference + Validation + Self-Correction + DB Mutations + Fuzzy Match
         result = await orchestrator.process_user_intent(
-            request.prompt, request.workspace_id, session, chat_history, request.focused_widget_id
+            request.prompt,
+            request.workspace_id,
+            session,
+            chat_history,
+            request.focused_widget_id,
+            request.viewport_center,
         )
         
         # 4. Guardar Historial

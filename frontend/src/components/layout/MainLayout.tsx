@@ -108,7 +108,12 @@ export const MainLayout = () => {
               const res = await fetch('http://localhost:8000/api/ai_input', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: text, workspace_id: activeWorkspaceId, focused_widget_id: focusedWidgetId })
+                body: JSON.stringify({
+                  prompt: text,
+                  workspace_id: activeWorkspaceId,
+                  focused_widget_id: focusedWidgetId,
+                  viewport_center: viewportCenter,
+                })
               });
               const data = await res.json();
               console.log("AI Response:", data);

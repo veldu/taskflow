@@ -25,6 +25,27 @@ class AIOrchestrator:
         self.max_retries = 1
         self.fuzzy_threshold = 70.0
 
+    def _build_widget_layout(
+        self,
+        widget_type: str,
+        viewport_center: Optional[Dict[str, float]] = None
+    ) -> Dict[str, float]:
+        default_dimensions = {
+            "notes": {"w": 550, "h": 600},
+        }
+        dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
+        center = viewport_center or {"x": 500, "y": 400}
+        x = center["x"] - dimensions["w"] / 2
+        y = center["y"] - dimensions["h"] / 2
+
+        return {
+            "x": x,
+            "y": y,
+            "w": dimensions["w"],
+            "h": dimensions["h"],
+            "zIndex": 100,
+        }
+
     def _extract_json(self, text_response: str) -> str:
         text = text_response.strip()
         start = text.find('[')
@@ -128,7 +149,8 @@ class AIOrchestrator:
         workspace_id: str,
         session: AsyncSession,
         chat_history: List[Dict[str, str]] = None,
-        focused_widget_id: Optional[str] = None
+        focused_widget_id: Optional[str] = None,
+        viewport_center: Optional[Dict[str, float]] = None
     ) -> Dict[str, Any]:
         
         print(f"[ORCHESTRATOR] Modo: {'🎯 FOCO (' + focused_widget_id + ')' if focused_widget_id else '🌍 GLOBAL'}")
@@ -155,12 +177,13 @@ class AIOrchestrator:
             try:
                 if isinstance(tool, ManageWidgetTool):
                     if tool.action == "create":
+                        layout = self._build_widget_layout(tool.widget_type, viewport_center)
                         new_widget = Widget(
                             name=tool.widget_name or "Nueva Nota",
                             type=tool.widget_type,
                             workspace_id=workspace_id,
                             config={"content": tool.initial_content or ""},
-                            layout={"x": 500, "y": 400, "w": 550, "h": 600, "zIndex": 100}
+                            layout=layout
                         )
                         session.add(new_widget)
                         await session.commit()
@@ -171,7 +194,8 @@ class AIOrchestrator:
                             "patch": {
                                 "type": tool.widget_type,
                                 "title": new_widget.name,
-                                "content": tool.initial_content or ""
+                                "content": tool.initial_content or "",
+                                "layout": new_widget.layout,
                             }
                         })
 

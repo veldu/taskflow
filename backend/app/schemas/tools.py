@@ -53,7 +53,7 @@ class UpdateNoteContentTool(BaseToolCall):
         description="Fill this ONLY if you don't have a widget_id or if the user explicitly names a different note."
     )
     action: Literal["append", "replace", "clear"] = Field(
-        description="Use 'replace' when the user asks to improve, rewrite, enhance, redo, or generate NEW full content for the note. Use 'append' ONLY when the user explicitly asks to ADD something at the end (e.g., 'add a paragraph about X'). Use 'clear' to erase all content. When in doubt, default to 'replace'."
+        description="'replace': Use for MOST operations—improving, rewriting, AND removing specific sections. When removing a section, output the FULL remaining text without that section. 'append': ONLY when user explicitly says 'add at the end'. 'clear': ONLY when user says 'delete everything' or 'erase all'. NEVER use 'clear' to remove a single section. When in doubt, use 'replace'."
     )
     content: str = Field(
         default="", 

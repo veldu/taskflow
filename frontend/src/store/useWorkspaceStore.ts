@@ -315,7 +315,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           type: patch.type || 'notes',
           name: patch.title || 'Nueva Nota',
           config: { content: patch.content || '' },
-          layout: { x: 500, y: 400, w: 550, h: 600, zIndex: 100 }
+          layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 }
         };
 
         set((state) => ({
