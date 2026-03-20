@@ -34,6 +34,7 @@ export type WorkspaceStore = {
   renameWorkspace: (workspaceId: string, name: string) => Promise<void>;
 
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
+  archiveWidget: (widgetId: string) => Promise<void>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
   applyAIOperation: (operation: string, widgetId: string, patch: Record<string, any>) => void;
@@ -258,6 +259,30 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       } catch (error) {
         console.error(error);
         return null;
+      }
+    },
+
+    // Mueve el widget y lo guarda en el backend (layout).
+    archiveWidget: async (widgetId: string) => {
+      const previousState = get().workspaces;
+      const wasFocused = get().focusedWidgetId === widgetId;
+
+      set((state) => ({
+        workspaces: state.workspaces.map((ws) => ({
+          ...ws,
+          widgets: ws.widgets.filter((w) => w.id !== widgetId),
+        })),
+        focusedWidgetId: wasFocused ? null : state.focusedWidgetId,
+      }));
+
+      try {
+        const res = await fetch(`${BASE_API}/widgets/${widgetId}/archive`, {
+          method: 'PATCH',
+        });
+        if (!res.ok) throw new Error(`Error archivando widget: ${res.status}`);
+      } catch (error) {
+        console.error('Error archivando widget', error);
+        set({ workspaces: previousState, focusedWidgetId: wasFocused ? widgetId : get().focusedWidgetId });
       }
     },
 

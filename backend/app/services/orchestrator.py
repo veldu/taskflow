@@ -14,6 +14,7 @@ from app.schemas.tools import (
 from app.db.models import Widget
 from app.engine.mlx_engine import engine
 from app.engine import prompts
+from app.services.widget_lifecycle import archive_widget as archive_widget_record
 
 logger = logging.getLogger(__name__)
 
@@ -204,9 +205,7 @@ class AIOrchestrator:
                         if tool.apply_to_all:
                             for w in widgets:
                                 if w.type == tool.widget_type:
-                                    w.is_archived = True
-                                    session.add(w)
-                            await session.commit()
+                                    await archive_widget_record(w, session)
                             mutations.append({
                                 "operation": "BULK_ARCHIVE",
                                 "widget_id": "",
@@ -214,9 +213,7 @@ class AIOrchestrator:
                             })
                         else:
                             w = self._resolve_target(getattr(tool, 'widget_id', None), tool.widget_name, widgets)
-                            w.is_archived = True
-                            session.add(w)
-                            await session.commit()
+                            w = await archive_widget_record(w, session)
                             mutations.append({
                                 "operation": "ARCHIVE",
                                 "widget_id": str(w.id),

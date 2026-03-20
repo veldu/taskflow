@@ -8,6 +8,7 @@ from app.db.models import Widget
 from app.schemas.widget import WidgetLayoutUpdate
 from app.schemas.widget import WidgetUpdateConfig
 from app.schemas.widget import WidgetCreate
+from app.services.widget_lifecycle import archive_widget as archive_widget_record
 
 router = APIRouter()
 
@@ -105,4 +106,22 @@ async def restore_widget(
             "layout": widget.layout,
             "workspace_id": widget.workspace_id
         }
+    }
+
+@router.patch("/{widget_id}/archive")
+async def archive_widget(
+    widget_id: str,
+    session: AsyncSession = Depends(get_session)
+):
+    """Archiva un widget (Soft Delete)."""
+    widget = await session.get(Widget, widget_id)
+    if not widget:
+        raise HTTPException(status_code=404, detail="Widget no encontrado")
+
+    widget = await archive_widget_record(widget, session)
+
+    return {
+        "status": "success",
+        "widget_id": widget.id,
+        "archived": True,
     }

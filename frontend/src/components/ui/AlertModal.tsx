@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
 
@@ -48,7 +49,9 @@ export const AlertModal: React.FC<AlertModalProps> = ({
     ? "bg-red-500 hover:bg-red-600 text-white" 
     : "bg-[var(--text-primary)] text-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),1)] hover:opacity-90";
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6">
@@ -102,6 +105,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
           </LiquidContainer>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
