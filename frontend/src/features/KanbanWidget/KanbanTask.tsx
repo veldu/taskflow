@@ -6,13 +6,13 @@ import { getTagTextColor } from './kanbanUtils';
 import { htmlToPlainText, isRichTextHtmlEmpty } from '../../lib/richText';
 
 const KANBAN_TASK_CARD_CLASS =
-  'rounded-2xl border bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.66)] p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
+  'rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
 
 const KANBAN_TASK_CARD_IDLE_CLASS =
-  'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)]';
+  '';
 
 const KANBAN_TASK_CARD_ACTIVE_CLASS =
-  'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.46)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.76)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]';
+  'shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]';
 
 const getDueDateMeta = (dueDate: string | null) => {
   if (!dueDate) {
@@ -31,9 +31,9 @@ const getDueDateMeta = (dueDate: string | null) => {
 
   if (daysUntilDue <= 0) {
     return {
-      color: 'rgb(var(--theme-r), var(--theme-g), var(--theme-b))',
-      borderColor: 'rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.85)',
-      backgroundColor: 'rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.22)',
+      color: 'rgb(var(--accent-r), var(--accent-g), var(--accent-b))',
+      borderColor: 'rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.9)',
+      backgroundColor: 'var(--accent-soft-bg)',
       label: targetDate.toLocaleDateString(),
     };
   }
@@ -119,6 +119,8 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
       style={{
         transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
         opacity: isDragging ? 0.6 : 1,
+        borderColor: isOver ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.52)' : 'var(--surface-border)',
+        background: isOver ? 'var(--surface-3)' : 'var(--surface-1)',
       }}
       className={[
         KANBAN_TASK_CARD_CLASS,

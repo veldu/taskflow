@@ -59,7 +59,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           <button
             type="button"
             onClick={onCreateColumn}
-            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.26)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)]"
+            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)] transition hover:scale-[1.01]"
+            style={{
+              borderColor: 'var(--surface-border)',
+              background: 'var(--surface-1)',
+            }}
           >
             <Plus size={16} />
             Add Column

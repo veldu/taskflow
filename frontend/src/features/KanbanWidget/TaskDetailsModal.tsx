@@ -91,7 +91,11 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            className="relative z-10 flex w-full max-w-5xl flex-col gap-5 rounded-[2rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.94)] p-6 shadow-2xl backdrop-blur-2xl"
+            className="relative z-10 flex w-full max-w-5xl flex-col gap-5 rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
+            style={{
+              borderColor: 'var(--surface-border)',
+              background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
+            }}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -124,7 +128,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                     Description
                   </label>
-                  <div className="h-[360px] overflow-hidden rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.46)] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                  <div
+                    className="h-[360px] overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
                     <RichTextEditor
                       value={description}
                       onChange={setDescription}
@@ -136,7 +143,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               </div>
 
               <div className="space-y-4">
-                <div className="rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                <div
+                  className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                  style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                >
                   <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Due Date</p>
                   <div className="flex items-center gap-3">
                     <input
@@ -155,7 +165,10 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                <div
+                  className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                  style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                >
                   <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Tags</p>
                   <div className="mb-4 flex flex-wrap gap-2">
                     {tags.map((tag) => (

@@ -24,6 +24,19 @@
   /* Adaptive Background Opacity (auto-calculated based on luminance) */
   --bg-opacity: 0.01;
   /* Light theme: very subtle tint */
+
+  /* Reusable themed surfaces */
+  --surface-1: rgba(255, 255, 255, 0.14);
+  --surface-2: rgba(255, 255, 255, 0.22);
+  --surface-3: rgba(255, 255, 255, 0.34);
+  --surface-border: rgba(31, 41, 55, 0.16);
+
+  /* Reusable themed accent */
+  --accent-r: 59;
+  --accent-g: 130;
+  --accent-b: 246;
+  --accent-foreground: #ffffff;
+  --accent-soft-bg: rgba(59, 130, 246, 0.18);
 }
 
 body {

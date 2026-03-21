@@ -56,6 +56,14 @@ const calculateLuminance = (r: number, g: number, b: number): number => {
   return 0.2126 * rLinear + 0.7152 * gLinear + 0.0722 * bLinear;
 };
 
+const getAccentColor = (h: number, s: number, v: number) => {
+  const accentHue = (h + 36) % 360;
+  const accentSaturation = Math.min(100, Math.max(58, s + 18));
+  const accentValue = Math.min(100, Math.max(52, v + (v < 55 ? 18 : -8)));
+
+  return hsvaToRgba(accentHue, accentSaturation, accentValue, 1);
+};
+
 /**
  * Determine text colors and opacity values based on luminance
  */
@@ -67,6 +75,10 @@ const getContrastColors = (luminance: number) => {
       textSecondary: 'rgba(31, 41, 55, 0.6)',
       borderOpacity: '0.2',
       bgOpacity: '0.03',
+      surface1: 'rgba(255, 255, 255, 0.12)',
+      surface2: 'rgba(255, 255, 255, 0.22)',
+      surface3: 'rgba(255, 255, 255, 0.34)',
+      surfaceBorder: 'rgba(31, 41, 55, 0.14)',
     };
   } else {
     // Dark background: use light text
@@ -75,6 +87,10 @@ const getContrastColors = (luminance: number) => {
       textSecondary: 'rgba(255, 255, 255, 0.7)',
       borderOpacity: '0.15',
       bgOpacity: '0.08',
+      surface1: 'rgba(255, 255, 255, 0.08)',
+      surface2: 'rgba(255, 255, 255, 0.14)',
+      surface3: 'rgba(255, 255, 255, 0.22)',
+      surfaceBorder: 'rgba(255, 255, 255, 0.18)',
     };
   }
 };
@@ -95,12 +111,24 @@ export const useThemeEngine = () => {
     // Calculate luminance and get contrast colors
     const luminance = calculateLuminance(rgba.r, rgba.g, rgba.b);
     const contrastColors = getContrastColors(luminance);
+    const accent = getAccentColor(color.h, color.s, color.v);
+    const accentLuminance = calculateLuminance(accent.r, accent.g, accent.b);
+    const accentForeground = accentLuminance > 0.55 ? '#111827' : '#ffffff';
 
     // Inject semantic variables
     root.setProperty('--text-primary', contrastColors.textPrimary);
     root.setProperty('--text-secondary', contrastColors.textSecondary);
     root.setProperty('--border-opacity', contrastColors.borderOpacity);
     root.setProperty('--bg-opacity', contrastColors.bgOpacity);
+    root.setProperty('--surface-1', contrastColors.surface1);
+    root.setProperty('--surface-2', contrastColors.surface2);
+    root.setProperty('--surface-3', contrastColors.surface3);
+    root.setProperty('--surface-border', contrastColors.surfaceBorder);
+    root.setProperty('--accent-r', String(accent.r));
+    root.setProperty('--accent-g', String(accent.g));
+    root.setProperty('--accent-b', String(accent.b));
+    root.setProperty('--accent-foreground', accentForeground);
+    root.setProperty('--accent-soft-bg', `rgba(${accent.r}, ${accent.g}, ${accent.b}, 0.2)`);
   };
 
   return { hsva, setHsva };
