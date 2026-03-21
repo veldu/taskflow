@@ -11,7 +11,7 @@ interface TaskDetailsModalProps {
   task: KanbanTaskEntity | null;
   availableTags: KanbanTaskTag[];
   onClose: () => void;
-  onSave: (taskId: string, patch: { title: string; description: string; tags: KanbanTaskTag[] }) => void;
+  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[] }) => void;
 }
 
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
@@ -25,6 +25,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
   const [tags, setTags] = useState<KanbanTaskTag[]>([]);
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
@@ -35,6 +36,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     }
     setTitle(task.title);
     setDescription(task.description);
+    setDueDate(task.due_date ?? '');
     setTags(task.tags);
     setNewTagLabel('');
     setNewTagColor(TAG_COLORS[0]);
@@ -134,6 +136,25 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               </div>
 
               <div className="space-y-4">
+                <div className="rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                  <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Due Date</p>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(event) => setDueDate(event.target.value)}
+                      className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDueDate('')}
+                      className="rounded-xl px-3 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
                 <div className="rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
                   <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Tags</p>
                   <div className="mb-4 flex flex-wrap gap-2">
@@ -238,6 +259,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   onSave(task.id, {
                     title: title.trim() || task.title,
                     description,
+                    due_date: dueDate || null,
                     tags,
                   });
                   onClose();

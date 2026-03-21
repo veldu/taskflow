@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -201,6 +201,7 @@ async def create_task(
     column_id: str,
     title: str,
     description: str = "",
+    due_date: Optional[date] = None,
     tags: Optional[List[Dict[str, str]]] = None,
 ) -> KanbanTask:
     board = await get_board_widget(session, board_widget_id)
@@ -223,6 +224,7 @@ async def create_task(
         column_id=column_id,
         title=clean_title,
         description=description,
+        due_date=due_date,
         tags=normalize_tags(tags),
         position=position,
         created_at=now,
@@ -241,6 +243,8 @@ async def update_task(
     task_id: str,
     title: Optional[str] = None,
     description: Optional[str] = None,
+    due_date: Optional[date] = None,
+    due_date_provided: bool = False,
     tags: Optional[List[Dict[str, str]]] = None,
 ) -> KanbanTask:
     task = await get_task(session, task_id)
@@ -255,6 +259,8 @@ async def update_task(
         task.title = clean_title
     if description is not None:
         task.description = description
+    if due_date_provided:
+        task.due_date = due_date
     if tags is not None:
         task.tags = normalize_tags(tags)
 

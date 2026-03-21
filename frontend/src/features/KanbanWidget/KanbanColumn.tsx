@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useDroppable } from '@dnd-kit/core';
-import { Plus, Trash2 } from 'lucide-react';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
+import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import { KanbanTask } from './KanbanTask';
 
@@ -15,6 +15,7 @@ const KANBAN_NEW_TASK_BUTTON_HOVER_CLASS =
 
 interface KanbanColumnProps {
   column: KanbanColumnData;
+  columnIndex: number;
   tasks: KanbanTaskEntity[];
   onRenameColumn: (columnId: string, title: string) => void;
   onDeleteColumn: (columnId: string) => void;
@@ -26,6 +27,7 @@ interface KanbanColumnProps {
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   column,
+  columnIndex,
   tasks,
   onRenameColumn,
   onDeleteColumn,
@@ -35,14 +37,28 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onOpenTaskDetails,
 }) => {
   const [titleDraft, setTitleDraft] = useState(column.title);
-  const { isOver, setNodeRef } = useDroppable({
+  const { isOver, setNodeRef: setDroppableNodeRef } = useDroppable({
     id: `column-${column.id}`,
     data: {
       type: 'column',
       columnId: column.id,
-      index: tasks.length,
+      columnIndex,
+      taskIndex: tasks.length,
     },
   });
+  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
+    id: `drag-column-${column.id}`,
+    data: {
+      type: 'column',
+      columnId: column.id,
+      columnIndex,
+    },
+  });
+
+  const setNodeRef = (node: HTMLElement | null) => {
+    setDroppableNodeRef(node);
+    setDraggableNodeRef(node);
+  };
 
   useEffect(() => {
     setTitleDraft(column.title);
@@ -63,6 +79,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   return (
     <section
       ref={setNodeRef}
+      style={{
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+        opacity: isDragging ? 0.7 : 1,
+      }}
       className={[
         'flex h-full w-[280px] min-w-[280px] flex-col rounded-[1.5rem] border bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] p-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition',
         isOver
@@ -71,6 +91,15 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       ].join(' ')}
     >
       <div className="mb-3 flex items-center gap-2">
+        <button
+          type="button"
+          className="rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+          onPointerDown={(event) => event.stopPropagation()}
+          {...listeners}
+          {...attributes}
+        >
+          <GripVertical size={14} />
+        </button>
         <input
           value={titleDraft}
           onChange={(event) => setTitleDraft(event.target.value)}

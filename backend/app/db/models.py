@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional, List, Dict, Any
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column, JSON
@@ -67,6 +67,7 @@ class KanbanTask(SQLModel, table=True):
     title: str = Field(default="Nueva tarea")
     # Contract target: rich text HTML for the task body.
     description: str = Field(default="")
+    due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     position: int = Field(default=1000, index=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)

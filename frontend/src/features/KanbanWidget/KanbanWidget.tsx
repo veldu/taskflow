@@ -170,7 +170,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     void deleteKanbanTask(taskId, widgetId);
   };
 
-  const handleSaveTaskDetails = (taskId: string, patch: { title: string; description: string; tags: KanbanTaskTag[] }) => {
+  const handleSaveTaskDetails = (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[] }) => {
     syncTagCatalog(patch.tags);
     void updateKanbanTask(taskId, widgetId, patch);
   };
@@ -183,6 +183,34 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     const activeData = active.data.current;
     const overData = over.data.current;
 
+    if (activeData?.type === 'column' && activeData.columnId && overData?.type === 'column' && overData.columnId) {
+      const sourceColumnId = String(activeData.columnId);
+      const targetColumnId = String(overData.columnId);
+
+      if (sourceColumnId === targetColumnId) {
+        return;
+      }
+
+      commitConfig((prevConfig) => {
+        const sourceIndex = prevConfig.columnOrder.indexOf(sourceColumnId);
+        const targetIndex = prevConfig.columnOrder.indexOf(targetColumnId);
+
+        if (sourceIndex === -1 || targetIndex === -1) {
+          return prevConfig;
+        }
+
+        const nextColumnOrder = [...prevConfig.columnOrder];
+        const [movedColumnId] = nextColumnOrder.splice(sourceIndex, 1);
+        nextColumnOrder.splice(targetIndex, 0, movedColumnId);
+
+        return {
+          ...prevConfig,
+          columnOrder: nextColumnOrder,
+        };
+      });
+      return;
+    }
+
     if (activeData?.type !== 'task' || !activeData.taskId || !activeData.columnId || !overData?.columnId) {
       return;
     }
@@ -192,7 +220,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     const sourceIndex = Number(activeData.index ?? -1);
     const targetIndex = overData.type === 'task'
       ? Number(overData.index ?? 0)
-      : (tasksByColumn[targetColumnId]?.length ?? 0);
+      : Number(overData.taskIndex ?? tasksByColumn[targetColumnId]?.length ?? 0);
 
     if (overData.type === 'task' && overData.taskId === activeData.taskId) {
       return;

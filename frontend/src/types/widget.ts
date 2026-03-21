@@ -32,6 +32,7 @@ export interface KanbanTaskEntity {
   title: string;
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
   description: RichTextHtml;
+  due_date: string | null;
   tags: KanbanTaskTag[];
   position: number;
   created_at: string;

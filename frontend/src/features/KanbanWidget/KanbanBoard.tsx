@@ -41,10 +41,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
       <div className="flex h-full overflow-x-auto overflow-y-hidden pb-1">
         <div className="flex h-full min-w-max gap-4">
-          {columns.map((column) => (
+          {columns.map((column, columnIndex) => (
             <KanbanColumn
               key={column.id}
               column={column}
+              columnIndex={columnIndex}
               tasks={tasksByColumn[column.id] ?? []}
               onRenameColumn={onRenameColumn}
               onDeleteColumn={onDeleteColumn}

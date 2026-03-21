@@ -56,7 +56,7 @@ export type WorkspaceStore = {
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
   loadKanbanTasks: (boardId: string, force?: boolean) => Promise<void>;
   createKanbanTask: (boardId: string, columnId: string) => Promise<void>;
-  updateKanbanTask: (taskId: string, boardId: string, patch: { title?: string; description?: string; tags?: KanbanTaskEntity['tags'] }) => Promise<void>;
+  updateKanbanTask: (taskId: string, boardId: string, patch: { title?: string; description?: string; due_date?: string | null; tags?: KanbanTaskEntity['tags'] }) => Promise<void>;
   moveKanbanTask: (taskId: string, boardId: string, targetColumnId: string, targetIndex: number) => Promise<void>;
   deleteKanbanTask: (taskId: string, boardId: string) => Promise<void>;
   applyAIOperation: (operation: string, widgetId: string, patch: Record<string, any>) => void;
@@ -433,7 +433,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       }
     },
 
-    updateKanbanTask: async (taskId: string, boardId: string, patch: { title?: string; description?: string; tags?: KanbanTaskEntity['tags'] }) => {
+    updateKanbanTask: async (taskId: string, boardId: string, patch: { title?: string; description?: string; due_date?: string | null; tags?: KanbanTaskEntity['tags'] }) => {
       const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
       const targetTask = previousTasks.find((task) => task.id === taskId);
       if (!targetTask) {

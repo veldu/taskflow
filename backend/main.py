@@ -22,6 +22,12 @@ async def ensure_sqlite_schema_compatibility() -> None:
             )
             print("Migración SQLite: añadida columna kanbantask.tags.")
 
+        if "due_date" not in existing_columns:
+            await conn.execute(
+                text("ALTER TABLE kanbantask ADD COLUMN due_date DATE")
+            )
+            print("Migración SQLite: añadida columna kanbantask.due_date.")
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # --- Lógica de Arranque ---

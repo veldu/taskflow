@@ -46,6 +46,7 @@ async def create_kanban_task(
             column_id=data.column_id,
             title=data.title,
             description=data.description,
+            due_date=data.due_date,
             tags=[tag.model_dump() for tag in data.tags],
         )
         return KanbanTaskRead.model_validate(task)
@@ -65,6 +66,8 @@ async def update_kanban_task(
             task_id=task_id,
             title=data.title,
             description=data.description,
+            due_date=data.due_date,
+            due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
         )
         return KanbanTaskRead.model_validate(task)

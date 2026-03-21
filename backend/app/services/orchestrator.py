@@ -241,6 +241,7 @@ class AIOrchestrator:
                 "column_id": task.column_id,
                 "title": task.title,
                 "description": task.description,
+                "due_date": task.due_date.isoformat() if task.due_date else None,
                 "tags": task.tags,
             }
             for task in tasks
@@ -552,6 +553,7 @@ class AIOrchestrator:
                                 "column_id": task.column_id,
                                 "title": task.title,
                                 "description": task.description,
+                                "due_date": task.due_date.isoformat() if task.due_date else None,
                                 "tags": task.tags,
                                 "position": task.position,
                                 "created_at": task.created_at.isoformat(),
@@ -579,6 +581,7 @@ class AIOrchestrator:
                                 "column_id": task.column_id,
                                 "title": task.title,
                                 "description": task.description,
+                                "due_date": task.due_date.isoformat() if task.due_date else None,
                                 "tags": task.tags,
                                 "position": task.position,
                                 "created_at": task.created_at.isoformat(),
@@ -607,6 +610,7 @@ class AIOrchestrator:
                                 "column_id": task.column_id,
                                 "title": task.title,
                                 "description": task.description,
+                                "due_date": task.due_date.isoformat() if task.due_date else None,
                                 "tags": task.tags,
                                 "position": task.position,
                                 "created_at": task.created_at.isoformat(),

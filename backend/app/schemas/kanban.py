@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ class KanbanTaskRead(BaseModel):
     column_id: str
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
+    due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
     position: int
     created_at: datetime
@@ -30,12 +31,14 @@ class KanbanTaskCreate(BaseModel):
     column_id: str
     title: str = Field(min_length=1)
     description: str = Field(default="", description="Rich text HTML for the task description.")
+    due_date: Optional[date] = None
     tags: List[KanbanTaskTag] = Field(default_factory=list)
 
 
 class KanbanTaskUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1)
     description: Optional[str] = Field(default=None, description="Rich text HTML for the task description.")
+    due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
 
 
