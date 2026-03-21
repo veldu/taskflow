@@ -60,16 +60,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       style={{
         WebkitBackdropFilter: 'blur(32px)',
         backdropFilter: 'blur(32px)',
+        background: 'linear-gradient(to bottom, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6))',
+        borderRightColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)',
       }}
       className="
         /* CAMBIO CLAVE: De relative a absolute */
         absolute top-0 left-0 h-full w-64 
         flex flex-col pt-12 z-[60] select-none
-        
-        /* Mantenemos el estilo Liquid Glass */
-        bg-gradient-to-b from-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] to-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] 
-        border-r border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] 
-        shadow-[4px_0_24px_rgba(0,0,0,0.02)]
+        border-r shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
       {/* 1. HEADER */}
@@ -83,10 +81,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="px-4 mb-8">
         <button
           onClick={onCreateWorkspace}
-          className="relative w-full flex items-center gap-3 px-3 py-3 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),1)] shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group"
+          className="relative w-full flex items-center gap-3 px-3 py-3 border shadow-sm hover:shadow-md rounded-2xl transition-all duration-300 ease-out group hover:brightness-105"
+          style={{
+            background: 'var(--surface-2)',
+            borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.28)',
+          }}
         >
-          <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-gray-800 to-black shadow-inner group-hover:scale-105 transition-transform duration-300">
-            <Plus size={16} className="text-white" strokeWidth={3} />
+          <div
+            className="flex items-center justify-center w-8 h-8 rounded-xl shadow-inner group-hover:scale-105 transition-transform duration-300"
+            style={{
+              background: 'linear-gradient(135deg, rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.9), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
+            }}
+          >
+            <Plus size={16} className="text-[var(--accent-foreground)]" strokeWidth={3} />
           </div>
           <div className="flex flex-col items-start">
             <span className="text-[13px] font-bold text-[var(--text-primary)]">New Space</span>
@@ -106,14 +113,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div
               key={ws.id}
               onClick={() => onSelectWorkspace(ws.id)}
-              className={`
-                relative flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all duration-300 group
-                ${isActive || isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6)] shadow-sm ring-1 ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)]' : 'hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]'}
-              `}
+              className="relative flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all duration-300 group hover:bg-[var(--surface-1)]"
+              style={isActive || isMenuOpen
+                ? {
+                  background: 'var(--surface-2)',
+                  boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)',
+                }
+                : undefined}
             >
               <div className="flex items-center gap-3 overflow-hidden">
                 {/* El puntito indicador de activo */}
-                <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all duration-300 ${isActive ? 'bg-[var(--text-primary)] scale-100' : 'bg-transparent scale-0'}`} />
+                <div
+                  className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all duration-300 ${isActive ? 'scale-100' : 'bg-transparent scale-0'}`}
+                  style={isActive ? { background: 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' } : undefined}
+                />
 
                 <div className="flex items-center gap-2 overflow-hidden">
                   {/* EL NUEVO ICONO DE PINEADO */}
@@ -136,10 +149,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         if (e.key === 'Escape') setEditingId(null); // Cancela con Escape
                       }}
                       onClick={(e) => e.stopPropagation()} // Evita que se cambie de workspace al hacer clic en el input
-                      className="text-[13px] bg-transparent outline-none border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] text-[var(--text-primary)] font-semibold w-full ml-1 px-1"
+                      className="text-[13px] bg-transparent outline-none border-b text-[var(--text-primary)] font-semibold w-full ml-1 px-1"
+                      style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
                     />
                   ) : (
-                    <span className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}>
+                    <span
+                      className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}
+                    >
                       {ws.name}
                     </span>
                   )}
@@ -147,12 +163,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <button
                 onClick={(e) => handleToggleMenu(e, ws.id)}
-                className={`p-1 rounded-md transition-all duration-200 z-10 ${isMenuOpen ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] text-[var(--text-primary)] opacity-100' : 'text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] hover:text-[var(--text-primary)]'}`}
+                className={`p-1 rounded-md transition-all duration-200 z-10 ${isMenuOpen ? 'text-[var(--text-primary)] opacity-100' : 'text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 hover:text-[var(--text-primary)] hover:bg-[var(--surface-1)]'}`}
+                style={isMenuOpen ? { background: 'var(--surface-1)' } : undefined}
               >
                 <MoreHorizontal size={16} />
               </button>
               {isMenuOpen && (
-                <div className="absolute right-2 top-8 z-[70] w-36 bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] backdrop-blur-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
+                <div
+                  className="absolute right-2 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+                  style={{
+                    background: 'var(--surface-3)',
+                    borderColor: 'var(--surface-border)',
+                  }}
+                >
 
                   {/* 1. PIN SPACE */}
                   <MenuAction
@@ -175,7 +198,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                   />
 
-                  <div className="h-px bg-gray-200/50 my-1" />
+                  <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
 
                   {/* 3. DELETE */}
                   <MenuAction
@@ -196,7 +219,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 4. FOOTER */}
       <div className="p-4 mt-auto">
-        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all duration-200 group border border-transparent hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
+        <button
+          className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all duration-200 group border border-transparent hover:bg-[var(--surface-1)]"
+          onClick={(event) => event.preventDefault()}
+        >
           <Settings size={16} className="group-hover:rotate-45 transition-transform duration-500" />
           <span className="text-[13px] font-medium">Settings</span>
         </button>
@@ -207,7 +233,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 };
 
 const MenuAction = ({ icon, label, isDanger = false, onClick }: any) => (
-  <button onClick={onClick} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-50' : 'text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]'}`}>
+  <button
+    onClick={onClick}
+    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${isDanger ? 'text-red-500 hover:bg-red-500/10' : 'text-[var(--text-primary)] hover:bg-[var(--surface-1)]'}`}
+  >
     {icon} <span>{label}</span>
   </button>
 );

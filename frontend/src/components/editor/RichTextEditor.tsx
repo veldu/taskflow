@@ -54,7 +54,12 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
       <div className="absolute right-3 top-3 z-50" contentEditable={false}>
         <button
           onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-          className="flex items-center gap-2 rounded-md border border-white/10 bg-[#24283b] px-3 py-1.5 text-[11px] font-bold uppercase text-[#a9b1d6] shadow-lg transition-all hover:bg-[#2f334d]"
+          className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-[11px] font-bold uppercase shadow-lg transition-all hover:brightness-105"
+          style={{
+            borderColor: 'var(--surface-border)',
+            background: 'var(--surface-2)',
+            color: 'var(--text-primary)',
+          }}
         >
           {language || 'Auto'}
           <ChevronDown size={12} className={`transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
@@ -62,15 +67,26 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
 
         <AnimatePresence>
           {isDropdownOpen ? (
-            <div className="absolute right-0 mt-2 flex w-48 origin-top-right flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1f2335] shadow-2xl">
-              <div className="border-b border-white/5 bg-black/20 p-2">
+            <div
+              className="absolute right-0 mt-2 flex w-48 origin-top-right flex-col overflow-hidden rounded-xl border shadow-2xl"
+              style={{
+                borderColor: 'var(--surface-border)',
+                background: 'var(--surface-3)',
+              }}
+            >
+              <div className="border-b p-2" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}>
                 <input
                   autoFocus
                   type="text"
                   placeholder="Search language..."
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  className="w-full rounded-md border border-white/5 bg-[#1a1b26] px-2 py-1.5 text-[12px] text-white outline-none placeholder:text-white/20"
+                  className="w-full rounded-md border px-2 py-1.5 text-[12px] outline-none"
+                  style={{
+                    borderColor: 'var(--surface-border)',
+                    background: 'var(--surface-2)',
+                    color: 'var(--text-primary)',
+                  }}
                 />
               </div>
 
@@ -80,7 +96,8 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
                     updateAttributes({ language: null });
                     setIsDropdownOpen(false);
                   }}
-                  className="w-full rounded-lg px-3 py-2 text-left text-[11px] font-bold uppercase text-[#a9b1d6] hover:bg-white/5"
+                  className="w-full rounded-lg px-3 py-2 text-left text-[11px] font-bold uppercase transition"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   Auto
                 </button>
@@ -92,15 +109,16 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
                       setIsDropdownOpen(false);
                       setSearch('');
                     }}
-                    className={`w-full rounded-lg px-3 py-2 text-left text-[11px] transition-colors ${
-                      language === lang ? 'bg-white/5 text-white' : 'text-[#a9b1d6] hover:bg-white/10'
-                    }`}
+                    className="w-full rounded-lg px-3 py-2 text-left text-[11px] transition-colors"
+                    style={language === lang
+                      ? { background: 'var(--accent-soft-bg)', color: 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' }
+                      : { color: 'var(--text-secondary)' }}
                   >
                     {lang}
                   </button>
                 ))}
                 {filteredLanguages.length === 0 ? (
-                  <div className="p-3 text-center text-[10px] italic text-white/30">No results</div>
+                  <div className="p-3 text-center text-[10px] italic text-[var(--text-secondary)]">No results</div>
                 ) : null}
               </div>
             </div>
@@ -108,7 +126,13 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
         </AnimatePresence>
       </div>
 
-      <pre className="min-h-[100px] overflow-x-auto rounded-xl border border-white/5 bg-[#1a1b26] p-4 pt-14 font-mono text-sm shadow-inner">
+      <pre
+        className="min-h-[100px] overflow-x-auto rounded-xl border p-4 pt-14 font-mono text-sm shadow-inner"
+        style={{
+          borderColor: 'var(--surface-border)',
+          background: 'var(--surface-1)',
+        }}
+      >
         <NodeViewContent as="div" className="font-mono whitespace-pre" />
       </pre>
 
@@ -269,9 +293,16 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="absolute bottom-4 left-4 right-4 z-50 flex flex-col overflow-hidden rounded-2xl !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)] shadow-2xl"
+            className="absolute bottom-4 left-4 right-4 z-50 flex flex-col overflow-hidden rounded-2xl shadow-2xl"
+            style={{
+              background: 'var(--surface-3)',
+              borderColor: 'var(--surface-border)',
+            }}
           >
-            <div className="flex items-center gap-2 border-b border-[var(--text-primary)] border-opacity-10 bg-black/5 px-3 py-2.5">
+            <div
+              className="flex items-center gap-2 border-b px-3 py-2.5"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+            >
               <Search size={14} className="text-[var(--text-secondary)] opacity-70" />
               <span className="text-[12px] font-medium text-[var(--text-primary)]">
                 {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
@@ -301,7 +332,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                           setSelectedIndex(index);
                         }
                       }}
-                      style={isSelected ? { backgroundColor: 'var(--text-primary)', color: 'var(--bg-primary, #ffffff)' } : {}}
+                      style={isSelected
+                        ? {
+                          backgroundColor: 'var(--surface-1)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
+                          boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
+                        }
+                        : {}}
                       className={cn(
                         'flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all',
                         isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-80',
@@ -309,20 +347,20 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                     >
                       <div className={cn(
                         'flex items-center justify-center rounded-lg p-1.5',
-                        isSelected ? 'bg-black/20 text-current' : 'bg-black/5 text-[var(--text-primary)]',
+                        isSelected ? 'text-current' : 'text-[var(--text-primary)]',
                       )}>
                         <Icon size={16} strokeWidth={isSelected ? 2.5 : 2} />
                       </div>
                       <div className="flex flex-col">
                         <span
                           className="text-[13px] font-bold"
-                          style={{ color: isSelected ? 'var(--bg-primary, #ffffff)' : 'var(--text-primary)' }}
+                          style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-primary)' }}
                         >
                           {command.label}
                         </span>
                         <span
                           className="text-[10px] leading-tight opacity-80"
-                          style={{ color: isSelected ? 'var(--bg-primary, #ffffff)' : 'var(--text-secondary)' }}
+                          style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-secondary)' }}
                         >
                           {command.desc}
                         </span>
@@ -342,15 +380,15 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--theme-r),var(--theme-g),var(--theme-b), 0.3); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 10px; }
         .ProseMirror { outline: none !important; padding-bottom: 2rem; }
-        .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: rgba(var(--text-secondary-rgb), 0.5); pointer-events: none; height: 0; font-style: italic; }
+        .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: var(--text-secondary); pointer-events: none; height: 0; font-style: italic; opacity: 0.7; }
         .ProseMirror h1 { font-size: 1.6rem; font-weight: 800; margin-top: 0.8em; margin-bottom: 0.4em; line-height: 1.2; letter-spacing: -0.02em; }
         .ProseMirror h2 { font-size: 1.3rem; font-weight: 700; margin-top: 0.8em; margin-bottom: 0.4em; }
         .ProseMirror h3 { font-size: 1.1rem; font-weight: 600; margin-top: 0.8em; margin-bottom: 0.4em; color: var(--text-secondary); }
         .ProseMirror blockquote {
-            border-left: 4px solid var(--text-primary);
-            background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+            border-left: 4px solid rgb(var(--accent-r), var(--accent-g), var(--accent-b));
+            background: color-mix(in srgb, var(--accent-soft-bg) 60%, transparent);
             padding: 0.75rem 1.2rem;
             margin: 1.5rem 0;
             border-radius: 0 12px 12px 0;
@@ -358,10 +396,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             color: var(--text-primary);
             opacity: 0.9;
         }
-        .ProseMirror code { background: rgba(0,0,0,0.15); padding: 0.2em 0.4em; border-radius: 6px; font-family: monospace; font-size: 0.9em; border: 1px solid rgba(255,255,255,0.1); }
+        .ProseMirror code { background: var(--surface-2); padding: 0.2em 0.4em; border-radius: 6px; font-family: monospace; font-size: 0.9em; border: 1px solid var(--surface-border); }
         .ProseMirror pre {
-            background: #1a1b26;
-            color: #a9b1d6;
+            background: var(--surface-1);
+            color: var(--text-primary);
             padding: 1rem;
             border-radius: 8px;
             margin: 1em 0;
@@ -389,10 +427,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             top: 0.5rem;
             right: 0.5rem;
             z-index: 10;
-            background: rgba(255, 255, 255, 0.05);
+            background: var(--surface-2);
             backdrop-blur: md;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #a9b1d6;
+            border: 1px solid var(--surface-border);
+            color: var(--text-primary);
             font-size: 10px;
             text-transform: uppercase;
             padding: 2px 6px;
@@ -402,19 +440,19 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             appearance: none;
         }
         .code-block select:hover {
-            background: rgba(255, 255, 255, 0.1);
+            background: var(--surface-3);
         }
         .ProseMirror hr {
             border: none;
-            border-top: 2px solid color-mix(in srgb, var(--text-primary) 20%, transparent);
+            border-top: 2px solid color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 24%, transparent);
             margin: 2rem 0;
             cursor: default;
             transition: all 0.2s ease;
         }
         .ProseMirror hr.ProseMirror-selectednode {
-            border-top-color: var(--text-primary);
+            border-top-color: rgb(var(--accent-r), var(--accent-g), var(--accent-b));
             outline: none;
-            box-shadow: 0 0 8px color-mix(in srgb, var(--text-primary) 20%, transparent);
+            box-shadow: 0 0 8px color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 26%, transparent);
         }
       `}</style>
     </div>

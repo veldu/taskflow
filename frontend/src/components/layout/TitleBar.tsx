@@ -3,9 +3,9 @@
 import React, { useState } from "react";
 // 1. Añadimos 'Plus' a los iconos importados
 import { PanelLeft, Palette, Plus } from "lucide-react"; 
-import { LiquidContainer } from "../ui/LiquidContainer";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
+import { GlassIconButton } from "../ui/GlassIconButton";
 
 interface TitleBarProps {
   isSidebarOpen: boolean;
@@ -39,29 +39,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {/* --- A. (NUEVO) BOTÓN AÑADIR WIDGET --- */}
-          <LiquidContainer
-            as="button"
-            isInteractive
+          <GlassIconButton
             onClick={onAddWidget}
-            className="flex items-center justify-center w-8 h-8 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-300"
           >
             <Plus size={16} strokeWidth={2} />
-          </LiquidContainer>
+          </GlassIconButton>
 
           {/* --- B. BOTÓN COLOR PICKER --- */}
           <div className="relative">
-            <LiquidContainer
-              as="button"
-              isInteractive
+            <GlassIconButton
               onClick={() => setIsPickerOpen(!isPickerOpen)}
-              className={`
-                flex items-center justify-center w-8 h-8 rounded-full 
-                transition-colors duration-300
-                ${isPickerOpen ? 'text-[var(--text-primary)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}
-              `}
+              isActive={isPickerOpen}
             >
               <Palette size={14} strokeWidth={2} />
-            </LiquidContainer>
+            </GlassIconButton>
 
             {/* Menú Flotante (Popover) */}
             <AnimatePresence>
@@ -80,18 +71,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
           </div>
 
           {/* --- C. BOTÓN SIDEBAR --- */}
-          <LiquidContainer
-            as="button"
-            isInteractive
+          <GlassIconButton
             onClick={onToggleSidebar}
-            className={`
-              flex items-center justify-center w-8 h-8 rounded-full 
-              transition-colors duration-300
-              ${isSidebarOpen ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}
-            `}
+            isActive={isSidebarOpen}
           >
             <PanelLeft size={14} strokeWidth={2} />
-          </LiquidContainer>
+          </GlassIconButton>
         </div>
       </header>
 

@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowUp, Globe, LoaderCircle, StickyNote, X } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
+import { GlassIconButton } from './GlassIconButton';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
 
@@ -122,19 +123,14 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
 
       <div className="flex items-end gap-3">
         {/* Botón Izquierdo - Focus Indicator */}
-        <LiquidContainer
-          as="button"
-          isInteractive
+        <GlassIconButton
+          size="md"
+          isActive={Boolean(focusedWidgetId)}
           onClick={() => {
             if (focusedWidgetId) {
               setFocusedWidgetId(null);
             }
           }}
-          className={`flex items-center justify-center w-[44px] h-[44px] rounded-[22px] shadow-lg flex-shrink-0 group transition-colors duration-300 ${
-            focusedWidgetId 
-              ? 'text-[rgb(var(--theme-r),var(--theme-g),var(--theme-b))] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)]' 
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
         >
           {focusedWidgetId && FocusedIcon ? (
             <div className="relative flex items-center justify-center">
@@ -144,7 +140,7 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
           ) : (
             <Globe size={18} strokeWidth={2.5} className="group-hover:-translate-y-[2px] transition-transform duration-300" />
           )}
-        </LiquidContainer>
+        </GlassIconButton>
 
         <LiquidContainer
           className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
@@ -170,21 +166,13 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
           />
         </LiquidContainer>
 
-        <LiquidContainer
-          as="button"
-          isInteractive
+        <GlassIconButton
+          size="md"
           onClick={handleSubmit}
-          aria-disabled={isSubmitting}
-          // Botón proporcional: bajamos a 44x44px y usamos rounded-full
-          className={`flex items-center justify-center w-[44px] h-[44px] rounded-[22px] shadow-lg flex-shrink-0 group ${
-            isSubmitting
-              ? 'text-[var(--text-secondary)]/50 cursor-default pointer-events-none'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
+          disabled={isSubmitting}
         >
-          {/* Ícono ligeramente más pequeño (de 20 a 18) para mantener la proporción del nuevo botón */}
           <ArrowUp size={18} strokeWidth={2.5} className="group-hover:translate-y-[-2px] transition-transform duration-300" />
-        </LiquidContainer>
+        </GlassIconButton>
       </div>
     </div>
   );
