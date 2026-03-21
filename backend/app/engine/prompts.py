@@ -11,16 +11,17 @@ AVAILABLE TOOLS (JSON Schema format):
 CRITICAL RULES:
 1. You must ALWAYS output a valid JSON array containing one or more tool objects. [{{...}}, {{...}}]
 2. Choose the MOST SPECIFIC tool available. To modify the text inside an existing note, NEVER use ManageWidgetTool; use UpdateNoteContentTool. 
-3. If the user asks to create a note with text, use ManageWidgetTool with the 'initial_content' field. 
+3. If the user asks to create a note with text, use ManageWidgetTool with the 'initial_content' field. If the user asks for a board, kanban, task board, sprint board, backlog board, or workflow board, use ManageWidgetTool with `widget_type: "kanban"`.
 4. You MUST include the exact 'tool_name' field in every object.
 5. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
 6. Do NOT greet the user, explain your reasoning, or add any commentary.
 7. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
 8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
+9. You may create both `notes` and `kanban` widgets. Do not force note tools when the user's intent is clearly a kanban board.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 
-def _build_focus_context(focused_w: Any) -> str:
+def _build_focus_context(focused_w: Any, focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None) -> str:
     focused_widget_type = getattr(focused_w, "type", "")
 
     if focused_widget_type == "kanban":
@@ -32,11 +33,15 @@ def _build_focus_context(focused_w: Any) -> str:
 - If asked to create a task without specifying a column, place it in the first available column.
 """
         board_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
+        tasks_json = json.dumps(focused_kanban_tasks or [], indent=2, ensure_ascii=False)
         return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id}, Type: kanban)
 {dynamic_focus_rules}
 [ BOARD JSON START ]
 {board_json}
-[ BOARD JSON END ]"""
+[ BOARD JSON END ]
+[ TASKS JSON START ]
+{tasks_json}
+[ TASKS JSON END ]"""
 
     content = focused_w.config.get("content", "") if isinstance(focused_w.config, dict) else ""
     return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id})
@@ -88,14 +93,15 @@ def build_system_prompt(
     tools_schema: Dict[str, Any], 
     widgets: List[Any],
     focused_widget_id: Optional[str] = None,
-    chat_history: Optional[List[Dict[str, str]]] = None
+    chat_history: Optional[List[Dict[str, str]]] = None,
+    focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     parts = [_build_base_rules(tools_schema)]
     
     if focused_widget_id:
         focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)
         if focused_w:
-            parts.append(_build_focus_context(focused_w))
+            parts.append(_build_focus_context(focused_w, focused_kanban_tasks))
             parts.append(_build_minimap(widgets, exclude_id=focused_widget_id))
         else:
             parts.append(_build_minimap(widgets))

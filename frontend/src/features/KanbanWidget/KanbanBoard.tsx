@@ -1,28 +1,34 @@
 import React from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
-import type { KanbanWidgetConfig } from '../../types/widget';
+import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import { KanbanColumn } from './KanbanColumn';
 
 interface KanbanBoardProps {
-  config: KanbanWidgetConfig;
+  columns: KanbanColumnData[];
+  tasksByColumn: Record<string, KanbanTaskEntity[]>;
+  isLoading: boolean;
   onCreateColumn: () => void;
   onRenameColumn: (columnId: string, title: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
-  onUpdateTask: (taskId: string, content: string) => void;
+  onUpdateTask: (taskId: string, title: string) => void;
   onDeleteTask: (taskId: string) => void;
+  onOpenTaskDetails: (task: KanbanTaskEntity) => void;
   onDragEnd: (event: DragEndEvent) => void;
 }
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
-  config,
+  columns,
+  tasksByColumn,
+  isLoading,
   onCreateColumn,
   onRenameColumn,
   onDeleteColumn,
   onCreateTask,
   onUpdateTask,
   onDeleteTask,
+  onOpenTaskDetails,
   onDragEnd,
 }) => {
   const sensors = useSensors(
@@ -35,40 +41,35 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
       <div className="flex h-full overflow-x-auto overflow-y-hidden pb-1">
         <div className="flex h-full min-w-max gap-4">
-          {config.columnOrder.map((columnId) => {
-            const column = config.columns[columnId];
-            if (!column) {
-              return null;
-            }
-
-            const tasks = column.taskIds
-              .map((taskId) => config.tasks[taskId])
-              .filter((task): task is NonNullable<typeof task> => task !== undefined);
-
-            return (
-              <KanbanColumn
-                key={column.id}
-                column={column}
-                tasks={tasks}
-                onRenameColumn={onRenameColumn}
-                onDeleteColumn={onDeleteColumn}
-                onCreateTask={onCreateTask}
-                onUpdateTask={onUpdateTask}
-                onDeleteTask={onDeleteTask}
-              />
-            );
-          })}
+          {columns.map((column) => (
+            <KanbanColumn
+              key={column.id}
+              column={column}
+              tasks={tasksByColumn[column.id] ?? []}
+              onRenameColumn={onRenameColumn}
+              onDeleteColumn={onDeleteColumn}
+              onCreateTask={onCreateTask}
+              onUpdateTask={onUpdateTask}
+              onDeleteTask={onDeleteTask}
+              onOpenTaskDetails={onOpenTaskDetails}
+            />
+          ))}
 
           <button
             type="button"
             onClick={onCreateColumn}
-            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] text-sm font-semibold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)]"
+            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.26)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)]"
           >
             <Plus size={16} />
-            Añadir columna
+            Add Column
           </button>
         </div>
       </div>
+      {isLoading ? (
+        <p className="mt-3 text-xs font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+          Loading tasks...
+        </p>
+      ) : null}
     </DndContext>
   );
 };

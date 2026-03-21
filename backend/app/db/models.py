@@ -57,3 +57,16 @@ class Widget(SQLModel, table=True):
     
     # Relación inversa
     workspace: Optional[Workspace] = Relationship(back_populates="widgets")
+
+
+class KanbanTask(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    board_widget_id: str = Field(foreign_key="widget.id", index=True)
+    column_id: str = Field(index=True)
+    title: str = Field(default="Nueva tarea")
+    description: str = Field(default="")
+    tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    position: int = Field(default=1000, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)

@@ -90,6 +90,7 @@ const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widge
           )}
           {widget.type === 'kanban' && (
             <KanbanWidget
+              widgetId={widget.id}
               config={widget.config}
               onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
             />

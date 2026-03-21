@@ -1,26 +1,40 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { GripVertical, Trash2 } from 'lucide-react';
-import type { KanbanTask as KanbanTaskData } from '../../types/widget';
+import { AlignLeft, GripVertical, MessageSquareText, Tags, Trash2 } from 'lucide-react';
+import type { KanbanTaskEntity } from '../../types/widget';
+import { getTagTextColor } from './kanbanUtils';
+
+const KANBAN_TASK_CARD_CLASS =
+  'rounded-2xl border bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.66)] p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
+
+const KANBAN_TASK_CARD_IDLE_CLASS =
+  'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)]';
+
+const KANBAN_TASK_CARD_ACTIVE_CLASS =
+  'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.46)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.76)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]';
 
 interface KanbanTaskProps {
-  task: KanbanTaskData;
+  task: KanbanTaskEntity;
   columnId: string;
-  onUpdateTask: (taskId: string, content: string) => void;
+  index: number;
+  onUpdateTask: (taskId: string, title: string) => void;
   onDeleteTask: (taskId: string) => void;
+  onOpenDetails: (task: KanbanTaskEntity) => void;
 }
 
 export const KanbanTask: React.FC<KanbanTaskProps> = ({
   task,
   columnId,
+  index,
   onUpdateTask,
   onDeleteTask,
+  onOpenDetails,
 }) => {
-  const [draft, setDraft] = useState(task.content);
+  const [draft, setDraft] = useState(task.title);
 
   useEffect(() => {
-    setDraft(task.content);
-  }, [task.content]);
+    setDraft(task.title);
+  }, [task.title]);
 
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: `task-${task.id}`,
@@ -28,6 +42,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
       type: 'task',
       taskId: task.id,
       columnId,
+      index,
     },
   });
 
@@ -37,6 +52,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
       type: 'task',
       taskId: task.id,
       columnId,
+      index,
     },
   });
 
@@ -50,61 +66,87 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
 
   const commitDraft = () => {
     const nextValue = draft.trim();
-    if (nextValue && nextValue !== task.content) {
+    if (nextValue && nextValue !== task.title) {
       onUpdateTask(task.id, nextValue);
       return;
     }
 
     if (!nextValue) {
-      setDraft(task.content);
+      setDraft(task.title);
     }
   };
 
   return (
     <div
       ref={setNodeRef}
+      onDoubleClick={() => onOpenDetails(task)}
       style={{
         transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
         opacity: isDragging ? 0.6 : 1,
       }}
       className={[
-        'rounded-2xl border bg-white/85 p-3 shadow-sm backdrop-blur-sm transition',
-        isOver ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.45)] shadow-md' : 'border-black/5',
+        KANBAN_TASK_CARD_CLASS,
+        isOver ? KANBAN_TASK_CARD_ACTIVE_CLASS : KANBAN_TASK_CARD_IDLE_CLASS,
       ].join(' ')}
     >
       <div className="mb-2 flex items-start gap-2">
         <button
           type="button"
-          className="mt-1 rounded-md p-1 text-[var(--text-secondary)] hover:bg-black/5"
+          className="mt-1 rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+          onPointerDown={(event) => event.stopPropagation()}
           {...listeners}
           {...attributes}
         >
           <GripVertical size={14} />
         </button>
-        <textarea
+        <input
           value={draft}
-          rows={2}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commitDraft}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (event.key === 'Enter') {
               event.preventDefault();
-              (event.currentTarget as HTMLTextAreaElement).blur();
+              (event.currentTarget as HTMLInputElement).blur();
             }
           }}
-          className="min-h-[52px] flex-1 resize-none bg-transparent text-sm leading-5 text-[var(--text-primary)] outline-none"
+          className="flex-1 bg-transparent text-sm font-medium leading-5 text-[var(--text-primary)] outline-none"
         />
         <button
           type="button"
           onClick={() => onDeleteTask(task.id)}
-          className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-500"
+          className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
         >
           <Trash2 size={14} />
         </button>
       </div>
-      <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)] opacity-70">
-        {new Date(task.createdAt).toLocaleDateString()}
-      </p>
+      {task.tags.length > 0 ? (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {task.tags.map((tag) => (
+            <span
+              key={tag.id}
+              className="rounded-full border px-2.5 py-1 text-[11px] font-black"
+              style={{
+                backgroundColor: tag.color,
+                color: getTagTextColor(tag.color),
+                borderColor: 'rgba(255,255,255,0.22)',
+              }}
+            >
+              {tag.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {task.description ? (
+        <p className="mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">{task.description}</p>
+      ) : null}
+      <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+        <p>{new Date(task.created_at).toLocaleDateString()}</p>
+        <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+          <AlignLeft size={12} />
+          <MessageSquareText size={12} />
+          <Tags size={12} />
+        </div>
+      </div>
     </div>
   );
 };

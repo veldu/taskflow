@@ -1,67 +1,96 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { DragEndEvent } from '@dnd-kit/core';
-import type { KanbanWidgetConfig } from '../../types/widget';
+import type { KanbanTaskEntity, KanbanTaskTag, KanbanWidgetConfig } from '../../types/widget';
 import { KanbanBoard } from './KanbanBoard';
-import { normalizeKanbanConfig } from './kanbanUtils';
+import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { TaskDetailsModal } from './TaskDetailsModal';
 
 interface KanbanWidgetProps {
+  widgetId: string;
   config?: unknown;
   onConfigChange: (config: KanbanWidgetConfig) => void;
 }
 
-const moveTask = (
-  prevConfig: KanbanWidgetConfig,
-  taskId: string,
-  sourceColumnId: string,
-  targetColumnId: string,
-  targetTaskId?: string,
-): KanbanWidgetConfig => {
-  const sourceColumn = prevConfig.columns[sourceColumnId];
-  const targetColumn = prevConfig.columns[targetColumnId];
+const EMPTY_TASKS: KanbanTaskEntity[] = [];
 
-  if (!sourceColumn || !targetColumn) {
-    return prevConfig;
-  }
-
-  const nextColumns = { ...prevConfig.columns };
-  const sourceTaskIds = sourceColumn.taskIds.filter((currentTaskId) => currentTaskId !== taskId);
-  const targetTaskIds =
-    sourceColumnId === targetColumnId
-      ? [...sourceTaskIds]
-      : targetColumn.taskIds.filter((currentTaskId) => currentTaskId !== taskId);
-  const insertionIndex =
-    targetTaskId !== undefined ? Math.max(targetTaskIds.indexOf(targetTaskId), 0) : targetTaskIds.length;
-
-  targetTaskIds.splice(insertionIndex, 0, taskId);
-
-  nextColumns[sourceColumnId] = {
-    ...sourceColumn,
-    taskIds: sourceTaskIds,
-  };
-  nextColumns[targetColumnId] = {
-    ...targetColumn,
-    taskIds: targetTaskIds,
-  };
-
-  return {
-    ...prevConfig,
-    columns: nextColumns,
-  };
-};
-
-export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChange }) => {
+export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange }) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
+  const [selectedTask, setSelectedTask] = useState<KanbanTaskEntity | null>(null);
+  const kanbanTasks = useWorkspaceStore((state) => state.kanbanTasksByBoard[widgetId] ?? EMPTY_TASKS);
+  const isLoading = useWorkspaceStore((state) => state.kanbanTasksLoadingByBoard[widgetId] ?? false);
+  const loadKanbanTasks = useWorkspaceStore((state) => state.loadKanbanTasks);
+  const createKanbanTask = useWorkspaceStore((state) => state.createKanbanTask);
+  const updateKanbanTask = useWorkspaceStore((state) => state.updateKanbanTask);
+  const moveKanbanTask = useWorkspaceStore((state) => state.moveKanbanTask);
+  const deleteKanbanTask = useWorkspaceStore((state) => state.deleteKanbanTask);
 
   useEffect(() => {
     setBoardConfig(normalizeKanbanConfig(config));
   }, [config]);
 
+  useEffect(() => {
+    if (!selectedTask) {
+      return;
+    }
+    const nextSelectedTask = kanbanTasks.find((task) => task.id === selectedTask.id) ?? null;
+    if (nextSelectedTask !== selectedTask) {
+      setSelectedTask(nextSelectedTask);
+    }
+  }, [kanbanTasks, selectedTask]);
+
+  useEffect(() => {
+    void loadKanbanTasks(widgetId);
+  }, [loadKanbanTasks, widgetId]);
+
+  useEffect(() => {
+    const mergedTagCatalog = mergeKanbanTags(
+      boardConfig.tagCatalog,
+      kanbanTasks.flatMap((task) => task.tags),
+    );
+    const changed = mergedTagCatalog.length !== boardConfig.tagCatalog.length
+      || mergedTagCatalog.some((tag, index) => {
+        const currentTag = boardConfig.tagCatalog[index];
+        return !currentTag || currentTag.id !== tag.id || currentTag.label !== tag.label || currentTag.color !== tag.color;
+      });
+
+    if (!changed) {
+      return;
+    }
+
+    commitConfig((prevConfig) => ({
+      ...prevConfig,
+      tagCatalog: mergeKanbanTags(prevConfig.tagCatalog, kanbanTasks.flatMap((task) => task.tags)),
+    }));
+  }, [boardConfig.tagCatalog, kanbanTasks]);
+
   const commitConfig = (updater: (prevConfig: KanbanWidgetConfig) => KanbanWidgetConfig) => {
     setBoardConfig((prevConfig) => {
       const nextConfig = updater(prevConfig);
+      if (nextConfig === prevConfig) {
+        return prevConfig;
+      }
       onConfigChange(nextConfig);
       return nextConfig;
     });
+  };
+
+  const syncTagCatalog = (nextTags: KanbanTaskTag[]) => {
+    const mergedTagCatalog = mergeKanbanTags(boardConfig.tagCatalog, nextTags);
+    const changed = mergedTagCatalog.length !== boardConfig.tagCatalog.length
+      || mergedTagCatalog.some((tag, index) => {
+        const currentTag = boardConfig.tagCatalog[index];
+        return !currentTag || currentTag.id !== tag.id || currentTag.label !== tag.label || currentTag.color !== tag.color;
+      });
+
+    if (!changed) {
+      return;
+    }
+
+    commitConfig((prevConfig) => ({
+      ...prevConfig,
+      tagCatalog: mergeKanbanTags(prevConfig.tagCatalog, nextTags),
+    }));
   };
 
   const handleCreateColumn = () => {
@@ -74,8 +103,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChan
           ...prevConfig.columns,
           [columnId]: {
             id: columnId,
-            title: 'Nueva columna',
-            taskIds: [],
+            title: 'New Column',
           },
         },
       };
@@ -103,6 +131,11 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChan
   };
 
   const handleDeleteColumn = (columnId: string) => {
+    const hasTasks = kanbanTasks.some((task) => task.column_id === columnId);
+    if (hasTasks) {
+      return;
+    }
+
     commitConfig((prevConfig) => {
       const column = prevConfig.columns[columnId];
       if (!column) {
@@ -114,11 +147,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChan
         return prevConfig;
       }
 
-      const nextTasks = { ...prevConfig.tasks };
-      for (const taskId of column.taskIds) {
-        delete nextTasks[taskId];
-      }
-
       const nextColumns = { ...prevConfig.columns };
       delete nextColumns[columnId];
 
@@ -126,85 +154,25 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChan
         ...prevConfig,
         columnOrder: nextColumnOrder,
         columns: nextColumns,
-        tasks: nextTasks,
       };
     });
   };
 
   const handleCreateTask = (columnId: string) => {
-    commitConfig((prevConfig) => {
-      const column = prevConfig.columns[columnId];
-      if (!column) {
-        return prevConfig;
-      }
-
-      const taskId = crypto.randomUUID();
-      return {
-        ...prevConfig,
-        columns: {
-          ...prevConfig.columns,
-          [columnId]: {
-            ...column,
-            taskIds: [...column.taskIds, taskId],
-          },
-        },
-        tasks: {
-          ...prevConfig.tasks,
-          [taskId]: {
-            id: taskId,
-            content: 'Nueva tarea',
-            createdAt: new Date().toISOString(),
-          },
-        },
-      };
-    });
+    void createKanbanTask(widgetId, columnId);
   };
 
-  const handleUpdateTask = (taskId: string, content: string) => {
-    commitConfig((prevConfig) => {
-      const task = prevConfig.tasks[taskId];
-      if (!task) {
-        return prevConfig;
-      }
-
-      return {
-        ...prevConfig,
-        tasks: {
-          ...prevConfig.tasks,
-          [taskId]: {
-            ...task,
-            content,
-          },
-        },
-      };
-    });
+  const handleUpdateTask = (taskId: string, title: string) => {
+    void updateKanbanTask(taskId, widgetId, { title });
   };
 
   const handleDeleteTask = (taskId: string) => {
-    commitConfig((prevConfig) => {
-      if (!prevConfig.tasks[taskId]) {
-        return prevConfig;
-      }
+    void deleteKanbanTask(taskId, widgetId);
+  };
 
-      const nextTasks = { ...prevConfig.tasks };
-      delete nextTasks[taskId];
-
-      const nextColumns = Object.fromEntries(
-        Object.entries(prevConfig.columns).map(([columnId, column]) => [
-          columnId,
-          {
-            ...column,
-            taskIds: column.taskIds.filter((currentTaskId) => currentTaskId !== taskId),
-          },
-        ]),
-      );
-
-      return {
-        ...prevConfig,
-        columns: nextColumns,
-        tasks: nextTasks,
-      };
-    });
+  const handleSaveTaskDetails = (taskId: string, patch: { title: string; description: string; tags: KanbanTaskTag[] }) => {
+    syncTagCatalog(patch.tags);
+    void updateKanbanTask(taskId, widgetId, patch);
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -219,32 +187,51 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ config, onConfigChan
       return;
     }
 
+    const sourceColumnId = String(activeData.columnId);
+    const targetColumnId = String(overData.columnId);
+    const sourceIndex = Number(activeData.index ?? -1);
+    const targetIndex = overData.type === 'task'
+      ? Number(overData.index ?? 0)
+      : (tasksByColumn[targetColumnId]?.length ?? 0);
+
     if (overData.type === 'task' && overData.taskId === activeData.taskId) {
       return;
     }
+    if (sourceColumnId === targetColumnId && sourceIndex === targetIndex) {
+      return;
+    }
 
-    commitConfig((prevConfig) =>
-      moveTask(
-        prevConfig,
-        String(activeData.taskId),
-        String(activeData.columnId),
-        String(overData.columnId),
-        overData.type === 'task' ? String(overData.taskId) : undefined,
-      ),
-    );
+    void moveKanbanTask(String(activeData.taskId), widgetId, targetColumnId, targetIndex);
   };
+
+  const orderedColumns = getOrderedKanbanColumns(boardConfig);
+  const tasksByColumn = groupTasksByColumn(orderedColumns, kanbanTasks);
+  const availableTags = useMemo<KanbanTaskTag[]>(() => {
+    const taskTags = kanbanTasks.flatMap((task) => task.tags);
+    return mergeKanbanTags(boardConfig.tagCatalog, taskTags);
+  }, [boardConfig.tagCatalog, kanbanTasks]);
 
   return (
     <div className="h-full">
       <KanbanBoard
-        config={boardConfig}
+        columns={orderedColumns}
+        tasksByColumn={tasksByColumn}
+        isLoading={isLoading}
         onCreateColumn={handleCreateColumn}
         onRenameColumn={handleRenameColumn}
         onDeleteColumn={handleDeleteColumn}
         onCreateTask={handleCreateTask}
         onUpdateTask={handleUpdateTask}
         onDeleteTask={handleDeleteTask}
+        onOpenTaskDetails={setSelectedTask}
         onDragEnd={handleDragEnd}
+      />
+      <TaskDetailsModal
+        isOpen={selectedTask !== null}
+        task={selectedTask}
+        availableTags={availableTags}
+        onClose={() => setSelectedTask(null)}
+        onSave={handleSaveTaskDetails}
       />
     </div>
   );

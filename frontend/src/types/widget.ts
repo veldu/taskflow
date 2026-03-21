@@ -15,23 +15,35 @@ export interface NotesWidgetConfig {
   content: string;
 }
 
-export interface KanbanTask {
+export interface KanbanTaskTag {
   id: string;
-  content: string;
-  createdAt: string;
+  label: string;
+  color: string;
+}
+
+export interface KanbanTaskEntity {
+  id: string;
+  workspace_id: string;
+  board_widget_id: string;
+  column_id: string;
+  title: string;
+  description: string;
+  tags: KanbanTaskTag[];
+  position: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface KanbanColumn {
   id: string;
   title: string;
-  taskIds: string[];
 }
 
 export interface KanbanWidgetConfig {
-  version: 1;
+  version: 2;
   columnOrder: string[];
   columns: Record<string, KanbanColumn>;
-  tasks: Record<string, KanbanTask>;
+  tagCatalog: KanbanTaskTag[];
 }
 
 export interface WidgetInstance {

@@ -1,0 +1,102 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.database import get_session
+from app.schemas.kanban import (
+    KanbanTaskCreate,
+    KanbanTaskListResponse,
+    KanbanTaskMove,
+    KanbanTaskRead,
+    KanbanTaskUpdate,
+)
+from app.services.kanban_service import (
+    KanbanDomainError,
+    create_task,
+    delete_task,
+    list_tasks,
+    move_task,
+    update_task,
+)
+
+router = APIRouter()
+
+
+@router.get("/{board_widget_id}/tasks", response_model=KanbanTaskListResponse)
+async def get_kanban_tasks(
+    board_widget_id: str,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        tasks = await list_tasks(session, board_widget_id)
+        return KanbanTaskListResponse(tasks=[KanbanTaskRead.model_validate(task) for task in tasks])
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{board_widget_id}/tasks", response_model=KanbanTaskRead)
+async def create_kanban_task(
+    board_widget_id: str,
+    data: KanbanTaskCreate,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        task = await create_task(
+            session=session,
+            board_widget_id=board_widget_id,
+            column_id=data.column_id,
+            title=data.title,
+            description=data.description,
+            tags=[tag.model_dump() for tag in data.tags],
+        )
+        return KanbanTaskRead.model_validate(task)
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.patch("/tasks/{task_id}", response_model=KanbanTaskRead)
+async def update_kanban_task(
+    task_id: str,
+    data: KanbanTaskUpdate,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        task = await update_task(
+            session=session,
+            task_id=task_id,
+            title=data.title,
+            description=data.description,
+            tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
+        )
+        return KanbanTaskRead.model_validate(task)
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.patch("/tasks/{task_id}/move", response_model=KanbanTaskRead)
+async def move_kanban_task(
+    task_id: str,
+    data: KanbanTaskMove,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        task = await move_task(
+            session=session,
+            task_id=task_id,
+            target_column_id=data.target_column_id,
+            target_index=data.target_index,
+        )
+        return KanbanTaskRead.model_validate(task)
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/tasks/{task_id}")
+async def delete_kanban_task(
+    task_id: str,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        await delete_task(session, task_id)
+        return {"status": "success", "task_id": task_id}
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

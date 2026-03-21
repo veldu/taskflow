@@ -10,8 +10,8 @@ class ManageWidgetTool(BaseToolCall):
     action: Literal["create", "archive", "restore"] = Field(
         description="La acción a realizar. Usa 'archive' para borrar o eliminar."
     )
-    widget_type: Literal["notes"] = Field(
-        description="El tipo de widget. (Solo 'notes' soportado actualmente)."
+    widget_type: Literal["notes", "kanban"] = Field(
+        description="El tipo de widget a crear, archivar o restaurar."
     )
     widget_id: Optional[str] = Field(
         default=None,
@@ -27,7 +27,7 @@ class ManageWidgetTool(BaseToolCall):
     )
     initial_content: Optional[str] = Field(
         default="",
-        description="USAR SOLO CUANDO LA ACCIÓN ES 'create'. El texto inicial de la nota en Markdown."
+        description="USAR SOLO CUANDO LA ACCIÓN ES 'create' Y EL widget_type ES 'notes'. El texto inicial de la nota en Markdown."
     )
 
 class RenameWidgetTool(BaseToolCall):
@@ -81,13 +81,21 @@ class ManageKanbanTaskTool(BaseToolCall):
         default=None,
         description="Requerido para edit, move y delete."
     )
-    content: Optional[str] = Field(
+    title: Optional[str] = Field(
         default=None,
-        description="Requerido para create y edit."
+        description="Requerido para create y opcional para edit."
+    )
+    description: Optional[str] = Field(
+        default=None,
+        description="Opcional para create y edit."
     )
     target_column_id: Optional[str] = Field(
         default=None,
         description="Requerido para create y move."
+    )
+    tags: Optional[List[str]] = Field(
+        default=None,
+        description="Lista opcional de etiquetas para create o edit."
     )
 
 ToolCallSchema = Annotated[

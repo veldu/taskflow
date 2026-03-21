@@ -3,12 +3,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import widgets
 from app.api import workspaces
 from app.api import ai_input
+from app.api import kanban
 from contextlib import asynccontextmanager
 from sqlmodel import SQLModel
 from sqlalchemy import text
 from app.db.database import engine
 from app.db import models
 from app.engine.mlx_engine import engine as llm_engine
+
+async def ensure_sqlite_schema_compatibility() -> None:
+    async with engine.begin() as conn:
+        result = await conn.execute(text("PRAGMA table_info('kanbantask')"))
+        existing_columns = {row[1] for row in result.fetchall()}
+
+        if "tags" not in existing_columns:
+            await conn.execute(
+                text("ALTER TABLE kanbantask ADD COLUMN tags JSON NOT NULL DEFAULT '[]'")
+            )
+            print("Migración SQLite: añadida columna kanbantask.tags.")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -17,6 +29,7 @@ async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         # Crea las tablas si no existen en taskflow.db
         await conn.run_sync(SQLModel.metadata.create_all)
+    await ensure_sqlite_schema_compatibility()
     print("Base de datos lista.")
     
     # Purgar widgets archivados hace más de 7 días (hard-delete automático)
@@ -54,6 +67,7 @@ app.add_middleware(
 )
 
 app.include_router(widgets.router, prefix="/api/widgets")
+app.include_router(kanban.router, prefix="/api/kanban")
 app.include_router(workspaces.router, prefix="/api/workspaces")
 app.include_router(ai_input.router, prefix="/api/ai_input")
 

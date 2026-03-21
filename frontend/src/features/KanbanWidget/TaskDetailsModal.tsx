@@ -1,0 +1,249 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Plus, X } from 'lucide-react';
+import type { KanbanTaskEntity, KanbanTaskTag } from '../../types/widget';
+import { MarkdownEditor } from '../../components/ui/MarkdownEditor';
+import { getTagTextColor } from './kanbanUtils';
+
+interface TaskDetailsModalProps {
+  isOpen: boolean;
+  task: KanbanTaskEntity | null;
+  availableTags: KanbanTaskTag[];
+  onClose: () => void;
+  onSave: (taskId: string, patch: { title: string; description: string; tags: KanbanTaskTag[] }) => void;
+}
+
+const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
+
+export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
+  isOpen,
+  task,
+  availableTags,
+  onClose,
+  onSave,
+}) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [tags, setTags] = useState<KanbanTaskTag[]>([]);
+  const [newTagLabel, setNewTagLabel] = useState('');
+  const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
+
+  useEffect(() => {
+    if (!task) {
+      return;
+    }
+    setTitle(task.title);
+    setDescription(task.description);
+    setTags(task.tags);
+    setNewTagLabel('');
+    setNewTagColor(TAG_COLORS[0]);
+  }, [task]);
+
+  const selectableTags = useMemo(
+    () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
+    [availableTags, tags],
+  );
+
+  const createOrAttachTag = () => {
+    const label = newTagLabel.trim();
+    if (!label) {
+      return;
+    }
+
+    const lowered = label.toLowerCase();
+    if (tags.some((tag) => tag.label.toLowerCase() === lowered)) {
+      setNewTagLabel('');
+      return;
+    }
+
+    const existingTag = availableTags.find((tag) => tag.label.toLowerCase() === lowered);
+    setTags((currentTags) => [
+      ...currentTags,
+      existingTag ?? {
+        id: crypto.randomUUID(),
+        label,
+        color: newTagColor,
+      },
+    ]);
+    setNewTagLabel('');
+  };
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && task ? (
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
+          <motion.button
+            type="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={onClose}
+          />
+          <motion.section
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            className="relative z-10 flex w-full max-w-5xl flex-col gap-5 rounded-[2rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.94)] p-6 shadow-2xl backdrop-blur-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Task Details</p>
+                <h2 className="mt-1 text-xl font-black text-[var(--text-primary)]">Edit Task</h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-[1.4fr_0.8fr]">
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Title
+                  </label>
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Description
+                  </label>
+                  <MarkdownEditor value={description} onChange={setDescription} />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                  <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Tags</p>
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {tags.map((tag) => (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
+                        className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                        style={{
+                          backgroundColor: tag.color,
+                          color: getTagTextColor(tag.color),
+                          borderColor: 'rgba(255,255,255,0.22)',
+                        }}
+                      >
+                        {tag.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    <input
+                      value={newTagLabel}
+                      onChange={(event) => setNewTagLabel(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          createOrAttachTag();
+                        }
+                      }}
+                      className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                      placeholder="New tag"
+                    />
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        {TAG_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => setNewTagColor(color)}
+                            className={[
+                              'h-7 w-7 rounded-full border-2 transition',
+                              newTagColor === color
+                                ? 'scale-110 border-[var(--text-primary)]'
+                                : 'border-white/35 hover:scale-105',
+                            ].join(' ')}
+                            style={{ backgroundColor: color }}
+                            aria-label={`Select color ${color}`}
+                          />
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={createOrAttachTag}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.68)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.78)]"
+                      >
+                        <Plus size={14} />
+                        Add
+                      </button>
+                    </div>
+                  </div>
+
+                  {selectableTags.length > 0 ? (
+                    <div className="mt-4 space-y-2">
+                      <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
+                      <div className="flex flex-wrap gap-2">
+                        {selectableTags.map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            onClick={() => setTags((currentTags) => [...currentTags, tag])}
+                            className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                            style={{
+                              backgroundColor: tag.color,
+                              color: getTagTextColor(tag.color),
+                              borderColor: 'rgba(255,255,255,0.22)',
+                            }}
+                          >
+                            {tag.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSave(task.id, {
+                    title: title.trim() || task.title,
+                    description,
+                    tags,
+                  });
+                  onClose();
+                }}
+                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)]"
+              >
+                Save Changes
+              </button>
+            </div>
+          </motion.section>
+        </div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+};
