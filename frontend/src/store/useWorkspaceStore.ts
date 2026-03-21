@@ -23,6 +23,13 @@ const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] => {
     return createDefaultKanbanConfig();
   }
 
+  if (type === 'notes') {
+    return {
+      content: '',
+      content_format: 'html',
+    };
+  }
+
   return {};
 };
 
@@ -510,7 +517,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           id: widgetId,
           type: patch.type || 'notes',
           name: patch.title || 'Nueva Nota',
-          config: patch.config || { content: patch.content || '' },
+          config: patch.config || { content: patch.content || '', content_format: 'html' },
           layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
         };
 
@@ -532,6 +539,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           const newConfig = { ...widget.config };
           if (patch.content !== undefined) {
             newConfig.content = patch.content;
+            if (widget.type === 'notes' && newConfig.content_format === undefined) {
+              newConfig.content_format = 'html';
+            }
           }
 
           return {
@@ -603,7 +613,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           id: widgetId,
           type: patch.type || 'notes',
           name: patch.title || 'Widget Restaurado',
-          config: patch.config || { content: patch.content || '' },
+          config: patch.config || { content: patch.content || '', content_format: 'html' },
           layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
         };
 

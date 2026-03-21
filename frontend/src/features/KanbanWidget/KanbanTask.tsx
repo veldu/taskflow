@@ -3,6 +3,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { AlignLeft, GripVertical, MessageSquareText, Tags, Trash2 } from 'lucide-react';
 import type { KanbanTaskEntity } from '../../types/widget';
 import { getTagTextColor } from './kanbanUtils';
+import { htmlToPlainText, isRichTextHtmlEmpty } from '../../lib/richText';
 
 const KANBAN_TASK_CARD_CLASS =
   'rounded-2xl border bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.66)] p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -76,6 +77,8 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
     }
   };
 
+  const descriptionPreview = htmlToPlainText(task.description);
+
   return (
     <div
       ref={setNodeRef}
@@ -136,8 +139,8 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
           ))}
         </div>
       ) : null}
-      {task.description ? (
-        <p className="mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">{task.description}</p>
+      {!isRichTextHtmlEmpty(task.description) ? (
+        <p className="mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">{descriptionPreview}</p>
       ) : null}
       <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
         <p>{new Date(task.created_at).toLocaleDateString()}</p>

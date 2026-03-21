@@ -19,7 +19,7 @@ class KanbanTaskRead(BaseModel):
     board_widget_id: str
     column_id: str
     title: str
-    description: str
+    description: str = Field(description="Rich text HTML persisted for the task description.")
     tags: List[KanbanTaskTag]
     position: int
     created_at: datetime
@@ -29,13 +29,13 @@ class KanbanTaskRead(BaseModel):
 class KanbanTaskCreate(BaseModel):
     column_id: str
     title: str = Field(min_length=1)
-    description: str = ""
+    description: str = Field(default="", description="Rich text HTML for the task description.")
     tags: List[KanbanTaskTag] = Field(default_factory=list)
 
 
 class KanbanTaskUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1)
-    description: Optional[str] = None
+    description: Optional[str] = Field(default=None, description="Rich text HTML for the task description.")
     tags: Optional[List[KanbanTaskTag]] = None
 
 

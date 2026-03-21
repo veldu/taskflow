@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import type { KanbanTaskEntity, KanbanTaskTag } from '../../types/widget';
-import { MarkdownEditor } from '../../components/ui/MarkdownEditor';
+import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from './kanbanUtils';
 
 interface TaskDetailsModalProps {
@@ -122,7 +122,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                     Description
                   </label>
-                  <MarkdownEditor value={description} onChange={setDescription} />
+                  <div className="h-[360px] overflow-hidden rounded-[1.5rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.46)] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                    <RichTextEditor
+                      value={description}
+                      onChange={setDescription}
+                      placeholder="Write '/' to see commands..."
+                      className="h-full"
+                    />
+                  </div>
                 </div>
               </div>
 

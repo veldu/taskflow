@@ -2,6 +2,7 @@
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
 export type WidgetType = 'notes' | 'kanban';
+export type RichTextHtml = string;
 
 export interface WidgetLayout {
   x: number;
@@ -12,7 +13,9 @@ export interface WidgetLayout {
 }
 
 export interface NotesWidgetConfig {
-  content: string;
+  // Persisted as TipTap-generated HTML.
+  content: RichTextHtml;
+  content_format: 'html';
 }
 
 export interface KanbanTaskTag {
@@ -27,7 +30,8 @@ export interface KanbanTaskEntity {
   board_widget_id: string;
   column_id: string;
   title: string;
-  description: string;
+  // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
+  description: RichTextHtml;
   tags: KanbanTaskTag[];
   position: number;
   created_at: string;

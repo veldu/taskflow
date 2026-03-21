@@ -64,6 +64,13 @@ class AIOrchestrator:
             return text[start:end+1]
         return text
 
+    def _render_markdown_to_html(self, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if not value:
+            return ""
+        return markdown.markdown(value, extensions=['fenced_code', 'tables'])
+
     def _parse_and_validate(self, text_response: str) -> ToolCallList:
         try:
             clean_text = self._extract_json(text_response)
@@ -339,15 +346,17 @@ class AIOrchestrator:
             
             # Convertir Markdown crudo de la IA a HTML solo para notas.
             if isinstance(tool, UpdateNoteContentTool) and isinstance(tool.content, str) and tool.content:
-                tool.content = markdown.markdown(tool.content, extensions=['fenced_code', 'tables'])
+                tool.content = self._render_markdown_to_html(tool.content) or ""
             if isinstance(tool, ManageWidgetTool) and isinstance(tool.initial_content, str) and tool.initial_content:
-                tool.initial_content = markdown.markdown(tool.initial_content, extensions=['fenced_code', 'tables'])
+                tool.initial_content = self._render_markdown_to_html(tool.initial_content) or ""
+            if isinstance(tool, ManageKanbanTaskTool) and tool.description is not None:
+                tool.description = self._render_markdown_to_html(tool.description)
             try:
                 if isinstance(tool, ManageWidgetTool):
                     if tool.action == "create":
                         layout = self._build_widget_layout(tool.widget_type, viewport_center)
                         widget_config = (
-                            {"content": tool.initial_content or ""}
+                            {"content": tool.initial_content or "", "content_format": "html"}
                             if tool.widget_type == "notes"
                             else self._create_default_kanban_config()
                         )

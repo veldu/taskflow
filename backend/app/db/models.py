@@ -46,7 +46,7 @@ class Widget(SQLModel, table=True):
     # Columnas Documentales (JSON)
     # layout: {x, y, w, h, zIndex}
     layout: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    # config: {title, color_theme, columns...}
+    # config: widget-owned document payload. Notes persist TipTap HTML in config.content.
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     
     # Timestamps para purga automática
@@ -65,6 +65,7 @@ class KanbanTask(SQLModel, table=True):
     board_widget_id: str = Field(foreign_key="widget.id", index=True)
     column_id: str = Field(index=True)
     title: str = Field(default="Nueva tarea")
+    # Contract target: rich text HTML for the task body.
     description: str = Field(default="")
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     position: int = Field(default=1000, index=True)

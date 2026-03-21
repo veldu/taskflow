@@ -5,6 +5,7 @@ class WidgetCreate(BaseModel):
     name: str
     type: str
     workspace_id: str
+    # Notes widgets persist TipTap HTML in config.content with content_format='html'.
     config: Optional[Dict[str, Any]] = {}
     layout: Optional[Dict[str, Any]] = {}
 
