@@ -91,7 +91,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            className="relative z-10 flex w-full max-w-5xl flex-col gap-5 rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
+            className="relative z-10 flex max-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col gap-5 overflow-hidden rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
             style={{
               borderColor: 'var(--surface-border)',
               background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
@@ -111,8 +111,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               </button>
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-[1.4fr_0.8fr]">
-              <div className="space-y-4">
+            <div className="grid min-h-0 gap-5 overflow-hidden lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+              <div className="min-h-0 min-w-0 space-y-4">
                 <div>
                   <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                     Title
@@ -129,20 +129,20 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     Description
                   </label>
                   <div
-                    className="h-[360px] overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    className="h-[360px] min-h-0 min-w-0 overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                     style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
                   >
                     <RichTextEditor
                       value={description}
                       onChange={setDescription}
                       placeholder="Write '/' to see commands..."
-                      className="h-full"
+                      className="h-full min-h-0 min-w-0"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-4 overflow-y-auto pr-1">
                 <div
                   className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                   style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}

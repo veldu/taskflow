@@ -282,8 +282,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   }
 
   return (
-    <div className={cn('relative flex h-full w-full flex-col', className)}>
-      <EditorContent editor={editor} className="flex-1 overflow-hidden" />
+    <div className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
+      <EditorContent editor={editor} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
 
       <AnimatePresence>
         {slashState.isOpen ? (
@@ -381,7 +381,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 4px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 10px; }
-        .ProseMirror { outline: none !important; padding-bottom: 2rem; }
+        .ProseMirror {
+            outline: none !important;
+            min-width: 0;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+            padding-bottom: 2rem;
+        }
         .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; color: var(--text-secondary); pointer-events: none; height: 0; font-style: italic; opacity: 0.7; }
         .ProseMirror h1 { font-size: 1.6rem; font-weight: 800; margin-top: 0.8em; margin-bottom: 0.4em; line-height: 1.2; letter-spacing: -0.02em; }
         .ProseMirror h2 { font-size: 1.3rem; font-weight: 700; margin-top: 0.8em; margin-bottom: 0.4em; }
