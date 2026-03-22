@@ -45,3 +45,24 @@ export const normalizeChecklistConfig = (rawConfig: unknown): ChecklistWidgetCon
     items,
   };
 };
+
+export const reorderChecklistItems = (
+  items: ChecklistItem[],
+  sourceItemId: string,
+  targetIndex: number,
+): ChecklistItem[] => {
+  const sourceIndex = items.findIndex((item) => item.id === sourceItemId);
+  if (sourceIndex === -1) {
+    return items;
+  }
+
+  const boundedTargetIndex = Math.max(0, Math.min(targetIndex, items.length - 1));
+  if (sourceIndex === boundedTargetIndex) {
+    return items;
+  }
+
+  const nextItems = [...items];
+  const [movedItem] = nextItems.splice(sourceIndex, 1);
+  nextItems.splice(boundedTargetIndex, 0, movedItem);
+  return nextItems;
+};
