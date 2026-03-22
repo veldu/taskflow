@@ -77,10 +77,16 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     deleteWorkspace: async (workspaceId: string) => {
       useKanbanStore.getState().clearKanbanCache();
       const focusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
-      set((state) => ({
-        workspaces: state.workspaces.filter((ws) => ws.id !== workspaceId),
-        activeWorkspaceId: state.activeWorkspaceId === workspaceId ? state.workspaces[0]?.id ?? null : state.activeWorkspaceId,
-      }));
+      set((state) => {
+        const remainingWorkspaces = state.workspaces.filter((ws) => ws.id !== workspaceId);
+        return {
+          workspaces: remainingWorkspaces,
+          activeWorkspaceId:
+            state.activeWorkspaceId === workspaceId
+              ? remainingWorkspaces[0]?.id ?? null
+              : state.activeWorkspaceId,
+        };
+      });
       if (get().activeWorkspaceId === workspaceId || focusedWidgetId) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       }

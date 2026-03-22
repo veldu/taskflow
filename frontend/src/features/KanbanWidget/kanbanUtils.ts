@@ -1,107 +1,11 @@
 import type { KanbanColumn, KanbanTaskEntity, KanbanWidgetConfig } from '../../types/widget';
+import {
+  createDefaultKanbanBoardConfig,
+  normalizeKanbanBoardConfig,
+} from './kanbanContract';
 
-const DEFAULT_COLUMN_TITLES = ['To Do', 'In Progress'];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const createColumn = (title: string): KanbanColumn => ({
-  id: crypto.randomUUID(),
-  title,
-});
-
-export const createDefaultKanbanConfig = (): KanbanWidgetConfig => {
-  const columns = DEFAULT_COLUMN_TITLES.map(createColumn);
-
-  return {
-    version: 2,
-    columnOrder: columns.map((column) => column.id),
-    columns: Object.fromEntries(columns.map((column) => [column.id, column])),
-    tagCatalog: [],
-  };
-};
-
-const normalizeColumn = (columnId: string, value: unknown): KanbanColumn | null => {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  return {
-    id: columnId,
-    title: typeof value.title === 'string' && value.title.trim() ? value.title : 'New Column',
-  };
-};
-
-export const normalizeKanbanConfig = (rawConfig: unknown): KanbanWidgetConfig => {
-  if (!isRecord(rawConfig)) {
-    return createDefaultKanbanConfig();
-  }
-
-  const rawColumns = isRecord(rawConfig.columns) ? rawConfig.columns : {};
-  const columns = Object.fromEntries(
-    Object.entries(rawColumns)
-      .map(([columnId, value]) => [columnId, normalizeColumn(columnId, value)] as const)
-      .filter((entry): entry is readonly [string, KanbanColumn] => entry[1] !== null),
-  );
-
-  const rawOrder = Array.isArray(rawConfig.columnOrder) ? rawConfig.columnOrder : [];
-  const orderedColumnIds = rawOrder.filter(
-    (columnId): columnId is string => typeof columnId === 'string' && !!columns[columnId],
-  );
-
-  for (const columnId of Object.keys(columns)) {
-    if (!orderedColumnIds.includes(columnId)) {
-      orderedColumnIds.push(columnId);
-    }
-  }
-
-  if (orderedColumnIds.length === 0) {
-    return createDefaultKanbanConfig();
-  }
-
-  const tagCatalog = normalizeKanbanTagCatalog(rawConfig.tagCatalog);
-
-  return {
-    version: 2,
-    columnOrder: orderedColumnIds,
-    columns,
-    tagCatalog,
-  };
-};
-
-export const normalizeKanbanTagCatalog = (rawCatalog: unknown): KanbanWidgetConfig['tagCatalog'] => {
-  if (!Array.isArray(rawCatalog)) {
-    return [];
-  }
-
-  const normalizedTags: KanbanWidgetConfig['tagCatalog'] = [];
-  const seenLabels = new Set<string>();
-
-  for (const rawTag of rawCatalog) {
-    if (!isRecord(rawTag)) {
-      continue;
-    }
-
-    const label = typeof rawTag.label === 'string' ? rawTag.label.trim() : '';
-    if (!label) {
-      continue;
-    }
-
-    const lowered = label.toLowerCase();
-    if (seenLabels.has(lowered)) {
-      continue;
-    }
-
-    seenLabels.add(lowered);
-    normalizedTags.push({
-      id: typeof rawTag.id === 'string' && rawTag.id ? rawTag.id : crypto.randomUUID(),
-      label,
-      color: typeof rawTag.color === 'string' && rawTag.color.trim() ? rawTag.color : '#38bdf8',
-    });
-  }
-
-  return normalizedTags;
-};
+export const createDefaultKanbanConfig = createDefaultKanbanBoardConfig;
+export const normalizeKanbanConfig = normalizeKanbanBoardConfig;
 
 export const mergeKanbanTags = (
   baseTags: KanbanWidgetConfig['tagCatalog'],

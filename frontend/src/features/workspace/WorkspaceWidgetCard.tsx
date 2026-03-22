@@ -1,0 +1,152 @@
+import React, { useEffect, useState } from 'react';
+import { motion, useDragControls, useMotionValue } from 'framer-motion';
+import { Trash2 } from 'lucide-react';
+import { AlertModal } from '../../components/ui/AlertModal';
+import { WidgetContainer } from '../../components/ui/WidgetContainer';
+import { useWidgetStore } from '../../store/useWidgetStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import type { WidgetInstance, WidgetLayout } from '../../types/widget';
+import { ChecklistWidget } from '../ChecklistWidget/ChecklistWidget';
+import { ClockWidget } from '../ClockWidget/ClockWidget';
+import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
+import { NotesWidget } from '../NotesWidget/NotesWidget';
+
+interface WorkspaceWidgetCardProps {
+  widget: WidgetInstance;
+  onWidgetMove?: (id: string, layout: WidgetLayout) => void;
+  onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+}
+
+const renderWidgetContent = (
+  widget: WidgetInstance,
+  onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+) => {
+  if (widget.type === 'notes') {
+    return (
+      <NotesWidget
+        widgetId={widget.id}
+        content={widget.config?.content ?? ''}
+        onContentChange={(content) => onWidgetConfigUpdate?.(widget.id, { content })}
+      />
+    );
+  }
+
+  if (widget.type === 'kanban') {
+    return (
+      <KanbanWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'checklist') {
+    return (
+      <ChecklistWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'clock') {
+    return (
+      <ClockWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  return null;
+};
+
+export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
+  widget,
+  onWidgetMove,
+  onWidgetConfigUpdate,
+}) => {
+  const controls = useDragControls();
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const archiveWidget = useWidgetStore((state) => state.archiveWidget);
+
+  const x = widget.layout?.x ?? 0;
+  const y = widget.layout?.y ?? 0;
+  const width = widget.layout?.w ?? 400;
+  const height = widget.layout?.h ?? 500;
+
+  const xMv = useMotionValue(x);
+  const yMv = useMotionValue(y);
+
+  useEffect(() => {
+    xMv.set(x);
+    yMv.set(y);
+  }, [x, y, xMv, yMv]);
+
+  return (
+    <>
+      <motion.div
+        key={widget.id}
+        drag
+        dragControls={controls}
+        dragListener={false}
+        dragMomentum={false}
+        dragElastic={0.1}
+        dragPropagation={false}
+        initial={false}
+        onPointerDownCapture={() => setFocusedWidgetId(widget.id)}
+        onDragEnd={(_event, info) => {
+          if (!onWidgetMove) {
+            return;
+          }
+
+          onWidgetMove(widget.id, {
+            x: x + info.offset.x,
+            y: y + info.offset.y,
+            w: widget.layout?.w ?? width,
+            h: widget.layout?.h ?? height,
+            zIndex: widget.layout?.zIndex ?? 10,
+          });
+        }}
+        style={{
+          position: 'absolute',
+          width,
+          height,
+          zIndex: widget.layout?.zIndex || 10,
+          x: xMv,
+          y: yMv,
+        }}
+      >
+        <WidgetContainer
+          title={widget.name}
+          onClose={() => setIsDeleteModalOpen(true)}
+          onPointerDownHeader={(event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            controls.start(event);
+          }}
+        >
+          {renderWidgetContent(widget, onWidgetConfigUpdate)}
+        </WidgetContainer>
+      </motion.div>
+
+      <AlertModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={async () => {
+          setIsDeleteModalOpen(false);
+          await archiveWidget(widget.id);
+        }}
+        title="Delete widget?"
+        description={`"${widget.name}" will be removed from the workspace.`}
+        confirmLabel="Delete widget"
+        variant="danger"
+        Icon={Trash2}
+      />
+    </>
+  );
+};

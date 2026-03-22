@@ -39,6 +39,37 @@ def normalize_tags(raw_tags: Any) -> List[Dict[str, str]]:
     return normalized
 
 
+def normalize_tag_catalog(raw_catalog: Any) -> List[Dict[str, str]]:
+    if not isinstance(raw_catalog, list):
+        return []
+
+    normalized: List[Dict[str, str]] = []
+    seen_labels = set()
+
+    for raw_tag in raw_catalog:
+        if not isinstance(raw_tag, dict):
+            continue
+
+        label = raw_tag.get("label")
+        if not isinstance(label, str) or not label.strip():
+            continue
+
+        normalized_label = label.strip()
+        lowered_label = normalized_label.lower()
+        if lowered_label in seen_labels:
+            continue
+
+        seen_labels.add(lowered_label)
+        color = raw_tag.get("color")
+        normalized.append({
+            "id": str(raw_tag.get("id")) if isinstance(raw_tag.get("id"), str) and raw_tag.get("id") else str(uuid.uuid4()),
+            "label": normalized_label,
+            "color": color.strip() if isinstance(color, str) and color.strip() else "#38bdf8",
+        })
+
+    return normalized
+
+
 def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
     if not isinstance(raw_config, dict):
         raw_config = {}
@@ -64,10 +95,13 @@ def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
     if not column_order:
         raise KanbanDomainError("El board kanban no tiene columnas válidas.")
 
+    tag_catalog = normalize_tag_catalog(raw_config.get("tagCatalog"))
+
     return {
         "version": 2,
         "columnOrder": column_order,
         "columns": columns,
+        "tagCatalog": tag_catalog,
     }
 
 
