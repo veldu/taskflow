@@ -1,0 +1,84 @@
+from typing import Any, Dict
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import Widget
+from app.schemas.widget import WidgetCreate
+from app.services.service_errors import ServiceNotFoundError
+from app.services.widget_lifecycle import archive_widget as archive_widget_record
+
+
+async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widget:
+    widget = Widget(
+        name=widget_in.name,
+        type=widget_in.type,
+        workspace_id=widget_in.workspace_id,
+        config=widget_in.config,
+        layout=widget_in.layout,
+    )
+    session.add(widget)
+    await session.commit()
+    await session.refresh(widget)
+    return widget
+
+
+async def get_widget_or_raise(session: AsyncSession, widget_id: str) -> Widget:
+    widget = await session.get(Widget, widget_id)
+    if not widget:
+        raise ServiceNotFoundError("Widget no encontrado")
+    return widget
+
+
+async def update_widget_layout(
+    session: AsyncSession,
+    widget_id: str,
+    layout_patch: Dict[str, Any],
+) -> Dict[str, Any]:
+    widget = await get_widget_or_raise(session, widget_id)
+    current_layout = widget.layout or {}
+    widget.layout = {**current_layout, **layout_patch}
+    session.add(widget)
+    await session.commit()
+    return {"status": "success", "widget_id": widget.id, "new_layout": widget.layout}
+
+
+async def update_widget_config(
+    session: AsyncSession,
+    widget_id: str,
+    config: Dict[str, Any],
+) -> Widget:
+    widget = await get_widget_or_raise(session, widget_id)
+    widget.config = config
+    session.add(widget)
+    await session.commit()
+    await session.refresh(widget)
+    return widget
+
+
+async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any]:
+    widget = await get_widget_or_raise(session, widget_id)
+    widget.is_archived = False
+    session.add(widget)
+    await session.commit()
+    await session.refresh(widget)
+    return {
+        "status": "success",
+        "widget": {
+            "id": widget.id,
+            "type": widget.type,
+            "name": widget.name,
+            "config": widget.config,
+            "layout": widget.layout,
+            "workspace_id": widget.workspace_id,
+        },
+    }
+
+
+async def archive_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any]:
+    widget = await get_widget_or_raise(session, widget_id)
+    widget = await archive_widget_record(widget, session)
+    return {
+        "status": "success",
+        "widget_id": widget.id,
+        "archived": True,
+    }

@@ -1,0 +1,103 @@
+import pytest
+
+from app.db.models import Widget
+from app.schemas.widget import WidgetCreate
+from app.services.service_errors import ServiceNotFoundError
+from app.services import widget_service
+
+
+class _FakeSession:
+    def __init__(self, widgets=None):
+        self.widgets = widgets or {}
+        self.added = []
+        self.deleted = []
+        self.commits = 0
+        self.refreshes = []
+
+    async def get(self, model, entity_id):
+        return self.widgets.get(entity_id)
+
+    def add(self, instance):
+        self.added.append(instance)
+        if isinstance(instance, Widget):
+            self.widgets[instance.id] = instance
+
+    async def commit(self):
+        self.commits += 1
+
+    async def refresh(self, instance):
+        self.refreshes.append(instance)
+
+    async def delete(self, instance):
+        self.deleted.append(instance)
+
+
+@pytest.mark.asyncio
+async def test_create_widget_persists_and_returns_widget():
+    session = _FakeSession()
+
+    widget = await widget_service.create_widget(
+        session,
+        WidgetCreate(
+            name="Inbox",
+            type="notes",
+            workspace_id="ws-1",
+            config={"content": ""},
+            layout={"x": 10},
+        ),
+    )
+
+    assert widget.name == "Inbox"
+    assert widget.workspace_id == "ws-1"
+    assert session.commits == 1
+    assert session.refreshes == [widget]
+
+
+@pytest.mark.asyncio
+async def test_update_widget_layout_merges_existing_json():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={},
+        layout={"x": 10, "y": 20},
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.update_widget_layout(session, "widget-1", {"y": 50, "w": 100})
+
+    assert result == {
+        "status": "success",
+        "widget_id": "widget-1",
+        "new_layout": {"x": 10, "y": 50, "w": 100},
+    }
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_restore_widget_returns_payload():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "hola"},
+        layout={"x": 10},
+        is_archived=True,
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.restore_widget(session, "widget-1")
+
+    assert result["status"] == "success"
+    assert result["widget"]["id"] == "widget-1"
+    assert widget.is_archived is False
+
+
+@pytest.mark.asyncio
+async def test_get_widget_or_raise_raises_when_missing():
+    session = _FakeSession()
+
+    with pytest.raises(ServiceNotFoundError):
+        await widget_service.get_widget_or_raise(session, "missing")

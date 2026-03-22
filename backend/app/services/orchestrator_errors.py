@@ -1,0 +1,2 @@
+class SemanticValidationError(Exception):
+    pass
