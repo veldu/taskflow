@@ -4,8 +4,9 @@ import { AnimatePresence } from 'framer-motion';
 import { ArrowUp, Globe, LoaderCircle, StickyNote, X } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
 import { GlassIconButton } from './GlassIconButton';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 
 interface AIInputBarProps {
   isSidebarOpen: boolean;
@@ -18,8 +19,8 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
   const [unrecognizedInput, setUnrecognizedInput] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const unrecognizedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const focusedWidgetId = useWorkspaceStore((state) => state.focusedWidgetId);
-  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
+  const focusedWidgetId = useWorkspaceUIStore((state) => state.focusedWidgetId);
+  const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);

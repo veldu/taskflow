@@ -9,7 +9,8 @@ import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { ChecklistWidget } from '../ChecklistWidget/ChecklistWidget';
 import { ClockWidget } from '../ClockWidget/ClockWidget';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWidgetStore } from '../../store/useWidgetStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 
 interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
@@ -23,8 +24,8 @@ const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widge
   const controls = useDragControls();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
-  const archiveWidget = useWorkspaceStore((state) => state.archiveWidget);
+  const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const archiveWidget = useWidgetStore((state) => state.archiveWidget);
 
   const x = widget.layout?.x ?? 0;
   const y = widget.layout?.y ?? 0;

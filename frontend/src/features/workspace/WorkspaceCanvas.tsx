@@ -2,7 +2,7 @@
 
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
-import { useWorkspaceStore } from "../../store/useWorkspaceStore";
+import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 
 const CANVAS_SIZE = 4000;
 
@@ -18,7 +18,7 @@ export const WorkspaceCanvas: React.FC<{
   const x = useMotionValue(initialX);
   const y = useMotionValue(initialY);
   const controls = useDragControls();
-  const setFocusedWidgetId = useWorkspaceStore((state) => state.setFocusedWidgetId);
+  const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
 
   const reportCenter = (xVal: number, yVal: number) => {
     if (!onViewportCenterChange) return;

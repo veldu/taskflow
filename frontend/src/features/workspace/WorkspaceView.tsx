@@ -4,6 +4,7 @@ import React from "react";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { WorkspaceRenderer } from "./WorkspaceRenderer";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
+import { useWidgetStore } from "../../store/useWidgetStore";
 
 interface WorkspaceViewProps {
   onViewportCenterChange?: (center: { x: number; y: number }) => void;
@@ -14,8 +15,8 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ onViewportCenterCh
     state.workspaces.find((ws) => ws.id === state.activeWorkspaceId)
   );
 
-  const moveWidget = useWorkspaceStore((state) => state.moveWidget);
-  const updateWidgetConfig = useWorkspaceStore((state) => state.updateWidgetConfig);
+  const moveWidget = useWidgetStore((state) => state.moveWidget);
+  const updateWidgetConfig = useWidgetStore((state) => state.updateWidgetConfig);
 
   if (!activeWorkspace) return null;
 

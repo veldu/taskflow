@@ -3,7 +3,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import type { KanbanTaskEntity, KanbanTaskTag, KanbanWidgetConfig } from '../../types/widget';
 import { KanbanBoard } from './KanbanBoard';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
-import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useKanbanStore } from '../../store/useKanbanStore';
 import { TaskDetailsModal } from './TaskDetailsModal';
 
 interface KanbanWidgetProps {
@@ -17,13 +17,13 @@ const EMPTY_TASKS: KanbanTaskEntity[] = [];
 export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange }) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
   const [selectedTask, setSelectedTask] = useState<KanbanTaskEntity | null>(null);
-  const kanbanTasks = useWorkspaceStore((state) => state.kanbanTasksByBoard[widgetId] ?? EMPTY_TASKS);
-  const isLoading = useWorkspaceStore((state) => state.kanbanTasksLoadingByBoard[widgetId] ?? false);
-  const loadKanbanTasks = useWorkspaceStore((state) => state.loadKanbanTasks);
-  const createKanbanTask = useWorkspaceStore((state) => state.createKanbanTask);
-  const updateKanbanTask = useWorkspaceStore((state) => state.updateKanbanTask);
-  const moveKanbanTask = useWorkspaceStore((state) => state.moveKanbanTask);
-  const deleteKanbanTask = useWorkspaceStore((state) => state.deleteKanbanTask);
+  const kanbanTasks = useKanbanStore((state) => state.kanbanTasksByBoard[widgetId] ?? EMPTY_TASKS);
+  const isLoading = useKanbanStore((state) => state.kanbanTasksLoadingByBoard[widgetId] ?? false);
+  const loadKanbanTasks = useKanbanStore((state) => state.loadKanbanTasks);
+  const createKanbanTask = useKanbanStore((state) => state.createKanbanTask);
+  const updateKanbanTask = useKanbanStore((state) => state.updateKanbanTask);
+  const moveKanbanTask = useKanbanStore((state) => state.moveKanbanTask);
+  const deleteKanbanTask = useKanbanStore((state) => state.deleteKanbanTask);
 
   useEffect(() => {
     setBoardConfig(normalizeKanbanConfig(config));

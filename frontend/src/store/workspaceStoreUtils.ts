@@ -1,0 +1,61 @@
+import { createDefaultChecklistConfig } from '../features/ChecklistWidget/checklistUtils';
+import { createDefaultClockConfig } from '../features/ClockWidget/clockUtils';
+import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
+import { WIDGET_CATALOG } from '../lib/widgetCatalog';
+import type { Workspace } from '../types/workspace';
+import type { WidgetInstance, WidgetLayout } from '../types/widget';
+
+export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] => {
+  if (type === 'kanban') {
+    return createDefaultKanbanConfig();
+  }
+
+  if (type === 'notes') {
+    return {
+      content: '',
+      content_format: 'html',
+    };
+  }
+
+  if (type === 'checklist') {
+    return createDefaultChecklistConfig();
+  }
+
+  if (type === 'clock') {
+    return createDefaultClockConfig();
+  }
+
+  return {};
+};
+
+export const getDefaultWidgetName = (type: string): string => {
+  if (type === 'kanban') {
+    return 'Nuevo Kanban';
+  }
+
+  if (type === 'checklist') {
+    return 'Nueva Checklist';
+  }
+
+  if (type === 'clock') {
+    return 'Nuevo Reloj';
+  }
+
+  return 'Nueva Nota';
+};
+
+export const getDefaultWidgetLayout = (type: string): WidgetLayout => {
+  const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
+  return {
+    x: 500,
+    y: 400,
+    w: widgetDef?.defaultWidth ?? 550,
+    h: widgetDef?.defaultHeight ?? 600,
+    zIndex: 100,
+  };
+};
+
+export const createWorkspacePatch = (workspace: Workspace, patch: Partial<Workspace>): Workspace => ({
+  ...workspace,
+  ...patch,
+});
