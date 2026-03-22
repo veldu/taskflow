@@ -92,6 +92,7 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
     <>
       <motion.div
         key={widget.id}
+        data-workspace-widget-root="true"
         drag
         dragControls={controls}
         dragListener={false}

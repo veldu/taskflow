@@ -10,14 +10,18 @@ import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
+import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 export const MainLayout = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const sidebarOpenOnLaunch = useSettingsStore((state) => state.settings.interface.sidebarOpenOnLaunch);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // Initial viewport center matches the initial canvas focus in WorkspaceCanvas.
   const [viewportCenter, setViewportCenter] = useState<{ x: number; y: number } | null>({ x: 500, y: 400 });
 
@@ -38,6 +42,10 @@ export const MainLayout = () => {
   useEffect(() => {
     loadWorkspaces();
   }, [loadWorkspaces]);
+
+  useEffect(() => {
+    setIsSidebarOpen(sidebarOpenOnLaunch);
+  }, [sidebarOpenOnLaunch]);
 
   // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
   const handleCreateWorkspace = async () => {
@@ -78,6 +86,7 @@ export const MainLayout = () => {
               onCreateWorkspace={handleCreateWorkspace}
               onTogglePin={togglePin}
               onRenameWorkspace={renameWorkspace}
+              onOpenSettings={() => setIsSettingsOpen(true)}
               // Cambiamos el nombre de la prop para indicar que es una "petición" de borrado
               onDeleteRequest={setWorkspaceToDelete}
             />
@@ -110,6 +119,11 @@ export const MainLayout = () => {
         isOpen={isWidgetSelectorOpen}
         onClose={() => setIsWidgetSelectorOpen(false)}
         onSelect={handleAddWidget}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
       />
 
       {/* --- TOAST DE UNDO (SOFT DELETE) --- */}

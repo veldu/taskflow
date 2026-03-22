@@ -12,6 +12,9 @@ import {
 const CANVAS_SIZE = 4000;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+const isInsideWidget = (target: EventTarget | null) => (
+  target instanceof HTMLElement && target.closest("[data-workspace-widget-root='true']") !== null
+);
 
 export const WorkspaceCanvas: React.FC<{
   children: React.ReactNode;
@@ -166,6 +169,10 @@ export const WorkspaceCanvas: React.FC<{
     }
 
     const handleWheel = (event: WheelEvent) => {
+      if (isInsideWidget(event.target)) {
+        return;
+      }
+
       if (event.ctrlKey) {
         event.preventDefault();
         applyZoom(scale.get() - event.deltaY * WORKSPACE_PINCH_ZOOM_FACTOR, event.clientX, event.clientY);

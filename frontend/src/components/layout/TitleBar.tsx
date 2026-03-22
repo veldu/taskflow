@@ -16,11 +16,14 @@ import {
 interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
-  // 2. Añadimos la función para abrir el menú de widgets
-  onAddWidget: () => void; 
+  onAddWidget: () => void;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSidebar, onAddWidget }) => {
+export const TitleBar: React.FC<TitleBarProps> = ({
+  isSidebarOpen,
+  onToggleSidebar,
+  onAddWidget,
+}) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);

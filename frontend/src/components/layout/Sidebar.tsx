@@ -9,6 +9,7 @@ interface SidebarProps {
   activeWorkspaceId: string | null;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace?: () => void;
+  onOpenSettings?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
@@ -19,6 +20,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeWorkspaceId,
   onSelectWorkspace,
   onCreateWorkspace,
+  onOpenSettings,
   onTogglePin,
   onRenameWorkspace,
   onDeleteRequest,
@@ -221,7 +223,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="p-4 mt-auto">
         <button
           className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all duration-200 group border border-transparent hover:bg-[var(--surface-1)]"
-          onClick={(event) => event.preventDefault()}
+          onClick={onOpenSettings}
         >
           <Settings size={16} className="group-hover:rotate-45 transition-transform duration-500" />
           <span className="text-[13px] font-medium">Settings</span>
