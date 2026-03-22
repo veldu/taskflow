@@ -1,64 +1,20 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import widgets
-from app.api import workspaces
+from contextlib import asynccontextmanager
+
 from app.api import ai_input
 from app.api import kanban
-from contextlib import asynccontextmanager
-from sqlmodel import SQLModel
-from sqlalchemy import text
+from app.api import widgets
+from app.api import workspaces
+from app.bootstrap import run_startup_tasks
 from app.db.database import engine
 from app.db import models
 from app.engine.mlx_engine import engine as llm_engine
 
-async def ensure_sqlite_schema_compatibility() -> None:
-    async with engine.begin() as conn:
-        result = await conn.execute(text("PRAGMA table_info('kanbantask')"))
-        existing_columns = {row[1] for row in result.fetchall()}
-
-        if "tags" not in existing_columns:
-            await conn.execute(
-                text("ALTER TABLE kanbantask ADD COLUMN tags JSON NOT NULL DEFAULT '[]'")
-            )
-            print("Migración SQLite: añadida columna kanbantask.tags.")
-
-        if "due_date" not in existing_columns:
-            await conn.execute(
-                text("ALTER TABLE kanbantask ADD COLUMN due_date DATE")
-            )
-            print("Migración SQLite: añadida columna kanbantask.due_date.")
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # --- Lógica de Arranque ---
-    print("Iniciando conexión a la base de datos...")
-    async with engine.begin() as conn:
-        # Crea las tablas si no existen en taskflow.db
-        await conn.run_sync(SQLModel.metadata.create_all)
-    await ensure_sqlite_schema_compatibility()
-    print("Base de datos lista.")
-    
-    # Purgar widgets archivados hace más de 7 días (hard-delete automático)
-    async with engine.begin() as conn:
-        result = await conn.execute(
-            text("DELETE FROM widget WHERE is_archived = 1 AND updated_at < datetime('now', '-7 days')")
-        )
-        if result.rowcount > 0:
-            print(f"Auto-purge: {result.rowcount} widget(s) archivado(s) eliminados definitivamente (>7 días).")
-        else:
-            print("Auto-purge: No hay widgets obsoletos que purgar.")
-
-    try:
-        print("Warm-up: precargando modelo de IA...")
-        await llm_engine.warmup()
-        print("Warm-up: modelo listo en memoria.")
-    except Exception as exc:
-        print(f"Warm-up: fallo al precargar el modelo ({exc}). La app seguirá arrancando.")
-    
-    yield # Aquí FastAPI empieza a recibir tráfico
-    
-    # --- Lógica de Apagado (Opcional) ---
-    print("Cerrando aplicación...")
+    await run_startup_tasks(engine, llm_engine)
+    yield
     await engine.dispose()
 
 # Inicializamos la app con el lifespan
