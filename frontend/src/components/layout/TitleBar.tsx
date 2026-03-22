@@ -6,6 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import { useSettingsStore } from "../../store/useSettingsStore";
+import { getPresetIdForColor } from "../../lib/appearance";
 import {
   clampWorkspaceZoom,
   MAX_WORKSPACE_ZOOM,
@@ -27,10 +29,24 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
+  const settings = useSettingsStore((state) => state.settings);
+  const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const { showZoomControls, showThemePicker } = settings.interface;
 
   const zoomPercentage = Math.round(workspaceZoom * 100);
   const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
+
+  const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
+    updateSettings({
+      ...settings,
+      appearance: {
+        ...settings.appearance,
+        themeColor,
+        themePresetId: getPresetIdForColor(themeColor),
+      },
+    });
+  };
 
   return (
     <>
@@ -53,37 +69,39 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <div className="flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg">
-            <GlassIconButton
-              size="sm"
-              disabled={!canZoomOut}
-              onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
-              aria-label="Alejar workspace"
-              title="Alejar"
-            >
-              <Minus size={14} strokeWidth={2.2} />
-            </GlassIconButton>
+          {showZoomControls ? (
+            <div className="flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg">
+              <GlassIconButton
+                size="sm"
+                disabled={!canZoomOut}
+                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
+                aria-label="Zoom out workspace"
+                title="Zoom out"
+              >
+                <Minus size={14} strokeWidth={2.2} />
+              </GlassIconButton>
 
-            <button
-              type="button"
-              className="min-w-[54px] rounded-full px-2 py-1 text-[11px] font-black tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-              onClick={() => setWorkspaceZoom(MAX_WORKSPACE_ZOOM)}
-              title="Restablecer zoom"
-              aria-label="Restablecer zoom"
-            >
-              {zoomPercentage}%
-            </button>
+              <button
+                type="button"
+                className="min-w-[54px] rounded-full px-2 py-1 text-[11px] font-black tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                onClick={() => setWorkspaceZoom(MAX_WORKSPACE_ZOOM)}
+                title="Reset zoom"
+                aria-label="Reset zoom"
+              >
+                {zoomPercentage}%
+              </button>
 
-            <GlassIconButton
-              size="sm"
-              disabled={!canZoomIn}
-              onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
-              aria-label="Acercar workspace"
-              title="Acercar"
-            >
-              <Plus size={14} strokeWidth={2.2} />
-            </GlassIconButton>
-          </div>
+              <GlassIconButton
+                size="sm"
+                disabled={!canZoomIn}
+                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
+                aria-label="Zoom in workspace"
+                title="Zoom in"
+              >
+                <Plus size={14} strokeWidth={2.2} />
+              </GlassIconButton>
+            </div>
+          ) : null}
 
           <GlassIconButton
             onClick={onAddWidget}
@@ -91,29 +109,33 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             <Plus size={16} strokeWidth={2} />
           </GlassIconButton>
 
-          <div className="relative">
-            <GlassIconButton
-              onClick={() => setIsPickerOpen(!isPickerOpen)}
-              isActive={isPickerOpen}
-            >
-              <Palette size={14} strokeWidth={2} />
-            </GlassIconButton>
+          {showThemePicker ? (
+            <div className="relative">
+              <GlassIconButton
+                onClick={() => setIsPickerOpen(!isPickerOpen)}
+                isActive={isPickerOpen}
+              >
+                <Palette size={14} strokeWidth={2} />
+              </GlassIconButton>
 
-            {/* Menú Flotante (Popover) */}
-            <AnimatePresence>
-              {isPickerOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                  className="absolute top-full right-0 mt-3 z-[110] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] backdrop-blur-3xl shadow-2xl rounded-xl overflow-hidden"
-                >
-                  <ThemePicker />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+              <AnimatePresence>
+                {isPickerOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    className="absolute top-full right-0 mt-3 z-[110] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] backdrop-blur-3xl shadow-2xl rounded-xl overflow-hidden"
+                  >
+                    <ThemePicker
+                      hsva={settings.appearance.themeColor}
+                      onChange={handleThemeChange}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ) : null}
 
           <GlassIconButton
             onClick={onToggleSidebar}
@@ -125,7 +147,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </header>
 
       {/* Overlay invisible */}
-      {isPickerOpen && (
+      {isPickerOpen && showThemePicker && (
         <div 
           className="fixed inset-0 z-[90] bg-transparent"
           onClick={() => setIsPickerOpen(false)}

@@ -16,6 +16,7 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
   contentClassName = "",
   isInteractive = false,
   as = "div",
+  style,
   ...props
 }, ref) => { // 2. Recibimos el 'ref' aquí
   
@@ -37,6 +38,11 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
     <Component
       ref={ref} // 3. Conectamos el ref al elemento DOM real
       className={`${baseStyles} ${interactiveStyles} ${className}`}
+      style={{
+        backdropFilter: 'blur(var(--app-glass-blur, 20px))',
+        WebkitBackdropFilter: 'blur(var(--app-glass-blur, 20px))',
+        ...(style as React.CSSProperties | undefined),
+      }}
       {...props}
     >
       <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-60 pointer-events-none" />

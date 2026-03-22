@@ -60,8 +60,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       exit={{ x: -260, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       style={{
-        WebkitBackdropFilter: 'blur(32px)',
-        backdropFilter: 'blur(32px)',
+        WebkitBackdropFilter: 'blur(var(--app-glass-blur, 20px))',
+        backdropFilter: 'blur(var(--app-glass-blur, 20px))',
         background: 'linear-gradient(to bottom, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.6))',
         borderRightColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)',
       }}

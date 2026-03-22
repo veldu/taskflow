@@ -11,9 +11,17 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
+import { ThemePicker } from './ThemePicker';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { DEFAULT_APP_SETTINGS, type AppSettings, type SettingsSectionId } from '../../types/settings';
+import {
+  THEME_PRESETS,
+  WORKSPACE_PATTERNS,
+  getPresetIdForColor,
+  getWorkspacePatternStyle,
+} from '../../lib/appearance';
 import { cn } from '../../lib/utils';
 
 interface SettingsModalProps {
@@ -325,6 +333,334 @@ const ProfilePanel = ({
   </div>
 );
 
+const ToggleField = ({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) => (
+  <button
+    type="button"
+    onClick={() => onChange(!checked)}
+    className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-4 text-left transition-colors hover:bg-[var(--surface-2)]"
+  >
+    <div>
+      <p className="text-[14px] font-bold text-[var(--text-primary)]">{label}</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{description}</p>
+    </div>
+    <div
+      className={cn(
+        'relative h-7 w-12 rounded-full border transition-colors',
+        checked
+          ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)] bg-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.9)]'
+          : 'border-[var(--surface-border)] bg-[var(--surface-2)]',
+      )}
+    >
+      <span
+        className={cn(
+          'absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
+          checked ? 'translate-x-6' : 'translate-x-[3px]',
+        )}
+      />
+    </div>
+  </button>
+);
+
+const AppearancePanel = ({
+  draft,
+  onChange,
+}: {
+  draft: AppSettings;
+  onChange: (updater: (current: AppSettings) => AppSettings) => void;
+}) => {
+  const previewColor = colord(draft.appearance.themeColor).toRgb();
+
+  return (
+    <div className="space-y-5">
+      <LiquidContainer className="rounded-[28px] p-6">
+        <div className="mb-5">
+          <p className="text-[16px] font-bold text-[var(--text-primary)]">Theme</p>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            Choose the default visual identity of the app. Presets and the custom picker both write to
+            the same stored theme color.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              {THEME_PRESETS.map((preset) => {
+                const isActive = draft.appearance.themePresetId === preset.id;
+                const presetColor = colord(preset.color).toRgb();
+
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      onChange((current) => ({
+                        ...current,
+                        appearance: {
+                          ...current.appearance,
+                          themePresetId: preset.id,
+                          themeColor: preset.color,
+                        },
+                      }))
+                    }
+                    className={cn(
+                      'rounded-[22px] border p-3 text-left transition-all',
+                      isActive
+                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
+                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                    )}
+                  >
+                    <div
+                      className="h-14 rounded-2xl border"
+                      style={{
+                        background: `linear-gradient(135deg, rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.95), rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.42))`,
+                        borderColor: `rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.4)`,
+                      }}
+                    />
+                    <span className="mt-3 block text-[13px] font-bold text-[var(--text-primary)]">
+                      {preset.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <ToggleField
+              label="Use global theme for new workspaces"
+              description="Future workspaces will inherit the current global theme by default."
+              checked={draft.appearance.applyGlobalThemeToNewWorkspaces}
+              onChange={(checked) =>
+                onChange((current) => ({
+                  ...current,
+                  appearance: {
+                    ...current.appearance,
+                    applyGlobalThemeToNewWorkspaces: checked,
+                  },
+                }))
+              }
+            />
+          </div>
+
+          <LiquidContainer className="rounded-[24px] p-3">
+            <div
+              className="rounded-[22px] border p-4"
+              style={{
+                background: `linear-gradient(145deg, rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.94), rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.56))`,
+                borderColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.35)`,
+              }}
+            >
+              <ThemePicker
+                hsva={draft.appearance.themeColor}
+                title="Custom theme"
+                onChange={(themeColor) =>
+                  onChange((current) => ({
+                    ...current,
+                    appearance: {
+                      ...current.appearance,
+                      themeColor,
+                      themePresetId: getPresetIdForColor(themeColor),
+                    },
+                  }))
+                }
+              />
+            </div>
+          </LiquidContainer>
+        </div>
+      </LiquidContainer>
+
+      <LiquidContainer className="rounded-[28px] p-6">
+        <div className="mb-5">
+          <p className="text-[16px] font-bold text-[var(--text-primary)]">Workspace surface</p>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            Define the default workspace background texture and the strength of the glass material.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {WORKSPACE_PATTERNS.map((pattern) => {
+                const isActive = draft.appearance.workspacePattern === pattern.id;
+
+                return (
+                  <button
+                    key={pattern.id}
+                    type="button"
+                    onClick={() =>
+                      onChange((current) => ({
+                        ...current,
+                        appearance: {
+                          ...current.appearance,
+                          workspacePattern: pattern.id,
+                        },
+                      }))
+                    }
+                    className={cn(
+                      'rounded-[22px] border px-4 py-4 text-left transition-all',
+                      isActive
+                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
+                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                    )}
+                  >
+                    <span className="block text-[13px] font-bold text-[var(--text-primary)]">{pattern.label}</span>
+                    <span className="mt-1 block text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                      {pattern.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <SettingField
+              label={`Pattern intensity · ${draft.appearance.patternIntensity}%`}
+              hint="Controls how visible the workspace texture is."
+            >
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={draft.appearance.patternIntensity}
+                onChange={(event) =>
+                  onChange((current) => ({
+                    ...current,
+                    appearance: {
+                      ...current.appearance,
+                      patternIntensity: Number(event.target.value),
+                    },
+                  }))
+                }
+              />
+            </SettingField>
+
+            <SettingField
+              label={`Glass blur · ${draft.appearance.glassBlur}px`}
+              hint="Defines the strength of the frosted-glass effect used across the interface."
+            >
+              <input
+                type="range"
+                min={8}
+                max={36}
+                step={1}
+                value={draft.appearance.glassBlur}
+                onChange={(event) =>
+                  onChange((current) => ({
+                    ...current,
+                    appearance: {
+                      ...current.appearance,
+                      glassBlur: Number(event.target.value),
+                    },
+                  }))
+                }
+              />
+            </SettingField>
+          </div>
+
+          <div className="rounded-[28px] border border-[var(--surface-border)] bg-[var(--surface-1)] p-4">
+            <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+              Preview
+            </p>
+            <div
+              className="mt-3 h-[220px] rounded-[24px] border border-[var(--surface-border)] p-4"
+              style={{
+                backgroundColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.18)`,
+                backdropFilter: `blur(${draft.appearance.glassBlur}px)`,
+                WebkitBackdropFilter: `blur(${draft.appearance.glassBlur}px)`,
+                ...getWorkspacePatternStyle(
+                  draft.appearance.workspacePattern,
+                  draft.appearance.patternIntensity,
+                ),
+              }}
+            >
+              <div className="rounded-[20px] border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+                <div className="h-3 w-20 rounded-full bg-white/30" />
+                <div className="mt-3 h-10 rounded-2xl bg-white/12" />
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="h-16 rounded-2xl bg-white/10" />
+                  <div className="h-16 rounded-2xl bg-white/10" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </LiquidContainer>
+    </div>
+  );
+};
+
+const InterfacePanel = ({
+  draft,
+  onChange,
+}: {
+  draft: AppSettings;
+  onChange: (updater: (current: AppSettings) => AppSettings) => void;
+}) => (
+  <div className="space-y-5">
+    <LiquidContainer className="rounded-[28px] p-6">
+      <div className="mb-5">
+        <p className="text-[16px] font-bold text-[var(--text-primary)]">Title bar controls</p>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Choose which controls stay visible in the top bar.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <ToggleField
+          label="Show zoom controls"
+          description="Display the workspace zoom widget in the title bar."
+          checked={draft.interface.showZoomControls}
+          onChange={(checked) =>
+            onChange((current) => ({
+              ...current,
+              interface: {
+                ...current.interface,
+                showZoomControls: checked,
+              },
+            }))
+          }
+        />
+        <ToggleField
+          label="Show theme picker"
+          description="Display the quick theme picker popover in the title bar."
+          checked={draft.interface.showThemePicker}
+          onChange={(checked) =>
+            onChange((current) => ({
+              ...current,
+              interface: {
+                ...current.interface,
+                showThemePicker: checked,
+              },
+            }))
+          }
+        />
+        <ToggleField
+          label="Keep sidebar open on launch"
+          description="Start the app with the workspace sidebar already expanded."
+          checked={draft.interface.sidebarOpenOnLaunch}
+          onChange={(checked) =>
+            onChange((current) => ({
+              ...current,
+              interface: {
+                ...current.interface,
+                sidebarOpenOnLaunch: checked,
+              },
+            }))
+          }
+        />
+      </div>
+    </LiquidContainer>
+  </div>
+);
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
@@ -505,6 +841,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
                   {activeSection === 'profile' ? (
                     <ProfilePanel draft={draftSettings} onChange={handleDraftChange} />
+                  ) : activeSection === 'appearance' ? (
+                    <AppearancePanel draft={draftSettings} onChange={handleDraftChange} />
+                  ) : activeSection === 'interface' ? (
+                    <InterfacePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : (
                     <PlaceholderPanel label={activeSectionMeta.label} />
                   )}

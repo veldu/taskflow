@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import type { HSVAColor } from '../types/settings';
 
 /**
  * useThemeEngine - Dynamic Theme Color with Smart Contrast
@@ -96,9 +97,9 @@ const getContrastColors = (luminance: number) => {
 };
 
 export const useThemeEngine = () => {
-  const [hsva, setHsvaState] = useState({ h: 200, s: 50, v: 80, a: 1 });
+  const [hsva, setHsvaState] = useState<HSVAColor>({ h: 200, s: 50, v: 80, a: 1 });
 
-  const setHsva = (color: { h: number; s: number; v: number; a: number }) => {
+  const setHsva = useCallback((color: HSVAColor) => {
     setHsvaState(color);
     const rgba = hsvaToRgba(color.h, color.s, color.v, color.a);
     const root = document.documentElement.style;
@@ -129,7 +130,7 @@ export const useThemeEngine = () => {
     root.setProperty('--accent-b', String(accent.b));
     root.setProperty('--accent-foreground', accentForeground);
     root.setProperty('--accent-soft-bg', `rgba(${accent.r}, ${accent.g}, ${accent.b}, 0.2)`);
-  };
+  }, []);
 
   return { hsva, setHsva };
 };

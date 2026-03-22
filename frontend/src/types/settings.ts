@@ -7,6 +7,13 @@ export type SettingsSectionId =
   | 'plan-usage'
   | 'advanced';
 
+export interface HSVAColor {
+  h: number;
+  s: number;
+  v: number;
+  a: number;
+}
+
 export interface ProfileSettings {
   displayName: string;
   accountEmail: string;
@@ -22,6 +29,7 @@ export interface ProfileSettings {
 
 export interface AppearanceSettings {
   themePresetId: string;
+  themeColor: HSVAColor;
   workspacePattern: string;
   patternIntensity: number;
   glassBlur: number;
@@ -84,6 +92,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
   appearance: {
     themePresetId: 'default-sky',
+    themeColor: {
+      h: 200,
+      s: 50,
+      v: 80,
+      a: 1,
+    },
     workspacePattern: 'dots',
     patternIntensity: 40,
     glassBlur: 20,

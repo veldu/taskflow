@@ -3,6 +3,8 @@
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import { useSettingsStore } from "../../store/useSettingsStore";
+import { getWorkspacePatternStyle } from "../../lib/appearance";
 import {
   clampWorkspaceZoom,
   WORKSPACE_PINCH_ZOOM_FACTOR,
@@ -32,6 +34,8 @@ export const WorkspaceCanvas: React.FC<{
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
+  const appearance = useSettingsStore((state) => state.settings.appearance);
+  const patternStyle = getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity);
 
   const getBounds = (nextScale: number) => {
     const { width, height } = containerSizeRef.current;
@@ -216,8 +220,8 @@ export const WorkspaceCanvas: React.FC<{
           y,
           scale,
           transformOrigin: '0 0',
-          backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)',
-          backgroundSize: '40px 40px'
+          backgroundImage: patternStyle.backgroundImage,
+          backgroundSize: patternStyle.backgroundSize,
         }}
         initial={{ x: initialX, y: initialY }}
         className="relative cursor-grab active:cursor-grabbing"

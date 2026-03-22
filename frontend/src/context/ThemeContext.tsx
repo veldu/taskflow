@@ -1,20 +1,30 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { useThemeEngine } from '../hooks/useThemeEngine';
+import { useSettingsStore } from '../store/useSettingsStore';
+import type { HSVAColor } from '../types/settings';
 
-// Definimos el tipo del contexto
 interface ThemeContextType {
-  hsva: { h: number; s: number; v: number; a: number };
-  setHsva: (color: { h: number; s: number; v: number; a: number }) => void;
+  hsva: HSVAColor;
+  setHsva: (color: HSVAColor) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
-  // Aquí usamos el motor que acabamos de crear
   const themeEngine = useThemeEngine();
+  const themeColor = useSettingsStore((state) => state.settings.appearance.themeColor);
+  const glassBlur = useSettingsStore((state) => state.settings.appearance.glassBlur);
+
+  useEffect(() => {
+    themeEngine.setHsva(themeColor);
+  }, [themeColor, themeEngine]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--app-glass-blur', `${glassBlur}px`);
+  }, [glassBlur]);
 
   return (
-    <ThemeContext.Provider value={themeEngine as ThemeContextType}>
+    <ThemeContext.Provider value={themeEngine}>
       {children}
     </ThemeContext.Provider>
   );
