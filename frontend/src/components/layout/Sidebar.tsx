@@ -123,14 +123,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }
                 : undefined}
             >
-              <div className="flex items-center gap-3 overflow-hidden">
+              <div className="flex min-w-0 items-center gap-3 overflow-hidden">
                 {/* El puntito indicador de activo */}
                 <div
                   className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-all duration-300 ${isActive ? 'scale-100' : 'bg-transparent scale-0'}`}
                   style={isActive ? { background: 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' } : undefined}
                 />
 
-                <div className="flex items-center gap-2 overflow-hidden">
+                <div className="flex min-w-0 items-center gap-2 overflow-hidden">
                   {/* EL NUEVO ICONO DE PINEADO */}
                   {ws.is_pinned && (
                     <Pin
@@ -155,11 +155,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
                     />
                   ) : (
-                    <span
-                      className={`text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}
-                    >
-                      {ws.name}
-                    </span>
+                    <div className="min-w-0 overflow-hidden pr-1">
+                      <span
+                        className={`block text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)] group-hover:translate-x-1 transition-transform'}`}
+                      >
+                        {ws.name}
+                      </span>
+                    </div>
                   )}
                 </div>
               </div>
