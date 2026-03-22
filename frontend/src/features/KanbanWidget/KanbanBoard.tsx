@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
@@ -31,15 +31,47 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onOpenTaskDetails,
   onDragEnd,
 }) => {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
     }),
   );
 
+  const handleBoardWheel = (event: React.WheelEvent<HTMLDivElement>) => {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (delta === 0) {
+      return;
+    }
+
+    const { scrollLeft, clientWidth, scrollWidth } = container;
+    const maxScrollLeft = scrollWidth - clientWidth;
+    if (maxScrollLeft <= 0) {
+      return;
+    }
+
+    const nextScrollLeft = scrollLeft + delta;
+    const canScroll = (delta < 0 && scrollLeft > 0) || (delta > 0 && scrollLeft < maxScrollLeft);
+    if (!canScroll) {
+      return;
+    }
+
+    event.preventDefault();
+    container.scrollLeft = Math.max(0, Math.min(maxScrollLeft, nextScrollLeft));
+  };
+
   return (
     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-      <div className="flex h-full overflow-x-auto overflow-y-hidden pb-1">
+      <div
+        ref={scrollContainerRef}
+        onWheel={handleBoardWheel}
+        className="custom-scrollbar flex h-full overflow-x-auto overflow-y-hidden pb-1"
+      >
         <div className="flex h-full min-w-max gap-4">
           {columns.map((column, columnIndex) => (
             <KanbanColumn
@@ -70,6 +102,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           </button>
         </div>
       </div>
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar { height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 999px; }
+      `}</style>
       {isLoading ? (
         <p className="mt-3 text-xs font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
           Loading tasks...
