@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AppSettings } from '../types/settings';
 import { DEFAULT_APP_SETTINGS } from '../types/settings';
+import { getThemePresetById } from '../lib/appearance';
 
 type SettingsStore = {
   settings: AppSettings;
@@ -19,7 +20,40 @@ export const useSettingsStore = create<SettingsStore>()(
     {
       name: 'taskflow-app-settings',
       storage: createJSONStorage(() => localStorage),
-      version: 1,
+      version: 3,
+      migrate: (persistedState, version) => {
+        if (!persistedState || typeof persistedState !== 'object') {
+          return persistedState;
+        }
+
+        if (version >= 3) {
+          return persistedState;
+        }
+
+        const storeState = persistedState as Partial<SettingsStore>;
+        const legacyPresetId = storeState.settings?.appearance?.themePresetId;
+        const presetId =
+          legacyPresetId === 'default-sky' || legacyPresetId === 'sky-haze'
+            ? 'mist'
+            : legacyPresetId;
+        const preset = presetId ? getThemePresetById(presetId) : undefined;
+
+        if (!preset || !storeState.settings) {
+          return persistedState;
+        }
+
+        return {
+          ...storeState,
+          settings: {
+            ...storeState.settings,
+            appearance: {
+              ...storeState.settings.appearance,
+              themePresetId: preset.id,
+              themeColor: preset.color,
+            },
+          },
+        };
+      },
       merge: (persistedState, currentState) => {
         const persistedSettings = (persistedState as Partial<SettingsStore> | undefined)?.settings;
 

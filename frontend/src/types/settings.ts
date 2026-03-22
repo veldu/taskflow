@@ -90,11 +90,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     timezone: 'Europe/Madrid',
   },
   appearance: {
-    themePresetId: 'default-sky',
+    themePresetId: 'light',
     themeColor: {
-      h: 200,
-      s: 50,
-      v: 80,
+      h: 208,
+      s: 9,
+      v: 96,
       a: 1,
     },
     workspacePattern: 'dots',

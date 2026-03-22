@@ -58,9 +58,13 @@ const calculateLuminance = (r: number, g: number, b: number): number => {
 };
 
 const getAccentColor = (h: number, s: number, v: number) => {
-  const accentHue = (h + 36) % 360;
-  const accentSaturation = Math.min(100, Math.max(58, s + 18));
-  const accentValue = Math.min(100, Math.max(52, v + (v < 55 ? 18 : -8)));
+  const accentHue = s < 18 ? h : (h + 16) % 360;
+  const accentSaturation = s < 18
+    ? Math.min(100, Math.max(62, s + 56))
+    : Math.min(100, Math.max(52, s + 12));
+  const accentValue = s < 18
+    ? Math.min(100, Math.max(84, v - 2))
+    : Math.min(100, Math.max(58, v + (v < 55 ? 18 : -6)));
 
   return hsvaToRgba(accentHue, accentSaturation, accentValue, 1);
 };
