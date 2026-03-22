@@ -683,33 +683,12 @@ const WorkspacePanel = ({
       <div className="mb-5">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Canvas behavior</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Control how the workspace responds to mouse wheel input and whether the background grid is visible.
+          Workspace navigation uses the original interaction model: scroll wheel zooms, trackpad pinch zooms,
+          and moving around the canvas happens by click-and-drag.
         </p>
       </div>
 
       <div className="space-y-4">
-        <SettingField
-          label="Mouse wheel behavior"
-          hint="Zoom canvas: scrolling changes zoom level. Pan canvas: scrolling moves around the workspace instead."
-        >
-          <select
-            className={selectFieldClassName}
-            value={draft.workspace.wheelZoomBehavior}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                workspace: {
-                  ...current.workspace,
-                  wheelZoomBehavior: event.target.value as 'zoom' | 'scroll',
-                },
-              }))
-            }
-          >
-            <option value="zoom">Scroll zooms the canvas</option>
-            <option value="scroll">Scroll pans the canvas</option>
-          </select>
-        </SettingField>
-
         <ToggleField
           label="Show workspace grid"
           description="Display the selected workspace pattern in the canvas background."

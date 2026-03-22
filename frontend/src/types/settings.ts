@@ -38,7 +38,6 @@ export interface AppearanceSettings {
 
 export interface WorkspaceSettings {
   defaultPattern: string;
-  wheelZoomBehavior: 'zoom' | 'scroll';
   showGrid: boolean;
   defaultWorkspaceName: string;
 }
@@ -105,7 +104,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
   workspace: {
     defaultPattern: 'dots',
-    wheelZoomBehavior: 'zoom',
     showGrid: true,
     defaultWorkspaceName: 'Untitled Space',
   },

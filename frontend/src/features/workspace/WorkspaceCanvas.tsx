@@ -153,16 +153,6 @@ export const WorkspaceCanvas: React.FC<{
     y.set(clampedY);
   };
 
-  const applyPan = (deltaX: number, deltaY: number) => {
-    const nextX = x.get() - deltaX;
-    const nextY = y.get() - deltaY;
-    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, scale.get());
-
-    setConstraints(bounds);
-    x.set(clampedX);
-    y.set(clampedY);
-  };
-
   useEffect(() => {
     const nextScale = clampWorkspaceZoom(workspaceZoom);
     if (Math.abs(nextScale - scale.get()) < 0.0001) {
@@ -197,11 +187,6 @@ export const WorkspaceCanvas: React.FC<{
       }
 
       event.preventDefault();
-      if (workspaceSettings.wheelZoomBehavior === 'scroll') {
-        applyPan(event.deltaX, event.deltaY);
-        return;
-      }
-
       applyZoom(scale.get() - event.deltaY * WORKSPACE_WHEEL_ZOOM_FACTOR, event.clientX, event.clientY);
     };
 
@@ -210,7 +195,7 @@ export const WorkspaceCanvas: React.FC<{
     return () => {
       container.removeEventListener("wheel", handleWheel);
     };
-  }, [scale, workspaceSettings.wheelZoomBehavior, x, y]);
+  }, [scale, x, y]);
 
   return (
     <div
