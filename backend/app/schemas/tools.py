@@ -10,7 +10,7 @@ class ManageWidgetTool(BaseToolCall):
     action: Literal["create", "archive", "restore"] = Field(
         description="La acción a realizar. Usa 'archive' para borrar o eliminar."
     )
-    widget_type: Literal["notes", "kanban"] = Field(
+    widget_type: Literal["notes", "kanban", "checklist", "clock"] = Field(
         description="El tipo de widget a crear, archivar o restaurar."
     )
     widget_id: Optional[str] = Field(

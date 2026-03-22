@@ -1,4 +1,4 @@
-import { FileText, KanbanSquare } from 'lucide-react';
+import { Clock3, FileText, KanbanSquare, ListChecks } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -26,5 +26,21 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: KanbanSquare,
     defaultWidth: 900,
     defaultHeight: 620
+  },
+  {
+    type: 'checklist',
+    title: 'Checklist',
+    description: 'Track small task lists with progress and quick completion states.',
+    icon: ListChecks,
+    defaultWidth: 500,
+    defaultHeight: 620
+  },
+  {
+    type: 'clock',
+    title: 'Clock',
+    description: 'Small timer widget with current time, countdown, stopwatch and pomodoro modes.',
+    icon: Clock3,
+    defaultWidth: 360,
+    defaultHeight: 360
   }
 ];

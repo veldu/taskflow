@@ -42,6 +42,8 @@ class AIOrchestrator:
         default_dimensions = {
             "notes": {"w": 550, "h": 600},
             "kanban": {"w": 900, "h": 620},
+            "checklist": {"w": 500, "h": 620},
+            "clock": {"w": 360, "h": 360},
         }
         dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
         center = viewport_center or {"x": 500, "y": 400}
@@ -202,6 +204,34 @@ class AIOrchestrator:
             "tagCatalog": [],
         }
 
+    def _create_default_checklist_config(self) -> Dict[str, Any]:
+        return {
+            "version": 1,
+            "items": [
+                {"id": str(uuid.uuid4()), "label": "Define the goal", "completed": False},
+                {"id": str(uuid.uuid4()), "label": "Break it into actionable steps", "completed": False},
+                {"id": str(uuid.uuid4()), "label": "Mark progress as you go", "completed": True},
+            ],
+        }
+
+    def _create_default_clock_config(self) -> Dict[str, Any]:
+        return {
+            "version": 1,
+            "mode": "current_time",
+            "countdownDurationMs": 300000,
+            "countdownTargetAt": None,
+            "countdownRunning": False,
+            "stopwatchElapsedMs": 0,
+            "stopwatchStartedAt": None,
+            "stopwatchRunning": False,
+            "pomodoroFocusMinutes": 25,
+            "pomodoroBreakMinutes": 5,
+            "pomodoroPhase": "focus",
+            "pomodoroTargetAt": None,
+            "pomodoroRunning": False,
+            "pomodoroCompletedCycles": 0,
+        }
+
     def _build_kanban_tags(self, labels: Optional[List[str]]) -> Optional[List[Dict[str, str]]]:
         if labels is None:
             return None
@@ -359,10 +389,23 @@ class AIOrchestrator:
                         widget_config = (
                             {"content": tool.initial_content or "", "content_format": "html"}
                             if tool.widget_type == "notes"
+                            else self._create_default_checklist_config()
+                            if tool.widget_type == "checklist"
+                            else self._create_default_clock_config()
+                            if tool.widget_type == "clock"
                             else self._create_default_kanban_config()
                         )
+                        default_name = (
+                            "Nueva Nota"
+                            if tool.widget_type == "notes"
+                            else "Nueva Checklist"
+                            if tool.widget_type == "checklist"
+                            else "Nuevo Reloj"
+                            if tool.widget_type == "clock"
+                            else "Nuevo Kanban"
+                        )
                         new_widget = Widget(
-                            name=tool.widget_name or ("Nuevo Kanban" if tool.widget_type == "kanban" else "Nueva Nota"),
+                            name=tool.widget_name or default_name,
                             type=tool.widget_type,
                             workspace_id=workspace_id,
                             config=widget_config,

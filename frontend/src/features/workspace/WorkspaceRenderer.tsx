@@ -7,6 +7,8 @@ import { AlertModal } from '../../components/ui/AlertModal';
 import type { WidgetInstance, WidgetLayout } from '../../types/widget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
+import { ChecklistWidget } from '../ChecklistWidget/ChecklistWidget';
+import { ClockWidget } from '../ClockWidget/ClockWidget';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
 interface WorkspaceRendererProps {
@@ -90,6 +92,20 @@ const DraggableWidget = ({ widget, onWidgetMove, onWidgetConfigUpdate }: { widge
           )}
           {widget.type === 'kanban' && (
             <KanbanWidget
+              widgetId={widget.id}
+              config={widget.config}
+              onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+            />
+          )}
+          {widget.type === 'checklist' && (
+            <ChecklistWidget
+              widgetId={widget.id}
+              config={widget.config}
+              onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+            />
+          )}
+          {widget.type === 'clock' && (
+            <ClockWidget
               widgetId={widget.id}
               config={widget.config}
               onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}

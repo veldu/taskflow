@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/types/widget.ts
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -49,6 +49,37 @@ export interface KanbanWidgetConfig {
   columnOrder: string[];
   columns: Record<string, KanbanColumn>;
   tagCatalog: KanbanTaskTag[];
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  completed: boolean;
+}
+
+export interface ChecklistWidgetConfig {
+  version: 1;
+  items: ChecklistItem[];
+}
+
+export type ClockMode = 'current_time' | 'countdown' | 'stopwatch' | 'pomodoro';
+export type PomodoroPhase = 'focus' | 'break';
+
+export interface ClockWidgetConfig {
+  version: 1;
+  mode: ClockMode;
+  countdownDurationMs: number;
+  countdownTargetAt: string | null;
+  countdownRunning: boolean;
+  stopwatchElapsedMs: number;
+  stopwatchStartedAt: string | null;
+  stopwatchRunning: boolean;
+  pomodoroFocusMinutes: number;
+  pomodoroBreakMinutes: number;
+  pomodoroPhase: PomodoroPhase;
+  pomodoroTargetAt: string | null;
+  pomodoroRunning: boolean;
+  pomodoroCompletedCycles: number;
 }
 
 export interface WidgetInstance {

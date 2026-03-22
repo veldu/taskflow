@@ -3,6 +3,8 @@ import type { Workspace } from '../types/workspace';
 import type { KanbanTaskEntity, WidgetInstance, WidgetLayout } from '../types/widget';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
 import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
+import { createDefaultChecklistConfig } from '../features/ChecklistWidget/checklistUtils';
+import { createDefaultClockConfig } from '../features/ClockWidget/clockUtils';
 import {
   createKanbanTaskRequest,
   deleteKanbanTaskRequest,
@@ -30,7 +32,42 @@ const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] => {
     };
   }
 
+  if (type === 'checklist') {
+    return createDefaultChecklistConfig();
+  }
+
+  if (type === 'clock') {
+    return createDefaultClockConfig();
+  }
+
   return {};
+};
+
+const getDefaultWidgetName = (type: string): string => {
+  if (type === 'kanban') {
+    return 'Nuevo Kanban';
+  }
+
+  if (type === 'checklist') {
+    return 'Nueva Checklist';
+  }
+
+  if (type === 'clock') {
+    return 'Nuevo Reloj';
+  }
+
+  return 'Nueva Nota';
+};
+
+const getDefaultWidgetLayout = (type: string): WidgetLayout => {
+  const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
+  return {
+    x: 500,
+    y: 400,
+    w: widgetDef?.defaultWidth ?? 550,
+    h: widgetDef?.defaultHeight ?? 600,
+    zIndex: 100,
+  };
 };
 
 export type WorkspaceStore = {
@@ -516,9 +553,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         const newWidget: WidgetInstance = {
           id: widgetId,
           type: patch.type || 'notes',
-          name: patch.title || 'Nueva Nota',
-          config: patch.config || { content: patch.content || '', content_format: 'html' },
-          layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
+          name: patch.title || getDefaultWidgetName(patch.type || 'notes'),
+          config: patch.config || getDefaultWidgetConfig(patch.type || 'notes'),
+          layout: patch.layout || getDefaultWidgetLayout(patch.type || 'notes'),
         };
 
         set((state) => ({
@@ -612,9 +649,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         const restoredWidget: WidgetInstance = {
           id: widgetId,
           type: patch.type || 'notes',
-          name: patch.title || 'Widget Restaurado',
-          config: patch.config || { content: patch.content || '', content_format: 'html' },
-          layout: patch.layout || { x: 500, y: 400, w: 550, h: 600, zIndex: 100 },
+          name: patch.title || getDefaultWidgetName(patch.type || 'notes'),
+          config: patch.config || getDefaultWidgetConfig(patch.type || 'notes'),
+          layout: patch.layout || getDefaultWidgetLayout(patch.type || 'notes'),
         };
 
         set((state) => ({

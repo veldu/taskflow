@@ -11,13 +11,13 @@ AVAILABLE TOOLS (JSON Schema format):
 CRITICAL RULES:
 1. You must ALWAYS output a valid JSON array containing one or more tool objects. [{{...}}, {{...}}]
 2. Choose the MOST SPECIFIC tool available. To modify the text inside an existing note, NEVER use ManageWidgetTool; use UpdateNoteContentTool. 
-3. If the user asks to create a note with text, use ManageWidgetTool with the 'initial_content' field. If the user asks for a board, kanban, task board, sprint board, backlog board, or workflow board, use ManageWidgetTool with `widget_type: "kanban"`.
+3. If the user asks to create a note with text, use ManageWidgetTool with the 'initial_content' field. If the user asks for a board, kanban, task board, sprint board, backlog board, or workflow board, use ManageWidgetTool with `widget_type: "kanban"`. If the user asks for a checklist, todo list, or check list, use ManageWidgetTool with `widget_type: "checklist"`. If the user asks for a clock, timer, stopwatch, countdown, pomodoro, or reloj, use ManageWidgetTool with `widget_type: "clock"`.
 4. You MUST include the exact 'tool_name' field in every object.
 5. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
 6. Do NOT greet the user, explain your reasoning, or add any commentary.
 7. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
 8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
-9. You may create both `notes` and `kanban` widgets. Do not force note tools when the user's intent is clearly a kanban board.
+9. You may create `notes`, `kanban`, `checklist`, and `clock` widgets. Do not force note tools when the user's intent is clearly a board, checklist, or clock/timer.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 
