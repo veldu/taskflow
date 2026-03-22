@@ -18,6 +18,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 
 export const MainLayout = () => {
   const sidebarOpenOnLaunch = useSettingsStore((state) => state.settings.interface.sidebarOpenOnLaunch);
+  const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
@@ -49,7 +50,7 @@ export const MainLayout = () => {
 
   // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
   const handleCreateWorkspace = async () => {
-    await createWorkspace('Untitled Space');
+    await createWorkspace(defaultWorkspaceName.trim() || 'Untitled Space');
   };
 
   // 3. FUNCIÓN PARA EL BOTÓN DE BORRAR WORKSPACE

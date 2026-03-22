@@ -36,6 +36,16 @@ type SettingsSection = {
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
 };
 
+const SETTINGS_SECTION_TO_KEY: Record<SettingsSectionId, keyof AppSettings> = {
+  profile: 'profile',
+  appearance: 'appearance',
+  workspace: 'workspace',
+  interface: 'interface',
+  ai: 'ai',
+  'plan-usage': 'planUsage',
+  advanced: 'advanced',
+};
+
 const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'profile',
@@ -661,6 +671,95 @@ const InterfacePanel = ({
   </div>
 );
 
+const WorkspacePanel = ({
+  draft,
+  onChange,
+}: {
+  draft: AppSettings;
+  onChange: (updater: (current: AppSettings) => AppSettings) => void;
+}) => (
+  <div className="space-y-5">
+    <LiquidContainer className="rounded-[28px] p-6">
+      <div className="mb-5">
+        <p className="text-[16px] font-bold text-[var(--text-primary)]">Canvas behavior</p>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          Control how the workspace responds to mouse wheel input and whether the background grid is visible.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <SettingField
+          label="Mouse wheel behavior"
+          hint="Zoom canvas: scrolling changes zoom level. Pan canvas: scrolling moves around the workspace instead."
+        >
+          <select
+            className={selectFieldClassName}
+            value={draft.workspace.wheelZoomBehavior}
+            onChange={(event) =>
+              onChange((current) => ({
+                ...current,
+                workspace: {
+                  ...current.workspace,
+                  wheelZoomBehavior: event.target.value as 'zoom' | 'scroll',
+                },
+              }))
+            }
+          >
+            <option value="zoom">Scroll zooms the canvas</option>
+            <option value="scroll">Scroll pans the canvas</option>
+          </select>
+        </SettingField>
+
+        <ToggleField
+          label="Show workspace grid"
+          description="Display the selected workspace pattern in the canvas background."
+          checked={draft.workspace.showGrid}
+          onChange={(checked) =>
+            onChange((current) => ({
+              ...current,
+              workspace: {
+                ...current.workspace,
+                showGrid: checked,
+              },
+            }))
+          }
+        />
+      </div>
+    </LiquidContainer>
+
+    <LiquidContainer className="rounded-[28px] p-6">
+      <div className="mb-5">
+        <p className="text-[16px] font-bold text-[var(--text-primary)]">Defaults for new spaces</p>
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          These values are used when you create a new workspace from the sidebar.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <SettingField
+          label="Default workspace name"
+          hint="If left empty, TaskFlow falls back to Untitled Space."
+        >
+          <input
+            className={profileFieldClassName}
+            value={draft.workspace.defaultWorkspaceName}
+            onChange={(event) =>
+              onChange((current) => ({
+                ...current,
+                workspace: {
+                  ...current.workspace,
+                  defaultWorkspaceName: event.target.value,
+                },
+              }))
+            }
+            placeholder="Untitled Space"
+          />
+        </SettingField>
+      </div>
+    </LiquidContainer>
+  </div>
+);
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
@@ -710,15 +809,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   };
 
   const handleReset = () => {
-    if (activeSection === 'profile') {
-      setDraftSettings((current) => ({
-        ...current,
-        profile: cloneSettings(DEFAULT_APP_SETTINGS).profile,
-      }));
-      return;
-    }
+    const sectionKey = SETTINGS_SECTION_TO_KEY[activeSection];
+    const defaultSettings = cloneSettings(DEFAULT_APP_SETTINGS);
 
-    setDraftSettings(cloneSettings(DEFAULT_APP_SETTINGS));
+    setDraftSettings((current) => ({
+      ...current,
+      [sectionKey]: defaultSettings[sectionKey],
+    }));
   };
 
   if (typeof document === 'undefined') {
@@ -775,7 +872,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </button>
                 </div>
 
-                <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-3 pr-2">
+                <nav className="settings-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-3 pr-2">
                   {SETTINGS_SECTIONS.map((section) => {
                     const Icon = section.icon;
                     const isActive = section.id === activeSection;
@@ -838,11 +935,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </div>
                 </header>
 
-                <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
+                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-8 py-6">
                   {activeSection === 'profile' ? (
                     <ProfilePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'appearance' ? (
                     <AppearancePanel draft={draftSettings} onChange={handleDraftChange} />
+                  ) : activeSection === 'workspace' ? (
+                    <WorkspacePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'interface' ? (
                     <InterfacePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : (

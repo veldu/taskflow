@@ -53,3 +53,37 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 12px;
 }
+
+.settings-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.55) transparent;
+}
+
+.settings-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.settings-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.settings-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.85),
+    rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.48)
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.settings-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.95),
+    rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.62)
+  );
+}

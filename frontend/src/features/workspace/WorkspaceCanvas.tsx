@@ -35,7 +35,10 @@ export const WorkspaceCanvas: React.FC<{
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
   const appearance = useSettingsStore((state) => state.settings.appearance);
-  const patternStyle = getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity);
+  const workspaceSettings = useSettingsStore((state) => state.settings.workspace);
+  const patternStyle = workspaceSettings.showGrid
+    ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
+    : { backgroundImage: 'none', backgroundSize: 'auto' as const };
 
   const getBounds = (nextScale: number) => {
     const { width, height } = containerSizeRef.current;
@@ -150,6 +153,16 @@ export const WorkspaceCanvas: React.FC<{
     y.set(clampedY);
   };
 
+  const applyPan = (deltaX: number, deltaY: number) => {
+    const nextX = x.get() - deltaX;
+    const nextY = y.get() - deltaY;
+    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, scale.get());
+
+    setConstraints(bounds);
+    x.set(clampedX);
+    y.set(clampedY);
+  };
+
   useEffect(() => {
     const nextScale = clampWorkspaceZoom(workspaceZoom);
     if (Math.abs(nextScale - scale.get()) < 0.0001) {
@@ -184,6 +197,11 @@ export const WorkspaceCanvas: React.FC<{
       }
 
       event.preventDefault();
+      if (workspaceSettings.wheelZoomBehavior === 'scroll') {
+        applyPan(event.deltaX, event.deltaY);
+        return;
+      }
+
       applyZoom(scale.get() - event.deltaY * WORKSPACE_WHEEL_ZOOM_FACTOR, event.clientX, event.clientY);
     };
 
@@ -192,7 +210,7 @@ export const WorkspaceCanvas: React.FC<{
     return () => {
       container.removeEventListener("wheel", handleWheel);
     };
-  }, [scale, x, y]);
+  }, [scale, workspaceSettings.wheelZoomBehavior, x, y]);
 
   return (
     <div
