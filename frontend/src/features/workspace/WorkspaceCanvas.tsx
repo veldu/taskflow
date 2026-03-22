@@ -3,8 +3,15 @@
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import {
+  clampWorkspaceZoom,
+  WORKSPACE_PINCH_ZOOM_FACTOR,
+  WORKSPACE_WHEEL_ZOOM_FACTOR,
+} from "./workspaceZoom";
 
 const CANVAS_SIZE = 4000;
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 export const WorkspaceCanvas: React.FC<{
   children: React.ReactNode;
@@ -17,36 +24,58 @@ export const WorkspaceCanvas: React.FC<{
   const initialY = -(CANVAS_SIZE / 2) + 400;
   const x = useMotionValue(initialX);
   const y = useMotionValue(initialY);
+  const scale = useMotionValue(1);
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
+  const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
+
+  const getBounds = (nextScale: number) => {
+    const { width, height } = containerSizeRef.current;
+    const scaledWidth = CANVAS_SIZE * nextScale;
+    const scaledHeight = CANVAS_SIZE * nextScale;
+
+    return {
+      left: Math.min(width - scaledWidth, 0),
+      top: Math.min(height - scaledHeight, 0),
+      right: 0,
+      bottom: 0,
+    };
+  };
+
+  const clampPosition = (nextX: number, nextY: number, nextScale: number) => {
+    const bounds = getBounds(nextScale);
+
+    return {
+      x: clamp(nextX, bounds.left, bounds.right),
+      y: clamp(nextY, bounds.top, bounds.bottom),
+      bounds,
+    };
+  };
 
   const reportCenter = (xVal: number, yVal: number) => {
     if (!onViewportCenterChange) return;
     const { width, height } = containerSizeRef.current;
     if (!width || !height) return;
-    onViewportCenterChange({ x: -xVal + width / 2, y: -yVal + height / 2 });
+    const currentScale = scale.get();
+    onViewportCenterChange({
+      x: (-xVal + width / 2) / currentScale,
+      y: (-yVal + height / 2) / currentScale,
+    });
   };
 
   useEffect(() => {
     if (!containerRef.current) return;
 
     const updateConstraints = (width: number, height: number) => {
-      // Guardamos el tamaño para poder calcular el centro de la vista
       containerSizeRef.current = { width, height };
-
-      // Calculamos los límites para que el canvas no se escape de la pantalla
-      setConstraints({
-        left: -(CANVAS_SIZE - width),
-        top: -(CANVAS_SIZE - height),
-        right: 0,
-        bottom: 0,
-      });
-
-      // Reportamos el centro a quien lo necesite
-      reportCenter(x.get(), y.get());
+      const { x: clampedX, y: clampedY, bounds } = clampPosition(x.get(), y.get(), scale.get());
+      setConstraints(bounds);
+      x.set(clampedX);
+      y.set(clampedY);
+      reportCenter(clampedX, clampedY);
     };
 
-    // Usamos ResizeObserver para detectar cuando el container ya tiene tamaño.
     const ro = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
@@ -56,7 +85,6 @@ export const WorkspaceCanvas: React.FC<{
 
     ro.observe(containerRef.current);
 
-    // Fallback en caso de navegadores sin ResizeObserver o si no se dispara.
     const handleResize = () => {
       if (!containerRef.current) return;
       const { width, height } = containerRef.current.getBoundingClientRect();
@@ -70,23 +98,96 @@ export const WorkspaceCanvas: React.FC<{
       ro.disconnect();
       window.removeEventListener("resize", handleResize);
     };
-  }, []); // x e y son referencias estables de useMotionValue
+  }, [scale, x, y]);
 
   useEffect(() => {
-    // Cuando la cámara se mueve (x/y), recalculamos el centro de la vista
     const unsubscribeX = x.onChange((val) => reportCenter(val, y.get()));
     const unsubscribeY = y.onChange((val) => reportCenter(x.get(), val));
+    const unsubscribeScale = scale.onChange((val) => setWorkspaceZoom(val));
     return () => {
       unsubscribeX();
       unsubscribeY();
+      unsubscribeScale();
     };
-  }, []); // x e y son referencias estables de useMotionValue
+  }, [scale, setWorkspaceZoom, x, y]);
+
+  useEffect(() => {
+    setWorkspaceZoom(scale.get());
+    return () => setWorkspaceZoom(1);
+  }, [scale, setWorkspaceZoom]);
+
+  const applyZoom = (targetScale: number, clientX: number, clientY: number) => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const nextScale = clampWorkspaceZoom(targetScale);
+    const prevScale = scale.get();
+    if (Math.abs(nextScale - prevScale) < 0.0001) {
+      return;
+    }
+
+    const rect = container.getBoundingClientRect();
+    const pointX = clientX - rect.left;
+    const pointY = clientY - rect.top;
+    const worldX = (pointX - x.get()) / prevScale;
+    const worldY = (pointY - y.get()) / prevScale;
+    const nextX = pointX - worldX * nextScale;
+    const nextY = pointY - worldY * nextScale;
+    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, nextScale);
+
+    scale.set(nextScale);
+    setConstraints(bounds);
+    x.set(clampedX);
+    y.set(clampedY);
+  };
+
+  useEffect(() => {
+    const nextScale = clampWorkspaceZoom(workspaceZoom);
+    if (Math.abs(nextScale - scale.get()) < 0.0001) {
+      return;
+    }
+
+    const container = containerRef.current;
+    if (!container) {
+      scale.set(nextScale);
+      return;
+    }
+
+    const rect = container.getBoundingClientRect();
+    applyZoom(nextScale, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  }, [scale, workspaceZoom, x, y]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) {
+        event.preventDefault();
+        applyZoom(scale.get() - event.deltaY * WORKSPACE_PINCH_ZOOM_FACTOR, event.clientX, event.clientY);
+        return;
+      }
+
+      event.preventDefault();
+      applyZoom(scale.get() - event.deltaY * WORKSPACE_WHEEL_ZOOM_FACTOR, event.clientX, event.clientY);
+    };
+
+    container.addEventListener("wheel", handleWheel, { passive: false });
+
+    return () => {
+      container.removeEventListener("wheel", handleWheel);
+    };
+  }, [scale, x, y]);
 
   return (
-    // Contenedor principal (la "ventana" de la pantalla)
-    <div ref={containerRef} className="w-full h-screen overflow-hidden bg-transparent relative">
-
-      {/* El Lienzo Infinito */}
+    <div
+      ref={containerRef}
+      className="w-full h-screen overflow-hidden bg-transparent relative"
+    >
       <motion.div
         drag
         dragControls={controls}
@@ -106,12 +207,12 @@ export const WorkspaceCanvas: React.FC<{
           height: CANVAS_SIZE,
           x,
           y,
+          scale,
+          transformOrigin: '0 0',
           backgroundImage: 'radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px)',
           backgroundSize: '40px 40px'
         }}
-        // Empezamos enfocando el centro del canvas, no la esquina superior izquierda
         initial={{ x: initialX, y: initialY }}
-        // Quitamos el pt-40 y aseguramos que es relative para que los widgets usen absolute
         className="relative cursor-grab active:cursor-grabbing"
       >
         {children}

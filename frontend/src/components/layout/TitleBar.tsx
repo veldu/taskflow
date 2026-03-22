@@ -1,11 +1,17 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useState } from "react";
-// 1. Añadimos 'Plus' a los iconos importados
-import { PanelLeft, Palette, Plus } from "lucide-react"; 
+import { Minus, PanelLeft, Palette, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
+import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import {
+  clampWorkspaceZoom,
+  MAX_WORKSPACE_ZOOM,
+  MIN_WORKSPACE_ZOOM,
+  WORKSPACE_ZOOM_STEP,
+} from "../../features/workspace/workspaceZoom";
 
 interface TitleBarProps {
   isSidebarOpen: boolean;
@@ -16,6 +22,12 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSidebar, onAddWidget }) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
+  const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
+
+  const zoomPercentage = Math.round(workspaceZoom * 100);
+  const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
+  const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
 
   return (
     <>
@@ -38,14 +50,44 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          {/* --- A. (NUEVO) BOTÓN AÑADIR WIDGET --- */}
+          <div className="flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg">
+            <GlassIconButton
+              size="sm"
+              disabled={!canZoomOut}
+              onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
+              aria-label="Alejar workspace"
+              title="Alejar"
+            >
+              <Minus size={14} strokeWidth={2.2} />
+            </GlassIconButton>
+
+            <button
+              type="button"
+              className="min-w-[54px] rounded-full px-2 py-1 text-[11px] font-black tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+              onClick={() => setWorkspaceZoom(MAX_WORKSPACE_ZOOM)}
+              title="Restablecer zoom"
+              aria-label="Restablecer zoom"
+            >
+              {zoomPercentage}%
+            </button>
+
+            <GlassIconButton
+              size="sm"
+              disabled={!canZoomIn}
+              onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
+              aria-label="Acercar workspace"
+              title="Acercar"
+            >
+              <Plus size={14} strokeWidth={2.2} />
+            </GlassIconButton>
+          </div>
+
           <GlassIconButton
             onClick={onAddWidget}
           >
             <Plus size={16} strokeWidth={2} />
           </GlassIconButton>
 
-          {/* --- B. BOTÓN COLOR PICKER --- */}
           <div className="relative">
             <GlassIconButton
               onClick={() => setIsPickerOpen(!isPickerOpen)}
@@ -70,7 +112,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({ isSidebarOpen, onToggleSideb
             </AnimatePresence>
           </div>
 
-          {/* --- C. BOTÓN SIDEBAR --- */}
           <GlassIconButton
             onClick={onToggleSidebar}
             isActive={isSidebarOpen}

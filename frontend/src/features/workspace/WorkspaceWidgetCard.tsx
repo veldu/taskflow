@@ -72,6 +72,7 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
   const controls = useDragControls();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
 
   const x = widget.layout?.x ?? 0;
@@ -105,8 +106,8 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
           }
 
           onWidgetMove(widget.id, {
-            x: x + info.offset.x,
-            y: y + info.offset.y,
+            x: x + info.offset.x / workspaceZoom,
+            y: y + info.offset.y / workspaceZoom,
             w: widget.layout?.w ?? width,
             h: widget.layout?.h ?? height,
             zIndex: widget.layout?.zIndex ?? 10,
