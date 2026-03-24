@@ -6,21 +6,41 @@ type UpdateWidgetInStore = (
   updater: (widget: WidgetInstance) => WidgetInstance,
 ) => void;
 
+type PersistErrorReporter = (message: string) => void;
+
 type PendingWidgetSave = {
   timeout: ReturnType<typeof setTimeout>;
   config: Record<string, unknown>;
+  rollbackConfig: Record<string, unknown>;
+  updateWidgetInStore: UpdateWidgetInStore;
+  reportError?: PersistErrorReporter;
 };
 
 const pendingWidgetSaves = new Map<string, PendingWidgetSave>();
 
-const saveWidgetConfig = async (widgetId: string, config: Record<string, unknown>) => {
+const rollbackPendingSave = (
+  widgetId: string,
+  pendingSave: PendingWidgetSave,
+  error: unknown,
+) => {
+  pendingSave.updateWidgetInStore(widgetId, (widget) => ({
+    ...widget,
+    config: pendingSave.rollbackConfig,
+  }));
+  pendingSave.reportError?.('No se pudieron guardar los cambios del widget. Se ha restaurado el estado anterior.');
+  console.error('Error al guardar widget config', error);
+};
+
+const saveWidgetConfig = async (widgetId: string, pendingSave: PendingWidgetSave) => {
   try {
     await apiRequest(`/widgets/${widgetId}/config`, {
       method: 'PATCH',
-      body: { config },
+      body: { config: pendingSave.config },
     });
+    return true;
   } catch (error) {
-    console.error('Error al guardar widget config', error);
+    rollbackPendingSave(widgetId, pendingSave, error);
+    return false;
   }
 };
 
@@ -28,9 +48,10 @@ export const flushPendingWidgetSaves = async () => {
   const saves = Array.from(pendingWidgetSaves.entries());
   pendingWidgetSaves.clear();
 
-  for (const [widgetId, { timeout, config }] of saves) {
+  for (const [widgetId, pendingSave] of saves) {
+    const { timeout } = pendingSave;
     clearTimeout(timeout);
-    await saveWidgetConfig(widgetId, config);
+    await saveWidgetConfig(widgetId, pendingSave);
   }
 };
 
@@ -38,6 +59,7 @@ export const updateWidgetConfigWithPersistence = (
   widgetId: string,
   configPatch: Record<string, unknown>,
   updateWidgetInStore: UpdateWidgetInStore,
+  reportError?: PersistErrorReporter,
 ) => {
   updateWidgetInStore(widgetId, (widget) => {
     const updatedConfig = { ...widget.config, ...configPatch };
@@ -51,11 +73,17 @@ export const updateWidgetConfigWithPersistence = (
       const pendingSave = pendingWidgetSaves.get(widgetId);
       if (!pendingSave) return;
 
-      await saveWidgetConfig(widgetId, pendingSave.config);
+      await saveWidgetConfig(widgetId, pendingSave);
       pendingWidgetSaves.delete(widgetId);
     }, 800);
 
-    pendingWidgetSaves.set(widgetId, { timeout, config: updatedConfig });
+    pendingWidgetSaves.set(widgetId, {
+      timeout,
+      config: updatedConfig,
+      rollbackConfig: existing?.rollbackConfig ?? { ...(widget.config ?? {}) },
+      updateWidgetInStore,
+      reportError,
+    });
 
     return { ...widget, config: updatedConfig };
   });

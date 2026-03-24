@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Dict
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,6 +7,15 @@ from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
 from app.services.service_errors import ServiceNotFoundError
 from app.services.widget_lifecycle import archive_widget as archive_widget_record
+
+
+def _utcnow() -> datetime:
+    return datetime.utcnow()
+
+
+def touch_widget(widget: Widget) -> Widget:
+    widget.updated_at = _utcnow()
+    return widget
 
 
 async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widget:
@@ -37,6 +47,7 @@ async def update_widget_layout(
     widget = await get_widget_or_raise(session, widget_id)
     current_layout = widget.layout or {}
     widget.layout = {**current_layout, **layout_patch}
+    touch_widget(widget)
     session.add(widget)
     await session.commit()
     return {"status": "success", "widget_id": widget.id, "new_layout": widget.layout}
@@ -49,6 +60,7 @@ async def update_widget_config(
 ) -> Widget:
     widget = await get_widget_or_raise(session, widget_id)
     widget.config = config
+    touch_widget(widget)
     session.add(widget)
     await session.commit()
     await session.refresh(widget)
@@ -58,6 +70,7 @@ async def update_widget_config(
 async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any]:
     widget = await get_widget_or_raise(session, widget_id)
     widget.is_archived = False
+    touch_widget(widget)
     session.add(widget)
     await session.commit()
     await session.refresh(widget)

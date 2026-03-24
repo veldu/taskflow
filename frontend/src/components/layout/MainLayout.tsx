@@ -10,6 +10,7 @@ import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
+import { ErrorToast } from '../ui/ErrorToast';
 import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -29,6 +30,7 @@ export const MainLayout = () => {
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const isLoading = useWorkspaceStore((state) => state.isLoading);
+  const error = useWorkspaceStore((state) => state.error);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
@@ -36,6 +38,7 @@ export const MainLayout = () => {
   const togglePin = useWorkspaceStore((state) => state.togglePin);
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
+  const clearError = useWorkspaceStore((state) => state.clearError);
   const addWidget = useWidgetStore((state) => state.addWidget);
   const { undoToast, dismissUndoToast, submitPrompt, undoLastAIDelete } = useAICommandController(viewportCenter);
 
@@ -78,6 +81,16 @@ export const MainLayout = () => {
       />
 
       <div className="relative w-full h-full pt-0">
+        <AnimatePresence>
+          {error && (
+            <ErrorToast
+              isSidebarOpen={isSidebarOpen}
+              message={error}
+              onDismiss={clearError}
+            />
+          )}
+        </AnimatePresence>
+
         <AnimatePresence mode="wait">
           {isSidebarOpen && (
             <Sidebar

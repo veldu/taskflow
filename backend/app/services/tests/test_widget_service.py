@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from app.db.models import Widget
@@ -62,6 +64,7 @@ async def test_update_widget_layout_merges_existing_json():
         name="Inbox",
         config={},
         layout={"x": 10, "y": 20},
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
     )
     session = _FakeSession({"widget-1": widget})
 
@@ -73,6 +76,27 @@ async def test_update_widget_layout_merges_existing_json():
         "new_layout": {"x": 10, "y": 50, "w": 100},
     }
     assert session.commits == 1
+    assert widget.updated_at > datetime(2026, 3, 20, 9, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_widget_config_touches_updated_at():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "old"},
+        layout={"x": 10},
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.update_widget_config(session, "widget-1", {"content": "new"})
+
+    assert result.config == {"content": "new"}
+    assert widget.updated_at > datetime(2026, 3, 20, 9, 0, 0)
+    assert session.refreshes == [widget]
 
 
 @pytest.mark.asyncio
@@ -85,6 +109,7 @@ async def test_restore_widget_returns_payload():
         config={"content": "hola"},
         layout={"x": 10},
         is_archived=True,
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
     )
     session = _FakeSession({"widget-1": widget})
 
@@ -93,6 +118,7 @@ async def test_restore_widget_returns_payload():
     assert result["status"] == "success"
     assert result["widget"]["id"] == "widget-1"
     assert widget.is_archived is False
+    assert widget.updated_at > datetime(2026, 3, 20, 9, 0, 0)
 
 
 @pytest.mark.asyncio

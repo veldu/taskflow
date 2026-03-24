@@ -34,6 +34,10 @@ const updateWidgetInDomainStore = (
   }));
 };
 
+const reportWorkspaceError = (message: string) => {
+  useWorkspaceStore.setState({ error: message });
+};
+
 export const useWidgetStore = create<WidgetStore>()(() => ({
   addWidget: async (type, center) => {
     const { activeWorkspaceId } = useWorkspaceStore.getState();
@@ -96,7 +100,13 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
   },
 
   moveWidget: async (widgetId, layout) => {
-    updateWidgetInDomainStore(widgetId, (widget) => ({ ...widget, layout }));
+    useWorkspaceStore.setState({ error: undefined });
+    let previousLayout: WidgetLayout | undefined;
+
+    updateWidgetInDomainStore(widgetId, (widget) => {
+      previousLayout = widget.layout;
+      return { ...widget, layout };
+    });
 
     try {
       await apiRequest(`/widgets/${widgetId}/layout`, {
@@ -105,11 +115,22 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       });
     } catch (error) {
       console.error('Error moviendo widget', error);
+      reportWorkspaceError('No se pudo mover el widget. Se ha restaurado la posición anterior.');
+      updateWidgetInDomainStore(widgetId, (widget) => ({
+        ...widget,
+        layout: previousLayout,
+      }));
     }
   },
 
   updateWidgetConfig: (widgetId, configPatch) => {
-    updateWidgetConfigWithPersistence(widgetId, configPatch, updateWidgetInDomainStore);
+    useWorkspaceStore.setState({ error: undefined });
+    updateWidgetConfigWithPersistence(
+      widgetId,
+      configPatch,
+      updateWidgetInDomainStore,
+      reportWorkspaceError,
+    );
   },
 
   restoreWidget: async (widgetId) => {

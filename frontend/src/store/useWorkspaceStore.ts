@@ -13,6 +13,7 @@ export type WorkspaceStore = {
   activeWorkspaceId: string | null;
   isLoading: boolean;
   error?: string;
+  clearError: () => void;
   loadWorkspaces: () => Promise<void>;
   setActiveWorkspace: (id: string | null) => void;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
@@ -27,10 +28,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     activeWorkspaceId: null,
     isLoading: false,
     error: undefined,
+    clearError: () => set({ error: undefined }),
 
     loadWorkspaces: async () => {
-      await flushPendingWidgetSaves();
       set({ isLoading: true, error: undefined });
+      await flushPendingWidgetSaves();
       try {
         const workspaces = await apiRequest<Workspace[]>('/workspaces/');
         set((state) => {
@@ -75,8 +77,12 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     },
 
     deleteWorkspace: async (workspaceId: string) => {
+      const previousWorkspaces = get().workspaces;
+      const previousActiveWorkspaceId = get().activeWorkspaceId;
+      const previousFocusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
+
+      set({ error: undefined });
       useKanbanStore.getState().clearKanbanCache();
-      const focusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
       set((state) => {
         const remainingWorkspaces = state.workspaces.filter((ws) => ws.id !== workspaceId);
         return {
@@ -87,7 +93,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
               : state.activeWorkspaceId,
         };
       });
-      if (get().activeWorkspaceId === workspaceId || focusedWidgetId) {
+      if (previousActiveWorkspaceId === workspaceId || previousFocusedWidgetId) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       }
 
@@ -95,6 +101,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         await apiRequest(`/workspaces/${workspaceId}`, { method: 'DELETE' });
       } catch (error) {
         console.error(error);
+        set({
+          workspaces: previousWorkspaces,
+          activeWorkspaceId: previousActiveWorkspaceId,
+          error: 'No se pudo eliminar el espacio. Se ha restaurado el estado anterior.',
+        });
+        useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
+        useKanbanStore.getState().clearKanbanCache();
       }
     },
 
@@ -102,7 +115,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       const workspace = get().workspaces.find((ws) => ws.id === workspaceId);
       if (!workspace) return;
 
+      const previousWorkspaces = get().workspaces;
       const newPin = !workspace.is_pinned;
+      set({ error: undefined });
       set((state) => ({
         workspaces: state.workspaces
           .map((ws) => (ws.id === workspaceId ? createWorkspacePatch(ws, { is_pinned: newPin }) : ws))
@@ -116,10 +131,17 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
       } catch (error) {
         console.error('Error al pinear workspace', error);
+        set({
+          workspaces: previousWorkspaces,
+          error: 'No se pudo actualizar el pin del espacio. Se ha restaurado el estado anterior.',
+        });
       }
     },
 
     renameWorkspace: async (workspaceId: string, name: string) => {
+      const previousWorkspaces = get().workspaces;
+
+      set({ error: undefined });
       set((state) => ({
         workspaces: state.workspaces.map((ws) => (ws.id === workspaceId ? createWorkspacePatch(ws, { name }) : ws)),
       }));
@@ -131,6 +153,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
       } catch (error) {
         console.error('Error renombrando workspace', error);
+        set({
+          workspaces: previousWorkspaces,
+          error: 'No se pudo renombrar el espacio. Se ha restaurado el estado anterior.',
+        });
       }
     },
   };
