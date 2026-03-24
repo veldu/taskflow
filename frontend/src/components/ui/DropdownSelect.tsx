@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
+import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
 
 export interface DropdownSelectItem {
   id: string;
@@ -17,6 +18,7 @@ interface DropdownSelectProps {
   selectedId: string;
   onSelect: (id: string) => void;
   emptyLabel?: string;
+  overlayScale?: number;
 }
 
 export const DropdownSelect: React.FC<DropdownSelectProps> = ({
@@ -26,11 +28,15 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   selectedId,
   onSelect,
   emptyLabel = 'No options',
+  overlayScale,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [panelRect, setPanelRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  const inheritedOverlayScale = useWorkspaceOverlayScale();
+  const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
+  const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
   const selectedItem = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
@@ -47,8 +53,14 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
         return;
       }
 
-      const panelWidth = Math.min(Math.max(rect.width + 48, 320), window.innerWidth - 32);
-      const left = Math.max(16, Math.min(rect.left + (rect.width / 2) - (panelWidth / 2), window.innerWidth - panelWidth - 16));
+      const scale = effectiveOverlayScale > 0 ? effectiveOverlayScale : 1;
+      const targetVisualWidth = Math.min(
+        Math.max(rect.width + (48 * scale), 320 * scale),
+        window.innerWidth - 32,
+      );
+      const panelWidth = targetVisualWidth / scale;
+      const visualWidth = panelWidth * scale;
+      const left = Math.max(16, Math.min(rect.left + (rect.width / 2) - (visualWidth / 2), window.innerWidth - visualWidth - 16));
       const top = Math.min(rect.bottom + 12, window.innerHeight - 24);
 
       setPanelRect({
@@ -85,7 +97,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isOpen]);
+  }, [effectiveOverlayScale, isOpen]);
 
   return (
     <div className="relative">
@@ -127,27 +139,32 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
             <button
               type="button"
               aria-label="Close state selector"
-              className="fixed inset-0 z-[1390] cursor-default bg-transparent"
+              className="fixed inset-0 cursor-default bg-transparent"
+              style={{ zIndex: inheritedOverlayZIndex }}
               onClick={() => setIsOpen(false)}
             />
             <div
               ref={panelRef}
-              className="fixed z-[1400] flex max-h-[min(24rem,calc(100vh-8rem))] flex-col overflow-hidden rounded-[1.7rem] border shadow-[0_24px_80px_rgba(0,0,0,0.35)]"
+              className="fixed flex max-h-[min(24rem,calc(100vh-8rem))] flex-col overflow-hidden rounded-[1.7rem] border shadow-[0_28px_90px_rgba(0,0,0,0.34)]"
               style={{
+                zIndex: inheritedOverlayZIndex + 1,
                 top: panelRect.top,
                 left: panelRect.left,
                 width: panelRect.width,
-                background: 'color-mix(in srgb, var(--surface-3) 92%, rgba(8,10,18,0.88))',
-                borderColor: 'var(--surface-border)',
-                backdropFilter: 'blur(28px)',
-                WebkitBackdropFilter: 'blur(28px)',
+                transform: effectiveOverlayScale !== 1 ? `scale(${effectiveOverlayScale})` : undefined,
+                transformOrigin: 'top left',
+                background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)',
+                borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)',
+                backdropFilter: 'blur(30px) saturate(1.15)',
+                WebkitBackdropFilter: 'blur(30px) saturate(1.15)',
+                boxShadow: '0 28px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.14)',
               }}
             >
               <div
                 className="flex items-center gap-2 border-b px-4 py-3"
                 style={{
-                  borderColor: 'var(--surface-border)',
-                  background: 'color-mix(in srgb, var(--surface-1) 88%, rgba(255,255,255,0.08))',
+                  borderColor: 'rgba(255,255,255,0.12)',
+                  background: 'rgba(255,255,255,0.10)',
                 }}
               >
                 <span className="text-[12px] font-medium text-[var(--text-primary)]">
@@ -155,7 +172,10 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                 </span>
               </div>
 
-              <div className="custom-scrollbar flex flex-col overflow-y-auto p-2">
+              <div
+                className="custom-scrollbar flex flex-col overflow-y-auto p-2"
+                style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
+              >
                 {items.length > 0 ? (
                   items.map((item) => {
                     const isSelected = item.id === selectedId;
@@ -169,15 +189,15 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                         }}
                         style={isSelected
                           ? {
-                            backgroundColor: 'var(--surface-1)',
+                            backgroundColor: 'rgba(255,255,255,0.14)',
                             color: 'var(--text-primary)',
                             border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
-                            boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
+                            boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b)), inset 0 1px 0 rgba(255,255,255,0.12)',
                           }
                           : {}}
                         className={cn(
                           'flex items-start gap-3 rounded-2xl px-3.5 py-3 text-left transition-all',
-                          isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-80',
+                          isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-88 hover:bg-[rgba(255,255,255,0.08)]',
                         )}
                       >
                         {item.color ? (

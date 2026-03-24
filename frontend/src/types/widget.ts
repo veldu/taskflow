@@ -92,10 +92,22 @@ export interface ChecklistWidgetConfig {
   showTodayTasks: boolean;
 }
 
+export type TaskCompletionFilter = 'all' | 'open' | 'completed';
+export type TaskDateFilter = 'all' | 'overdue' | 'today' | 'this_week' | 'unscheduled';
+export type TaskSortMode = 'updated_desc' | 'due_date_asc';
+
+export interface TaskFilterConfig {
+  workflowIds: string[];
+  stateIds: string[];
+  tagIds: string[];
+  completion: TaskCompletionFilter;
+  date: TaskDateFilter;
+}
+
 export interface TaskListWidgetConfig {
-  version: 1;
-  boardId: string | null;
-  showCompleted: boolean;
+  version: 2;
+  filters: TaskFilterConfig;
+  sort: TaskSortMode;
 }
 
 export interface TrackerWidgetConfig {

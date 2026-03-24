@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
+import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
 
 interface AlertModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ interface AlertModalProps {
   cancelLabel?: string;
   variant?: 'danger' | 'primary' | 'warning';
   Icon?: LucideIcon;
+  overlayScale?: number;
 }
 
 export const AlertModal: React.FC<AlertModalProps> = ({
@@ -25,9 +27,13 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   variant = 'primary',
-  Icon
+  Icon,
+  overlayScale,
 }) => {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const inheritedOverlayScale = useWorkspaceOverlayScale();
+  const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
+  const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
 
   useEffect(() => {
     if (isOpen) {
@@ -54,7 +60,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6">
+        <div className="fixed inset-0 flex items-center justify-center p-6" style={{ zIndex: inheritedOverlayZIndex }}>
           
           <motion.div 
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -62,47 +68,54 @@ export const AlertModal: React.FC<AlertModalProps> = ({
             className="absolute inset-0 bg-black/10 backdrop-blur-[1.5px]" 
           />
           
-          <LiquidContainer
-            as="section"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ type: "spring", damping: 25, stiffness: 400 }}
-            className="w-full max-w-[480px] p-6 rounded-[2rem] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.15)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
+          <div
+            style={{
+              transform: effectiveOverlayScale !== 1 ? `scale(${effectiveOverlayScale})` : undefined,
+              transformOrigin: 'center center',
+            }}
           >
-            <div className="flex gap-5 items-start">
-              {Icon && (
-                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 ${semanticStyles[variant]}`}>
-                  <Icon size={22} strokeWidth={2.5} />
-                </div>
-              )}
-              
-              <div className="flex-1">
-                <h3 className="text-[16px] font-bold text-[var(--text-primary)] tracking-tight">
-                  {title}
-                </h3>
-                <p className="text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed font-medium opacity-80">
-                  {description}
-                </p>
+            <LiquidContainer
+              as="section"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: "spring", damping: 25, stiffness: 400 }}
+              className="w-full max-w-[480px] p-6 rounded-[2rem] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.15)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
+            >
+              <div className="flex gap-5 items-start">
+                {Icon && (
+                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 ${semanticStyles[variant]}`}>
+                    <Icon size={22} strokeWidth={2.5} />
+                  </div>
+                )}
+                
+                <div className="flex-1">
+                  <h3 className="text-[16px] font-bold text-[var(--text-primary)] tracking-tight">
+                    {title}
+                  </h3>
+                  <p className="text-[13px] text-[var(--text-secondary)] mt-1 leading-relaxed font-medium opacity-80">
+                    {description}
+                  </p>
 
-                <div className="flex gap-2 justify-end mt-6">
-                  <button 
-                    onClick={onClose}
-                    className="px-4 py-2 rounded-xl hover:bg-white/10 text-[var(--text-secondary)] font-bold text-[12px] transition-all focus:outline-none"
-                  >
-                    {cancelLabel}
-                  </button>
-                  <button 
-                    ref={confirmRef}
-                    onClick={onConfirm}
-                    className={`px-5 py-2 rounded-xl font-bold text-[12px] transition-all shadow-md focus:outline-none ${confirmBtnStyles}`}
-                  >
-                    {confirmLabel}
-                  </button>
+                  <div className="flex gap-2 justify-end mt-6">
+                    <button 
+                      onClick={onClose}
+                      className="px-4 py-2 rounded-xl hover:bg-white/10 text-[var(--text-secondary)] font-bold text-[12px] transition-all focus:outline-none"
+                    >
+                      {cancelLabel}
+                    </button>
+                    <button 
+                      ref={confirmRef}
+                      onClick={onConfirm}
+                      className={`px-5 py-2 rounded-xl font-bold text-[12px] transition-all shadow-md focus:outline-none ${confirmBtnStyles}`}
+                    >
+                      {confirmLabel}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </LiquidContainer>
+            </LiquidContainer>
+          </div>
         </div>
       )}
     </AnimatePresence>,

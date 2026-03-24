@@ -15,10 +15,12 @@ import {
   flushPendingWidgetSaves,
   updateWidgetConfigWithPersistence,
 } from './workspaceWidgetPersistence';
+import type { Workspace } from '../types/workspace';
 
 type WidgetStore = {
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
   archiveWidget: (widgetId: string) => Promise<void>;
+  bringWidgetToFront: (widgetId: string) => Promise<void>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
   renameWidget: (widgetId: string, name: string) => Promise<void>;
@@ -39,6 +41,69 @@ const reportWorkspaceError = (message: string) => {
   useWorkspaceStore.setState({ error: message });
 };
 
+const getWidgetById = (widgetId: string): WidgetInstance | null =>
+  useWorkspaceStore.getState().workspaces
+    .flatMap((workspace) => workspace.widgets)
+    .find((widget) => widget.id === widgetId) ?? null;
+
+const getWorkspaceWidgets = (workspaceId: string): WidgetInstance[] =>
+  useWorkspaceStore.getState().workspaces.find((workspace) => workspace.id === workspaceId)?.widgets ?? [];
+
+const getTopZIndex = (widgets: WidgetInstance[]): number =>
+  widgets.reduce((maxValue, widget) => Math.max(maxValue, widget.layout?.zIndex ?? 0), 0);
+
+const normalizeWorkspaceWidgetZIndexes = (
+  widgets: WidgetInstance[],
+  focusedWidgetId?: string,
+): Array<{ widgetId: string; zIndex: number }> => {
+  const sortedWidgets = [...widgets].sort((left, right) => {
+    if (left.id === focusedWidgetId) {
+      return 1;
+    }
+    if (right.id === focusedWidgetId) {
+      return -1;
+    }
+
+    const leftZIndex = left.layout?.zIndex ?? 0;
+    const rightZIndex = right.layout?.zIndex ?? 0;
+    if (leftZIndex !== rightZIndex) {
+      return leftZIndex - rightZIndex;
+    }
+
+    return left.id.localeCompare(right.id);
+  });
+
+  return sortedWidgets.map((widget, index) => ({
+    widgetId: widget.id,
+    zIndex: index + 1,
+  }));
+};
+
+const applyWidgetZIndexAssignments = (
+  workspaces: Workspace[],
+  assignments: Array<{ widgetId: string; zIndex: number }>,
+): Workspace[] => {
+  const zIndexByWidgetId = new Map(assignments.map((assignment) => [assignment.widgetId, assignment.zIndex]));
+
+  return workspaces.map((workspace) => ({
+    ...workspace,
+    widgets: workspace.widgets.map((widget) => {
+      const nextZIndex = zIndexByWidgetId.get(widget.id);
+      if (nextZIndex === undefined) {
+        return widget;
+      }
+
+      return {
+        ...widget,
+        layout: {
+          ...(widget.layout ?? { x: 0, y: 0, w: 400, h: 500 }),
+          zIndex: nextZIndex,
+        },
+      };
+    }),
+  }));
+};
+
 export const useWidgetStore = create<WidgetStore>()(() => ({
   addWidget: async (type, center) => {
     const { activeWorkspaceId } = useWorkspaceStore.getState();
@@ -47,12 +112,13 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
     if (!widgetDef) return null;
 
+    const nextZIndex = getTopZIndex(getWorkspaceWidgets(activeWorkspaceId)) + 1;
     const layout = {
       x: center ? center.x - widgetDef.defaultWidth / 2 : 100 + Math.random() * 50,
       y: center ? center.y - widgetDef.defaultHeight / 2 : 100 + Math.random() * 50,
       w: widgetDef.defaultWidth,
       h: widgetDef.defaultHeight,
-      zIndex: 100,
+      zIndex: nextZIndex,
     };
 
     try {
@@ -97,6 +163,48 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       if (wasFocused) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(widgetId);
       }
+    }
+  },
+
+  bringWidgetToFront: async (widgetId) => {
+    useWorkspaceStore.setState({ error: undefined });
+    const widget = getWidgetById(widgetId);
+    if (!widget?.workspace_id) {
+      return;
+    }
+
+    const workspaceWidgets = getWorkspaceWidgets(widget.workspace_id);
+    const currentTopWidget = [...workspaceWidgets].sort(
+      (left, right) => (right.layout?.zIndex ?? 0) - (left.layout?.zIndex ?? 0),
+    )[0];
+    if (currentTopWidget?.id === widgetId) {
+      return;
+    }
+
+    const previousWorkspaces = useWorkspaceStore.getState().workspaces;
+    const normalizedAssignments = normalizeWorkspaceWidgetZIndexes(workspaceWidgets, widgetId);
+    const changedAssignments = normalizedAssignments.filter((assignment) => {
+      const targetWidget = workspaceWidgets.find((candidate) => candidate.id === assignment.widgetId);
+      return (targetWidget?.layout?.zIndex ?? 0) !== assignment.zIndex;
+    });
+    if (changedAssignments.length === 0) {
+      return;
+    }
+
+    useWorkspaceStore.setState((state) => ({
+      workspaces: applyWidgetZIndexAssignments(state.workspaces, normalizedAssignments),
+    }));
+
+    try {
+      await Promise.all(changedAssignments.map((assignment) =>
+        apiRequest(`/widgets/${assignment.widgetId}/layout`, {
+          method: 'PATCH',
+          body: { layout: { zIndex: assignment.zIndex } },
+        })));
+    } catch (error) {
+      console.error('Error trayendo widget al frente', error);
+      useWorkspaceStore.setState({ workspaces: previousWorkspaces });
+      reportWorkspaceError('No se pudo actualizar el orden visual del widget.');
     }
   },
 

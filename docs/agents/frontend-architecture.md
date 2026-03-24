@@ -35,6 +35,16 @@ La UI trabaja con:
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.
 - Al cambiar de workspace se hace flush de guardados pendientes.
 - Al tocar kanban o tareas, revisa también sus caches dedicadas.
+- `useWorkspaceUIStore` puede alojar foco temporal compartido del workspace, como búsqueda de tareas o chips efímeros de filtro, siempre que no formen parte de una vista persistida.
+- Preferencia explícita de UX del usuario para el canvas: el arrastre de widgets debe sentirse 1:1 con el ratón, sin smoothing, sin retardo visual y sin introducir animaciones/inercia que hagan que el widget "persiga" al cursor.
+  En Framer Motion, preservar especialmente `dragElastic={0}` y `dragMomentum={false}` en los widgets salvo petición explícita del usuario.
+  Si el canvas usa zoom por `scale`, el drag del widget debe compensar esa escala. Si no, cursor y header se separan aunque `dragElastic` sea `0`.
+- Para overlays reutilizables que salen por portal o `position: fixed`, no leer el zoom global directamente. Usar el contexto de workspace overlay scale para que dentro del canvas hereden zoom y fuera de él se queden en `1`.
+- Para overlays contextuales nacidos dentro del workspace, usar también la capa contextual de overlays del workspace. No deben pasar por encima de la sidebar o la titlebar; los únicos que deben superar el shell son modales globales reales.
+- Excepción importante: una confirmación modal puede nacer desde un widget pero seguir comportándose como modal de pantalla, con tamaño estable independiente del zoom. No heredar `overlayScale` por defecto cuando la UX esperada es de modal global.
+- El orden visual de widgets en el canvas debe seguir la interacción del usuario, no sólo el orden de creación. Al enfocar/clicar un widget, su `layout.zIndex` debe subir y persistirse en backend.
+- Ese stack de `layout.zIndex` debe mantenerse compacto dentro de cada workspace. Si un widget pasa al frente, reindexar el orden relativo a una secuencia corta (`1..n`) en vez de dejar crecer el contador sin límite.
+- El zoom del workspace es una preferencia persistente de UI. Debe sobrevivir a recargas y a cambios de foco/ventana de la app, no resetearse a `1` al desmontar el canvas.
 
 ## Persistencia optimista
 
@@ -45,6 +55,8 @@ El patrón actual es:
 3. restaurar estado previo si falla
 
 Para `config` de widget hay debounce de 800 ms en `workspaceWidgetPersistence.ts`.
+
+El foco temporal del workspace no se persiste en `Widget.config`; es estado de sesión y debe vivir en stores UI.
 
 ## Flujo de widgets
 

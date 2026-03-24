@@ -10,6 +10,7 @@ import {
   WORKSPACE_PINCH_ZOOM_FACTOR,
   WORKSPACE_WHEEL_ZOOM_FACTOR,
 } from "./workspaceZoom";
+import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./WorkspaceOverlayScaleContext";
 
 const CANVAS_SIZE = 4000;
 
@@ -123,7 +124,6 @@ export const WorkspaceCanvas: React.FC<{
 
   useEffect(() => {
     setWorkspaceZoom(scale.get());
-    return () => setWorkspaceZoom(1);
   }, [scale, setWorkspaceZoom]);
 
   const applyZoom = (targetScale: number, clientX: number, clientY: number) => {
@@ -229,7 +229,11 @@ export const WorkspaceCanvas: React.FC<{
         initial={{ x: initialX, y: initialY }}
         className="relative cursor-grab active:cursor-grabbing"
       >
-        {children}
+        <WorkspaceOverlayLayerProvider zIndex={50}>
+          <WorkspaceOverlayScaleProvider value={workspaceZoom}>
+            {children}
+          </WorkspaceOverlayScaleProvider>
+        </WorkspaceOverlayLayerProvider>
       </motion.div>
     </div>
   );

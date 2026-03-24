@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion, useDragControls, useMotionValue } from 'framer-motion';
+import { motion, useMotionValue } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { AlertModal } from '../../components/ui/AlertModal';
 import { WidgetContainer } from '../../components/ui/WidgetContainer';
@@ -127,10 +127,18 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
   onWidgetMove,
   onWidgetConfigUpdate,
 }) => {
-  const controls = useDragControls();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [dragState, setDragState] = useState<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
+  const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
   const renameWidget = useWidgetStore((state) => state.renameWidget);
 
   const x = widget.layout?.x ?? 0;
@@ -146,31 +154,69 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
     yMv.set(y);
   }, [x, y, xMv, yMv]);
 
+  useEffect(() => {
+    if (!dragState) {
+      return;
+    }
+
+    const safeZoom = workspaceZoom > 0 ? workspaceZoom : 1;
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== dragState.pointerId) {
+        return;
+      }
+
+      xMv.set(dragState.startX + (event.clientX - dragState.startClientX) / safeZoom);
+      yMv.set(dragState.startY + (event.clientY - dragState.startClientY) / safeZoom);
+    };
+
+    const finishDrag = (pointerId: number) => {
+      if (pointerId !== dragState.pointerId) {
+        return;
+      }
+
+      setDragState(null);
+      if (!onWidgetMove) {
+        return;
+      }
+
+      onWidgetMove(widget.id, {
+        x: xMv.get(),
+        y: yMv.get(),
+        w: widget.layout?.w ?? width,
+        h: widget.layout?.h ?? height,
+        zIndex: widget.layout?.zIndex ?? 10,
+      });
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      finishDrag(event.pointerId);
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      finishDrag(event.pointerId);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, workspaceZoom, xMv, yMv, height]);
+
   return (
     <>
       <motion.div
         key={widget.id}
         data-workspace-widget-root="true"
-        drag
-        dragControls={controls}
-        dragListener={false}
-        dragMomentum={false}
-        dragElastic={0}
-        dragPropagation={false}
         initial={false}
-        onPointerDownCapture={() => setFocusedWidgetId(widget.id)}
-        onDragEnd={() => {
-          if (!onWidgetMove) {
-            return;
-          }
-
-          onWidgetMove(widget.id, {
-            x: xMv.get(),
-            y: yMv.get(),
-            w: widget.layout?.w ?? width,
-            h: widget.layout?.h ?? height,
-            zIndex: widget.layout?.zIndex ?? 10,
-          });
+        onPointerDownCapture={() => {
+          setFocusedWidgetId(widget.id);
+          void bringWidgetToFront(widget.id);
         }}
         style={{
           position: 'absolute',
@@ -192,7 +238,14 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
           onPointerDownHeader={(event) => {
             event.stopPropagation();
             event.preventDefault();
-            controls.start(event);
+            setFocusedWidgetId(widget.id);
+            setDragState({
+              pointerId: event.pointerId,
+              startClientX: event.clientX,
+              startClientY: event.clientY,
+              startX: xMv.get(),
+              startY: yMv.get(),
+            });
           }}
         >
           {renderWidgetContent(widget, onWidgetConfigUpdate)}
@@ -201,6 +254,7 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
 
       <AlertModal
         isOpen={isDeleteModalOpen}
+        overlayScale={1}
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={async () => {
           setIsDeleteModalOpen(false);

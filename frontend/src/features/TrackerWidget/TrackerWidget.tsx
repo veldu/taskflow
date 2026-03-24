@@ -7,6 +7,7 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
+import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 
 interface TrackerWidgetProps {
   widgetId: string;
@@ -59,6 +60,19 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
   const pendingTrackedMinutes = Math.floor(pendingTrackedMs / 60000);
   const displayDuration = formatTrackerDuration(pendingTrackedMs);
   const activeTaskState = activeTask ? getWorkflowColumnsForTask(activeTask)[activeTask.current_state_id] ?? null : null;
+  const taskOptions = useMemo<DropdownSelectItem[]>(() => ([
+    {
+      id: '',
+      label: 'No active task',
+      description: 'Clear tracker focus',
+    },
+    ...workspaceTasks.map((task) => ({
+      id: task.id,
+      label: task.title,
+      description: getWorkflowColumnsForTask(task)[task.current_state_id]?.title ?? 'Task',
+      color: getWorkflowColumnsForTask(task)[task.current_state_id]?.color,
+    })),
+  ]), [workspaceTasks]);
 
   const persistTrackedMinutes = async (minutesToAdd: number) => {
     if (!activeWorkspaceId || !activeTask || minutesToAdd <= 0) {
@@ -107,19 +121,15 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
         <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
           Active Task
         </p>
-        <select
-          value={trackerActiveTaskId ?? ''}
-          onChange={(event) => setTrackerActiveTaskId(event.target.value || null)}
-          disabled={trackerRunning}
-          className="mt-3 w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] px-3 py-3 text-sm text-[var(--text-primary)] outline-none"
-        >
-          <option value="">No active task</option>
-          {workspaceTasks.map((task) => (
-            <option key={task.id} value={task.id}>
-              {task.title}
-            </option>
-          ))}
-        </select>
+        <div className={trackerRunning ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
+          <DropdownSelect
+            menuTitle="Active Task"
+            items={taskOptions}
+            selectedId={trackerActiveTaskId ?? ''}
+            onSelect={(id) => setTrackerActiveTaskId(id || null)}
+            emptyLabel="No active task"
+          />
+        </div>
       </section>
 
       <section

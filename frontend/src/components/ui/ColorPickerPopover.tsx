@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { colord } from 'colord';
 import { ThemePicker } from './ThemePicker';
+import { useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
 
 interface ColorPickerPopoverProps {
   color: string;
@@ -18,6 +19,7 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
   size = 'md',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const overlayZIndex = useWorkspaceOverlayZIndex();
   const hsva = useMemo(() => {
     const hsv = colord(color).toHsv();
     return {
@@ -44,10 +46,11 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
 
       {isOpen ? (
         <>
-          <div className="fixed inset-0 z-[1190]" onClick={() => setIsOpen(false)} />
+          <div className="fixed inset-0" style={{ zIndex: overlayZIndex }} onClick={() => setIsOpen(false)} />
           <div
-            className="absolute left-0 top-[calc(100%+0.5rem)] z-[1200] overflow-hidden rounded-2xl border shadow-2xl"
+            className="absolute left-0 top-[calc(100%+0.5rem)] overflow-hidden rounded-2xl border shadow-2xl"
             style={{
+              zIndex: overlayZIndex + 1,
               borderColor: 'var(--surface-border)',
               background: 'var(--surface-3)',
             }}

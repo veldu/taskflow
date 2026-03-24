@@ -1,9 +1,30 @@
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { clampWorkspaceZoom } from '../features/workspace/workspaceZoom';
+
+export type WorkspaceTaskFocusFilter =
+  | {
+    type: 'workflow';
+    value: string;
+    label: string;
+  }
+  | {
+    type: 'state';
+    value: string;
+    label: string;
+  }
+  | {
+    type: 'tag';
+    value: string;
+    label: string;
+  };
 
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   workspaceZoom: number;
   openedTaskId: string | null;
+  taskSearchQuery: string;
+  taskFocusFilter: WorkspaceTaskFocusFilter | null;
   trackerActiveTaskId: string | null;
   trackerRunning: boolean;
   trackerStartedAt: string | null;
@@ -12,6 +33,9 @@ type WorkspaceUIStore = {
   setWorkspaceZoom: (zoom: number) => void;
   openTaskDetails: (taskId: string) => void;
   closeTaskDetails: () => void;
+  setTaskSearchQuery: (value: string) => void;
+  setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
+  clearTaskFocus: () => void;
   setTrackerActiveTaskId: (taskId: string | null) => void;
   startTracker: () => void;
   pauseTracker: () => void;
@@ -19,60 +43,76 @@ type WorkspaceUIStore = {
   clearTrackerAccumulated: () => void;
 };
 
-export const useWorkspaceUIStore = create<WorkspaceUIStore>()((set) => ({
-  focusedWidgetId: null,
-  workspaceZoom: 1,
-  openedTaskId: null,
-  trackerActiveTaskId: null,
-  trackerRunning: false,
-  trackerStartedAt: null,
-  trackerAccumulatedMs: 0,
-  setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
-  setWorkspaceZoom: (zoom) => set({ workspaceZoom: zoom }),
-  openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
-  closeTaskDetails: () => set({ openedTaskId: null }),
-  setTrackerActiveTaskId: (taskId) => set({
-    trackerActiveTaskId: taskId,
-    trackerRunning: false,
-    trackerStartedAt: null,
-    trackerAccumulatedMs: 0,
-  }),
-  startTracker: () => set((state) => {
-    if (!state.trackerActiveTaskId || state.trackerRunning) {
-      return state;
-    }
-
-    return {
-      trackerRunning: true,
-      trackerStartedAt: new Date().toISOString(),
-    };
-  }),
-  pauseTracker: () => set((state) => {
-    if (!state.trackerRunning || !state.trackerStartedAt) {
-      return state;
-    }
-
-    const elapsedMs = Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime());
-    return {
+export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
+  persist(
+    (set) => ({
+      focusedWidgetId: null,
+      workspaceZoom: 1,
+      openedTaskId: null,
+      taskSearchQuery: '',
+      taskFocusFilter: null,
+      trackerActiveTaskId: null,
       trackerRunning: false,
       trackerStartedAt: null,
-      trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
-    };
-  }),
-  stopTracker: () => set((state) => {
-    const elapsedMs = state.trackerRunning && state.trackerStartedAt
-      ? Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime())
-      : 0;
+      trackerAccumulatedMs: 0,
+      setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
+      setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
+      openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
+      closeTaskDetails: () => set({ openedTaskId: null }),
+      setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
+      setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
+      clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
+      setTrackerActiveTaskId: (taskId) => set({
+        trackerActiveTaskId: taskId,
+        trackerRunning: false,
+        trackerStartedAt: null,
+        trackerAccumulatedMs: 0,
+      }),
+      startTracker: () => set((state) => {
+        if (!state.trackerActiveTaskId || state.trackerRunning) {
+          return state;
+        }
 
-    return {
-      trackerRunning: false,
-      trackerStartedAt: null,
-      trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
-    };
-  }),
-  clearTrackerAccumulated: () => set({
-    trackerRunning: false,
-    trackerStartedAt: null,
-    trackerAccumulatedMs: 0,
-  }),
-}));
+        return {
+          trackerRunning: true,
+          trackerStartedAt: new Date().toISOString(),
+        };
+      }),
+      pauseTracker: () => set((state) => {
+        if (!state.trackerRunning || !state.trackerStartedAt) {
+          return state;
+        }
+
+        const elapsedMs = Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime());
+        return {
+          trackerRunning: false,
+          trackerStartedAt: null,
+          trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
+        };
+      }),
+      stopTracker: () => set((state) => {
+        const elapsedMs = state.trackerRunning && state.trackerStartedAt
+          ? Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime())
+          : 0;
+
+        return {
+          trackerRunning: false,
+          trackerStartedAt: null,
+          trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
+        };
+      }),
+      clearTrackerAccumulated: () => set({
+        trackerRunning: false,
+        trackerStartedAt: null,
+        trackerAccumulatedMs: 0,
+      }),
+    }),
+    {
+      name: 'taskflow-workspace-ui',
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        workspaceZoom: state.workspaceZoom,
+      }),
+    },
+  ),
+);

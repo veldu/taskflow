@@ -13,15 +13,20 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - La fuente de verdad persiste en SQLite a través de FastAPI y SQLModel.
 - Las mutaciones deben ser atómicas y específicas del recurso.
+- Compatibilidad mínima efectiva del backend: Python 3.9. Evitar sintaxis de tipos no soportada ahí en runtime, especialmente `A | B`; usar `Optional[...]` o `Union[...]`.
 - Cuando se modifica un `Widget`, normalmente también se actualiza `updated_at` mediante `touch_widget()` en
   [`backend/app/services/widget_service.py`](../../backend/app/services/widget_service.py).
 - Si un cambio toca kanban, revisar si hay que sincronizar workflow con `kanban_service.sync_board_workflow(...)`.
+- Si introduces edición de workflows, separar workflows reutilizables editables por CRUD de workflows implícitos de boards, que deben seguir sincronizados por `sync_board_workflow(...)`.
 - No introducir respuestas API ad hoc si ya existe un shape consumido por frontend.
 
 ## Convenciones de frontend
 
 - El estado cliente principal vive en Zustand.
 - Los cambios optimistas deben pasar por los stores y helpers existentes.
+- El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
+- No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
+  Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.
 - Las configuraciones de widgets deben alinearse con los defaults definidos en
   [`frontend/src/store/workspaceStoreUtils.ts`](../../frontend/src/store/workspaceStoreUtils.ts).
 - Si cambias el contrato de un widget, actualiza también sus tipos en

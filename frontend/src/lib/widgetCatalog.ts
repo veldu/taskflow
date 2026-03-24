@@ -24,7 +24,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Kanban',
     description: 'Organize tasks in flexible status columns.',
     icon: KanbanSquare,
-    defaultWidth: 900,
+    defaultWidth: 910,
     defaultHeight: 620
   },
   {
@@ -57,6 +57,6 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Focus on one active task, run a timer and log time quickly.',
     icon: Timer,
     defaultWidth: 420,
-    defaultHeight: 620
+    defaultHeight: 670
   }
 ];

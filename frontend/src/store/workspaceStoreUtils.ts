@@ -1,6 +1,7 @@
 import { createDefaultChecklistConfig } from '../features/ChecklistWidget/checklistUtils';
 import { createDefaultClockConfig } from '../features/ClockWidget/clockUtils';
 import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
+import { createDefaultTaskFilters } from '../features/tasks/taskFilterUtils';
 import { createDefaultTrackerConfig } from '../features/TrackerWidget/trackerUtils';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
 import type { Workspace } from '../types/workspace';
@@ -28,9 +29,9 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
 
   if (type === 'task_list') {
     return {
-      version: 1,
-      boardId: null,
-      showCompleted: true,
+      version: 2,
+      filters: createDefaultTaskFilters(),
+      sort: 'due_date_asc',
     };
   }
 

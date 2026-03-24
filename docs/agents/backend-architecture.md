@@ -22,6 +22,14 @@ Entidades relevantes hoy:
 - `Task`
 - `KanbanTask`
 
+Nota práctica de workflows:
+
+- Siguen coexistiendo workflows implícitos de boards kanban y workflows reutilizables explícitos.
+- Los implícitos se sincronizan desde `kanban_service.sync_board_workflow(...)`.
+- El CRUD dedicado de workflows debe tratar esos implícitos como read-only para no desalinear board config y persistencia relacional.
+- Compatibilidad Python real del backend: hoy corre con Python 3.9 del `venv`. No usar anotaciones PEP 604 como `str | None` en módulos importados por FastAPI/Uvicorn, porque ya ha roto varios chats con el error:
+  `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`
+
 ## Patrón híbrido real
 
 - `Workspace` y `Widget` son entidades base.
@@ -41,6 +49,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
   [`backend/app/api/kanban.py`](../../backend/app/api/kanban.py)
 - Tasks:
   [`backend/app/api/tasks.py`](../../backend/app/api/tasks.py)
+- Workflows:
+  [`backend/app/api/workflows.py`](../../backend/app/api/workflows.py)
 - IA/spotlight:
   [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
 

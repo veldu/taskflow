@@ -1,0 +1,366 @@
+import uuid
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
+
+from app.db.models import Task, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.services.service_errors import ServiceNotFoundError
+
+
+def _utcnow() -> datetime:
+    return datetime.utcnow()
+
+
+def _clean_name(raw_name: str) -> str:
+    name = raw_name.strip()
+    if not name:
+        raise ValueError("El nombre no puede estar vacío.")
+    return name
+
+
+async def get_workflow_or_raise(session: AsyncSession, workflow_id: str) -> Workflow:
+    workflow = await session.get(Workflow, workflow_id)
+    if workflow is None:
+        raise ServiceNotFoundError("Workflow no encontrado.")
+    return workflow
+
+
+async def list_workflow_states(session: AsyncSession, workflow_id: str) -> list[WorkflowState]:
+    result = await session.execute(
+        select(WorkflowState)
+        .where(WorkflowState.workflow_id == workflow_id)
+        .order_by(WorkflowState.position.asc(), WorkflowState.created_at.asc())
+    )
+    return list(result.scalars().all())
+
+
+async def list_workflow_transitions(session: AsyncSession, workflow_id: str) -> list[WorkflowTransition]:
+    result = await session.execute(
+        select(WorkflowTransition)
+        .where(WorkflowTransition.workflow_id == workflow_id)
+        .order_by(
+            WorkflowTransition.from_state_id.asc(),
+            WorkflowTransition.to_state_id.asc(),
+            WorkflowTransition.created_at.asc(),
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def is_implicit_workflow(session: AsyncSession, workflow_id: str) -> bool:
+    board = await session.get(Widget, workflow_id)
+    return bool(board and board.type == "kanban" and not board.is_archived)
+
+
+async def ensure_reusable_workflow(session: AsyncSession, workflow: Workflow) -> None:
+    if await is_implicit_workflow(session, workflow.id):
+        raise ValueError("Este workflow es implícito de un board kanban y sigue editándose desde el board.")
+
+
+async def serialize_workflow(session: AsyncSession, workflow: Workflow) -> dict:
+    states = await list_workflow_states(session, workflow.id)
+    transitions = await list_workflow_transitions(session, workflow.id)
+    mode = "implicit" if await is_implicit_workflow(session, workflow.id) else "reusable"
+    return {
+        "id": workflow.id,
+        "workspace_id": workflow.workspace_id,
+        "name": workflow.name,
+        "mode": mode,
+        "states": states,
+        "transitions": transitions,
+        "created_at": workflow.created_at,
+        "updated_at": workflow.updated_at,
+    }
+
+
+async def list_workspace_workflows(session: AsyncSession, workspace_id: str) -> list[Workflow]:
+    result = await session.execute(
+        select(Workflow)
+        .where(Workflow.workspace_id == workspace_id)
+        .order_by(Workflow.updated_at.desc(), Workflow.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str) -> Workflow:
+    now = _utcnow()
+    workflow = Workflow(
+        workspace_id=workspace_id,
+        name=_clean_name(name),
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Optional[str] = None) -> Workflow:
+    workflow = await get_workflow_or_raise(session, workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    if name is not None:
+        workflow.name = _clean_name(name)
+
+    workflow.updated_at = _utcnow()
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def _reindex_states(session: AsyncSession, states: list[WorkflowState]) -> None:
+    now = _utcnow()
+    for position, state in enumerate(states):
+        state.position = position
+        state.updated_at = now
+        session.add(state)
+
+
+async def create_workflow_state(
+    session: AsyncSession,
+    workflow_id: str,
+    *,
+    state_id: Optional[str],
+    name: str,
+    color: str,
+    position: Optional[int],
+    category: str,
+) -> Workflow:
+    workflow = await get_workflow_or_raise(session, workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    if state_id:
+        existing_state = await session.get(WorkflowState, state_id)
+        if existing_state is not None:
+            raise ValueError("Ya existe un estado con ese id.")
+
+    states = await list_workflow_states(session, workflow_id)
+    insert_at = len(states) if position is None else max(0, min(position, len(states)))
+    now = _utcnow()
+    state = WorkflowState(
+        id=state_id or str(uuid.uuid4()),
+        workflow_id=workflow_id,
+        name=_clean_name(name),
+        color=color.strip() or "#94a3b8",
+        position=insert_at,
+        category=category,
+        created_at=now,
+        updated_at=now,
+    )
+    states.insert(insert_at, state)
+    await _reindex_states(session, states)
+    workflow.updated_at = now
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def update_workflow_state(
+    session: AsyncSession,
+    state_id: str,
+    *,
+    name: Optional[str] = None,
+    color: Optional[str] = None,
+    position: Optional[int] = None,
+    category: Optional[str] = None,
+) -> Workflow:
+    state = await session.get(WorkflowState, state_id)
+    if state is None:
+        raise ServiceNotFoundError("Estado de workflow no encontrado.")
+
+    workflow = await get_workflow_or_raise(session, state.workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    if name is not None:
+        state.name = _clean_name(name)
+    if color is not None:
+        state.color = color.strip() or "#94a3b8"
+    if category is not None:
+        state.category = category
+
+    states = await list_workflow_states(session, workflow.id)
+    target_state = next((item for item in states if item.id == state.id), None)
+    if target_state is None:
+        raise ServiceNotFoundError("Estado de workflow no encontrado.")
+
+    if position is not None:
+        states = [item for item in states if item.id != state.id]
+        states.insert(max(0, min(position, len(states))), target_state)
+
+    target_state.updated_at = _utcnow()
+    await _reindex_states(session, states)
+    workflow.updated_at = _utcnow()
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflow:
+    state = await session.get(WorkflowState, state_id)
+    if state is None:
+        raise ServiceNotFoundError("Estado de workflow no encontrado.")
+
+    workflow = await get_workflow_or_raise(session, state.workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    states = await list_workflow_states(session, workflow.id)
+    if len(states) <= 1:
+        raise ValueError("El workflow debe conservar al menos un estado.")
+
+    task_result = await session.execute(
+        select(Task).where(Task.current_state_id == state_id)
+    )
+    if task_result.scalars().first() is not None:
+        raise ValueError("No se puede borrar un estado que ya está asignado a tareas.")
+
+    transitions_result = await session.execute(
+        select(WorkflowTransition).where(
+            (WorkflowTransition.from_state_id == state_id) | (WorkflowTransition.to_state_id == state_id)
+        )
+    )
+    for transition in transitions_result.scalars().all():
+        await session.delete(transition)
+
+    await session.delete(state)
+    remaining_states = [item for item in states if item.id != state_id]
+    await _reindex_states(session, remaining_states)
+    workflow.updated_at = _utcnow()
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def _get_state_for_transition(session: AsyncSession, state_id: str, workflow_id: str) -> WorkflowState:
+    state = await session.get(WorkflowState, state_id)
+    if state is None or state.workflow_id != workflow_id:
+        raise ValueError("Los estados de la transición deben pertenecer al workflow indicado.")
+    return state
+
+
+async def create_workflow_transition(
+    session: AsyncSession,
+    workflow_id: str,
+    *,
+    from_state_id: str,
+    to_state_id: str,
+) -> Workflow:
+    workflow = await get_workflow_or_raise(session, workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    if from_state_id == to_state_id:
+        raise ValueError("La transición debe conectar dos estados distintos.")
+
+    await _get_state_for_transition(session, from_state_id, workflow_id)
+    await _get_state_for_transition(session, to_state_id, workflow_id)
+
+    result = await session.execute(
+        select(WorkflowTransition).where(
+            WorkflowTransition.workflow_id == workflow_id,
+            WorkflowTransition.from_state_id == from_state_id,
+            WorkflowTransition.to_state_id == to_state_id,
+        )
+    )
+    if result.scalars().first() is not None:
+        raise ValueError("La transición ya existe.")
+
+    now = _utcnow()
+    transition = WorkflowTransition(
+        workflow_id=workflow_id,
+        from_state_id=from_state_id,
+        to_state_id=to_state_id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(transition)
+    workflow.updated_at = now
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def update_workflow_transition(
+    session: AsyncSession,
+    transition_id: str,
+    *,
+    from_state_id: Optional[str] = None,
+    to_state_id: Optional[str] = None,
+) -> Workflow:
+    transition = await session.get(WorkflowTransition, transition_id)
+    if transition is None:
+        raise ServiceNotFoundError("Transición de workflow no encontrada.")
+
+    workflow = await get_workflow_or_raise(session, transition.workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    next_from_state_id = from_state_id or transition.from_state_id
+    next_to_state_id = to_state_id or transition.to_state_id
+    if next_from_state_id == next_to_state_id:
+        raise ValueError("La transición debe conectar dos estados distintos.")
+
+    await _get_state_for_transition(session, next_from_state_id, workflow.id)
+    await _get_state_for_transition(session, next_to_state_id, workflow.id)
+
+    result = await session.execute(
+        select(WorkflowTransition).where(
+            WorkflowTransition.workflow_id == workflow.id,
+            WorkflowTransition.from_state_id == next_from_state_id,
+            WorkflowTransition.to_state_id == next_to_state_id,
+            WorkflowTransition.id != transition_id,
+        )
+    )
+    if result.scalars().first() is not None:
+        raise ValueError("Ya existe otra transición con ese origen y destino.")
+
+    transition.from_state_id = next_from_state_id
+    transition.to_state_id = next_to_state_id
+    transition.updated_at = _utcnow()
+    session.add(transition)
+    workflow.updated_at = _utcnow()
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def delete_workflow_transition(session: AsyncSession, transition_id: str) -> Workflow:
+    transition = await session.get(WorkflowTransition, transition_id)
+    if transition is None:
+        raise ServiceNotFoundError("Transición de workflow no encontrada.")
+
+    workflow = await get_workflow_or_raise(session, transition.workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    await session.delete(transition)
+    workflow.updated_at = _utcnow()
+    session.add(workflow)
+    await session.commit()
+    await session.refresh(workflow)
+    return workflow
+
+
+async def delete_workflow(session: AsyncSession, workflow_id: str) -> None:
+    workflow = await get_workflow_or_raise(session, workflow_id)
+    await ensure_reusable_workflow(session, workflow)
+
+    task_result = await session.execute(
+        select(Task).where(Task.workflow_id == workflow_id)
+    )
+    if task_result.scalars().first() is not None:
+        raise ValueError("No se puede borrar un workflow que ya está asignado a tareas.")
+
+    transitions = await list_workflow_transitions(session, workflow_id)
+    states = await list_workflow_states(session, workflow_id)
+    for transition in transitions:
+        await session.delete(transition)
+    for state in states:
+        await session.delete(state)
+    await session.delete(workflow)
+    await session.commit()
