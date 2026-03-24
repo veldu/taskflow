@@ -86,11 +86,15 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
         calls.append(("purge", db_engine, retention_days))
         return 2
 
+    async def fake_ensure_task_domain_compatibility(db_engine):
+        calls.append(("task_domain", db_engine))
+
     async def fake_warmup_model(llm_engine):
         calls.append(("warmup", llm_engine))
 
     monkeypatch.setattr(bootstrap, "ensure_database_ready", fake_ensure_database_ready)
     monkeypatch.setattr(bootstrap, "ensure_sqlite_schema_compatibility", fake_ensure_sqlite_schema_compatibility)
+    monkeypatch.setattr(bootstrap, "ensure_task_domain_compatibility", fake_ensure_task_domain_compatibility)
     monkeypatch.setattr(bootstrap, "purge_archived_widgets", fake_purge_archived_widgets)
     monkeypatch.setattr(bootstrap, "warmup_model", fake_warmup_model)
 
@@ -99,6 +103,7 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     assert calls == [
         ("db_ready", "db"),
         ("schema", "db"),
+        ("task_domain", "db"),
         ("purge", "db", 7),
         ("warmup", "llm"),
     ]

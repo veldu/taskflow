@@ -5,6 +5,7 @@ import {
   createWorkspacePatch,
 } from './workspaceStoreUtils';
 import { useKanbanStore } from './useKanbanStore';
+import { useTaskStore } from './useTaskStore';
 import { flushPendingWidgetSaves } from './workspaceWidgetPersistence';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
 
@@ -45,6 +46,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           };
         });
         useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
+        useTaskStore.getState().clearTaskCache();
       } catch (error: any) {
         console.error(error);
         set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
@@ -54,6 +56,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     setActiveWorkspace: (id: string | null) => {
       void flushPendingWidgetSaves();
       useKanbanStore.getState().clearKanbanCache();
+      useTaskStore.getState().clearTaskCache();
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       set({ activeWorkspaceId: id });
     },
@@ -65,6 +68,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           body: { name },
         });
         useKanbanStore.getState().clearKanbanCache();
+        useTaskStore.getState().clearTaskCache();
         set((state) => ({
           workspaces: [...state.workspaces, workspace],
           activeWorkspaceId: workspace.id,
@@ -83,6 +87,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
       set({ error: undefined });
       useKanbanStore.getState().clearKanbanCache();
+      useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
       set((state) => {
         const remainingWorkspaces = state.workspaces.filter((ws) => ws.id !== workspaceId);
         return {
@@ -108,6 +113,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
         useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
         useKanbanStore.getState().clearKanbanCache();
+        useTaskStore.getState().clearTaskCache();
       }
     },
 

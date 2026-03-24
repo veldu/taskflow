@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import { KanbanTask } from './KanbanTask';
 
@@ -18,6 +19,7 @@ interface KanbanColumnProps {
   columnIndex: number;
   tasks: KanbanTaskEntity[];
   onRenameColumn: (columnId: string, title: string) => void;
+  onUpdateColumnColor: (columnId: string, color: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
   onUpdateTask: (taskId: string, title: string) => void;
@@ -30,6 +32,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   columnIndex,
   tasks,
   onRenameColumn,
+  onUpdateColumnColor,
   onDeleteColumn,
   onCreateTask,
   onUpdateTask,
@@ -92,13 +95,20 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       <div className="mb-3 flex items-center gap-2">
         <button
           type="button"
-          className="rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+          className="shrink-0 rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
           onPointerDown={(event) => event.stopPropagation()}
           {...listeners}
           {...attributes}
         >
           <GripVertical size={14} />
         </button>
+        <ColorPickerPopover
+          color={column.color}
+          onChange={(color) => onUpdateColumnColor(column.id, color)}
+          title="Select state color"
+          className="shrink-0"
+          size="sm"
+        />
         <input
           value={titleDraft}
           onChange={(event) => setTitleDraft(event.target.value)}
@@ -109,14 +119,14 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               (event.currentTarget as HTMLInputElement).blur();
             }
           }}
-          className="flex-1 rounded-xl border border-transparent bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)]"
+          className="min-w-0 flex-1 rounded-xl border border-transparent bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)]"
           style={{ background: 'var(--surface-1)' }}
         />
         <button
           type="button"
           onClick={() => onDeleteColumn(column.id)}
           disabled={tasks.length > 0}
-          className="rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+          className="shrink-0 rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Trash2 size={14} />
         </button>

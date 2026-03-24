@@ -25,6 +25,14 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
     return createDefaultClockConfig();
   }
 
+  if (type === 'task_list') {
+    return {
+      version: 1,
+      boardId: null,
+      showCompleted: true,
+    };
+  }
+
   return {};
 };
 
@@ -39,6 +47,10 @@ export const getDefaultWidgetName = (type: string): string => {
 
   if (type === 'clock') {
     return 'Nuevo Reloj';
+  }
+
+  if (type === 'task_list') {
+    return 'Lista de Tareas';
   }
 
   return 'Nueva Nota';

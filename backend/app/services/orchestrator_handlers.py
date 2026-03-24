@@ -42,6 +42,9 @@ def serialize_kanban_task(task: Any) -> Dict[str, Any]:
         "workspace_id": task.workspace_id,
         "board_widget_id": task.board_widget_id,
         "column_id": task.column_id,
+        "current_state_id": task.current_state_id,
+        "workflow_id": task.workflow_id,
+        "allowed_transition_state_ids": getattr(task, "allowed_transition_state_ids", []),
         "title": task.title,
         "description": task.description,
         "due_date": task.due_date.isoformat() if task.due_date else None,
@@ -230,6 +233,8 @@ async def handle_kanban_column(
         columns[column_id] = {
             "id": column_id,
             "title": tool.title.strip(),
+            "color": "#94a3b8",
+            "kind": "pending",
         }
         column_order.append(column_id)
     elif tool.action == "rename":
@@ -251,6 +256,7 @@ async def handle_kanban_column(
 
     widget.config = kanban_config
     context.session.add(widget)
+    await kanban_service.sync_board_workflow(context.session, widget)
     await context.session.commit()
     await context.session.refresh(widget)
 

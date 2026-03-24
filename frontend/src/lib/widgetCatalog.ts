@@ -1,4 +1,4 @@
-import { Clock3, FileText, KanbanSquare, ListChecks } from 'lucide-react';
+import { Clock3, FileText, KanbanSquare, ListChecks, Rows3 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -42,5 +42,13 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: Clock3,
     defaultWidth: 360,
     defaultHeight: 360
+  },
+  {
+    type: 'task_list',
+    title: 'Task List',
+    description: 'Browse the same tasks in a compact list with quick state changes.',
+    icon: Rows3,
+    defaultWidth: 720,
+    defaultHeight: 620
   }
 ];

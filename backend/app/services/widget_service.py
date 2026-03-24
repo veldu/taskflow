@@ -7,6 +7,7 @@ from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
 from app.services.service_errors import ServiceNotFoundError
 from app.services.widget_lifecycle import archive_widget as archive_widget_record
+from app.services import kanban_service
 
 
 def _utcnow() -> datetime:
@@ -28,6 +29,8 @@ async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widge
     )
     session.add(widget)
     await session.commit()
+    if widget.type == "kanban":
+        await kanban_service.sync_board_workflow(session, widget, commit=True)
     await session.refresh(widget)
     return widget
 
@@ -62,6 +65,8 @@ async def update_widget_config(
     widget.config = config
     touch_widget(widget)
     session.add(widget)
+    if widget.type == "kanban":
+        await kanban_service.sync_board_workflow(session, widget)
     await session.commit()
     await session.refresh(widget)
     return widget

@@ -100,6 +100,30 @@ async def test_update_widget_config_touches_updated_at():
 
 
 @pytest.mark.asyncio
+async def test_update_widget_config_syncs_kanban_workflow(monkeypatch):
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+        layout={"x": 10},
+    )
+    session = _FakeSession({"widget-1": widget})
+    calls = []
+
+    async def fake_sync_board_workflow(_session, _widget, *, commit=False):
+        calls.append((_widget.id, commit))
+        return _widget.config
+
+    monkeypatch.setattr(widget_service.kanban_service, "sync_board_workflow", fake_sync_board_workflow)
+
+    await widget_service.update_widget_config(session, "widget-1", widget.config)
+
+    assert calls == [("widget-1", False)]
+
+
+@pytest.mark.asyncio
 async def test_restore_widget_returns_payload():
     widget = Widget(
         id="widget-1",

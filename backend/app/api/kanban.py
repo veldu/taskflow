@@ -13,12 +13,39 @@ from app.services.kanban_service import (
     KanbanDomainError,
     create_task,
     delete_task,
+    list_allowed_transition_state_ids,
     list_tasks,
     move_task,
     update_task,
 )
 
 router = APIRouter()
+
+
+async def to_kanban_task_read(session: AsyncSession, task) -> KanbanTaskRead:
+    allowed_transition_state_ids = await list_allowed_transition_state_ids(
+        session,
+        task.workflow_id,
+        task.current_state_id,
+    )
+    return KanbanTaskRead.model_validate(
+        {
+            "id": task.id,
+            "workspace_id": task.workspace_id,
+            "board_widget_id": task.board_widget_id,
+            "column_id": task.column_id,
+            "current_state_id": task.current_state_id,
+            "workflow_id": task.workflow_id,
+            "allowed_transition_state_ids": allowed_transition_state_ids,
+            "title": task.title,
+            "description": task.description,
+            "due_date": task.due_date,
+            "tags": task.tags,
+            "position": task.position,
+            "created_at": task.created_at,
+            "updated_at": task.updated_at,
+        }
+    )
 
 
 @router.get("/{board_widget_id}/tasks", response_model=KanbanTaskListResponse)
@@ -28,7 +55,7 @@ async def get_kanban_tasks(
 ):
     try:
         tasks = await list_tasks(session, board_widget_id)
-        return KanbanTaskListResponse(tasks=[KanbanTaskRead.model_validate(task) for task in tasks])
+        return KanbanTaskListResponse(tasks=[await to_kanban_task_read(session, task) for task in tasks])
     except KanbanDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -49,7 +76,7 @@ async def create_kanban_task(
             due_date=data.due_date,
             tags=[tag.model_dump() for tag in data.tags],
         )
-        return KanbanTaskRead.model_validate(task)
+        return await to_kanban_task_read(session, task)
     except KanbanDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -70,7 +97,7 @@ async def update_kanban_task(
             due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
         )
-        return KanbanTaskRead.model_validate(task)
+        return await to_kanban_task_read(session, task)
     except KanbanDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -88,7 +115,7 @@ async def move_kanban_task(
             target_column_id=data.target_column_id,
             target_index=data.target_index,
         )
-        return KanbanTaskRead.model_validate(task)
+        return await to_kanban_task_read(session, task)
     except KanbanDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

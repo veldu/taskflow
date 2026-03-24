@@ -10,6 +10,7 @@ interface KanbanBoardProps {
   isLoading: boolean;
   onCreateColumn: () => void;
   onRenameColumn: (columnId: string, title: string) => void;
+  onUpdateColumnColor: (columnId: string, color: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
   onUpdateTask: (taskId: string, title: string) => void;
@@ -24,6 +25,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   isLoading,
   onCreateColumn,
   onRenameColumn,
+  onUpdateColumnColor,
   onDeleteColumn,
   onCreateTask,
   onUpdateTask,
@@ -87,6 +89,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               columnIndex={columnIndex}
               tasks={tasksByColumn[column.id] ?? []}
               onRenameColumn={onRenameColumn}
+              onUpdateColumnColor={onUpdateColumnColor}
               onDeleteColumn={onDeleteColumn}
               onCreateTask={onCreateTask}
               onUpdateTask={onUpdateTask}

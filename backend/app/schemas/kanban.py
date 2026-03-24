@@ -18,6 +18,9 @@ class KanbanTaskRead(BaseModel):
     workspace_id: str
     board_widget_id: str
     column_id: str
+    current_state_id: str
+    workflow_id: str
+    allowed_transition_state_ids: List[str]
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
     due_date: Optional[date] = None

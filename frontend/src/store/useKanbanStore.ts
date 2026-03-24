@@ -4,14 +4,15 @@ import {
   deleteKanbanTaskRequest,
   fetchKanbanTasks,
   moveKanbanTaskRequest,
-  updateKanbanTaskRequest,
 } from '../features/KanbanWidget/kanbanApi';
 import {
   applyTaskMoveLocally,
   removeKanbanTask,
   upsertKanbanTask,
 } from '../features/KanbanWidget/kanbanStoreHelpers';
+import { updateTaskRequest } from '../features/tasks/taskApi';
 import type { KanbanTaskEntity } from '../types/widget';
+import { useTaskStore } from './useTaskStore';
 
 export type KanbanStore = {
   kanbanTasksByBoard: Record<string, KanbanTaskEntity[]>;
@@ -38,6 +39,7 @@ export type KanbanStore = {
       description?: string;
       due_date?: string | null;
       tags?: KanbanTaskEntity['tags'];
+      current_state_id?: string;
     },
   ) => Promise<void>;
   moveKanbanTask: (
@@ -163,6 +165,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
           description: '',
         });
         setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, task));
+        useTaskStore.getState().upsertTaskInWorkspace(task.workspace_id, task);
         set((state) => ({
           kanbanTasksLoadedByBoard: {
             ...state.kanbanTasksLoadedByBoard,
@@ -181,17 +184,52 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
         return;
       }
 
+      const nextStateId = patch.current_state_id ?? targetTask.current_state_id;
+      const isStateChange = nextStateId !== targetTask.current_state_id;
+      const metadataPatch = {
+        title: patch.title,
+        description: patch.description,
+        due_date: patch.due_date,
+        tags: patch.tags,
+      };
+      const hasMetadataChanges = Object.values(metadataPatch).some((value) => value !== undefined);
+
       const optimisticTask: KanbanTaskEntity = {
         ...targetTask,
         ...patch,
+        column_id: nextStateId,
+        current_state_id: nextStateId,
         updated_at: new Date().toISOString(),
       };
 
       setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, optimisticTask));
+      useTaskStore.getState().upsertTaskInWorkspace(targetTask.workspace_id, optimisticTask);
 
       try {
-        const updatedTask = await updateKanbanTaskRequest(taskId, patch);
-        setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, updatedTask));
+        let serverTask: KanbanTaskEntity = optimisticTask;
+
+        if (isStateChange) {
+          const targetIndex = previousTasks.filter((task) => task.id !== taskId && task.column_id === nextStateId).length;
+          const movedTask = await moveKanbanTaskRequest(taskId, {
+            target_column_id: nextStateId,
+            target_index: targetIndex,
+          });
+          serverTask = {
+            ...movedTask,
+            column_id: movedTask.current_state_id,
+          };
+        }
+
+        if (hasMetadataChanges) {
+          const updatedTask = await updateTaskRequest(taskId, metadataPatch);
+          serverTask = {
+            ...updatedTask,
+            column_id: updatedTask.current_state_id,
+          };
+        }
+
+        setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, serverTask));
+        useTaskStore.getState().upsertTaskInWorkspace(serverTask.workspace_id, serverTask);
       } catch (error) {
         console.error('Error actualizando tarea kanban', error);
         set((state) => ({
@@ -200,6 +238,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
             [boardId]: previousTasks,
           },
         }));
+        await useTaskStore.getState().loadWorkspaceTasks(targetTask.workspace_id, true);
       }
     },
 
@@ -213,6 +252,10 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
           [boardId]: optimisticTasks,
         },
       }));
+      const movedTask = optimisticTasks.find((task) => task.id === taskId);
+      if (movedTask) {
+        useTaskStore.getState().upsertTaskInWorkspace(movedTask.workspace_id, movedTask);
+      }
 
       try {
         const updatedTask = await moveKanbanTaskRequest(taskId, {
@@ -220,6 +263,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
           target_index: targetIndex,
         });
         setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, updatedTask));
+        useTaskStore.getState().upsertTaskInWorkspace(updatedTask.workspace_id, updatedTask);
       } catch (error) {
         console.error('Error moviendo tarea kanban', error);
         set((state) => ({
@@ -228,13 +272,21 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
             [boardId]: previousTasks,
           },
         }));
+        const previousTask = previousTasks.find((task) => task.id === taskId);
+        if (previousTask) {
+          await useTaskStore.getState().loadWorkspaceTasks(previousTask.workspace_id, true);
+        }
         await get().loadKanbanTasks(boardId, true);
       }
     },
 
     deleteKanbanTask: async (taskId, boardId) => {
       const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
+      const targetTask = previousTasks.find((task) => task.id === taskId);
       setKanbanTasksForBoard(boardId, (tasks) => removeKanbanTask(tasks, taskId));
+      if (targetTask) {
+        useTaskStore.getState().removeTaskFromWorkspace(targetTask.workspace_id, taskId);
+      }
 
       try {
         await deleteKanbanTaskRequest(taskId);
@@ -246,6 +298,9 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
             [boardId]: previousTasks,
           },
         }));
+        if (targetTask) {
+          await useTaskStore.getState().loadWorkspaceTasks(targetTask.workspace_id, true);
+        }
       }
     },
   };

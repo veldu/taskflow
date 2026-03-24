@@ -109,6 +109,8 @@ def test_serialize_kanban_task_without_model_dump():
         workspace_id = "ws-1"
         board_widget_id = "board-1"
         column_id = "col-1"
+        current_state_id = "col-1"
+        workflow_id = "board-1"
         title = "Ship it"
         description = "<p>done</p>"
         due_date = None
@@ -120,5 +122,7 @@ def test_serialize_kanban_task_without_model_dump():
     serialized = serialize_kanban_task(_Task())
 
     assert serialized["id"] == "task-1"
+    assert serialized["workflow_id"] == "board-1"
+    assert serialized["current_state_id"] == "col-1"
     assert serialized["created_at"] == "2026-03-22T10:00:00"
     assert serialized["updated_at"] == "2026-03-22T10:05:00"

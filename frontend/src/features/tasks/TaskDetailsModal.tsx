@@ -1,0 +1,353 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Plus, X } from 'lucide-react';
+import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
+import type { KanbanColumn, KanbanTaskEntity, KanbanTaskTag } from '../../types/widget';
+import { RichTextEditor } from '../../components/editor/RichTextEditor';
+import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
+
+interface TaskDetailsModalProps {
+  isOpen: boolean;
+  task: KanbanTaskEntity | null;
+  columns: Record<string, KanbanColumn>;
+  columnOrder?: string[];
+  availableTags: KanbanTaskTag[];
+  onClose: () => void;
+  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string }) => void;
+}
+
+const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
+
+export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
+  isOpen,
+  task,
+  columns,
+  columnOrder = [],
+  availableTags,
+  onClose,
+  onSave,
+}) => {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [stateId, setStateId] = useState('');
+  const [tags, setTags] = useState<KanbanTaskTag[]>([]);
+  const [newTagLabel, setNewTagLabel] = useState('');
+  const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
+
+  useEffect(() => {
+    if (!task) {
+      return;
+    }
+    setTitle(task.title);
+    setDescription(task.description);
+    setDueDate(task.due_date ?? '');
+    setStateId(task.current_state_id ?? task.column_id);
+    setTags(task.tags);
+    setNewTagLabel('');
+    setNewTagColor(TAG_COLORS[0]);
+  }, [task]);
+
+  const selectableTags = useMemo(
+    () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
+    [availableTags, tags],
+  );
+  const currentState = task ? columns[task.current_state_id] ?? columns[task.column_id] ?? null : null;
+  const orderedStateIds = useMemo(
+    () => (columnOrder.length > 0 ? columnOrder : Object.keys(columns)).filter((columnId) => !!columns[columnId]),
+    [columnOrder, columns],
+  );
+  const transitionTargets = useMemo(() => {
+    if (!task) {
+      return [];
+    }
+
+    const explicitAllowedStateIds = task.allowed_transition_state_ids ?? [];
+    const allowedIds = explicitAllowedStateIds.length > 0
+      ? new Set([task.current_state_id, ...explicitAllowedStateIds])
+      : null;
+
+    return orderedStateIds
+      .filter((columnId) => !allowedIds || allowedIds.has(columnId))
+      .map((columnId) => columns[columnId])
+      .filter((column): column is KanbanColumn => column !== undefined);
+  }, [columns, orderedStateIds, task]);
+  const transitionOptions = useMemo<DropdownSelectItem[]>(
+    () => transitionTargets.map((column) => ({
+      id: column.id,
+      label: column.title,
+      color: column.color,
+    })),
+    [transitionTargets],
+  );
+
+  const createOrAttachTag = () => {
+    const label = newTagLabel.trim();
+    if (!label) {
+      return;
+    }
+
+    const lowered = label.toLowerCase();
+    if (tags.some((tag) => tag.label.toLowerCase() === lowered)) {
+      setNewTagLabel('');
+      return;
+    }
+
+    const existingTag = availableTags.find((tag) => tag.label.toLowerCase() === lowered);
+    setTags((currentTags) => [
+      ...currentTags,
+      existingTag ?? {
+        id: crypto.randomUUID(),
+        label,
+        color: newTagColor,
+      },
+    ]);
+    setNewTagLabel('');
+  };
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <AnimatePresence>
+      {isOpen && task ? (
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
+          <motion.button
+            type="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={onClose}
+          />
+          <motion.section
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            className="relative z-10 flex max-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col gap-5 overflow-hidden rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
+            style={{
+              borderColor: 'var(--surface-border)',
+              background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
+            }}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-black text-[var(--text-primary)]">Task Details</h2>
+                {currentState ? (
+                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}66`, backgroundColor: `${currentState.color}20` }}>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
+                    {currentState.title}
+                  </div>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid min-h-0 gap-5 overflow-hidden lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+              <div className="min-h-0 min-w-0 space-y-4">
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Title
+                  </label>
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Description
+                  </label>
+                  <div
+                    className="h-[360px] min-h-0 min-w-0 overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
+                    <RichTextEditor
+                      value={description}
+                      onChange={setDescription}
+                      placeholder="Write '/' to see commands..."
+                      className="h-full min-h-0 min-w-0"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-4 overflow-x-visible overflow-y-auto pr-1">
+                <div className="relative z-20">
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    State
+                  </label>
+                  <DropdownSelect
+                    menuTitle="State"
+                    items={transitionOptions}
+                    selectedId={stateId}
+                    onSelect={setStateId}
+                    emptyLabel="No states available"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Due Date
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="flex w-full items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                    >
+                      <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(event) => setDueDate(event.target.value)}
+                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setDueDate('')}
+                        className="rounded-xl px-3 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Tags
+                  </label>
+                  <div
+                    className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
+                    <div className="custom-scrollbar mb-4 flex max-h-[6.75rem] flex-wrap gap-2 overflow-y-auto pr-1">
+                      {tags.map((tag) => (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
+                          className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                          style={{
+                            backgroundColor: tag.color,
+                            color: getTagTextColor(tag.color),
+                            borderColor: 'rgba(255,255,255,0.22)',
+                          }}
+                        >
+                          {tag.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <input
+                        value={newTagLabel}
+                        onChange={(event) => setNewTagLabel(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            createOrAttachTag();
+                          }
+                        }}
+                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                        placeholder="New tag"
+                      />
+
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-2">
+                          {TAG_COLORS.map((color) => (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => setNewTagColor(color)}
+                              className={[
+                                'h-7 w-7 rounded-full border-2 transition',
+                                newTagColor === color
+                                  ? 'scale-110 border-[var(--text-primary)]'
+                                  : 'border-white/35 hover:scale-105',
+                              ].join(' ')}
+                              style={{ backgroundColor: color }}
+                              aria-label={`Select color ${color}`}
+                            />
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={createOrAttachTag}
+                          className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.68)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.78)]"
+                        >
+                          <Plus size={14} />
+                          Add
+                        </button>
+                      </div>
+                    </div>
+
+                    {selectableTags.length > 0 ? (
+                      <div className="mt-4 space-y-2">
+                        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
+                        <div className="flex flex-wrap gap-2">
+                          {selectableTags.map((tag) => (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              onClick={() => setTags((currentTags) => [...currentTags, tag])}
+                              className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                              style={{
+                                backgroundColor: tag.color,
+                                color: getTagTextColor(tag.color),
+                                borderColor: 'rgba(255,255,255,0.22)',
+                              }}
+                            >
+                              {tag.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSave(task.id, {
+                    title: title.trim() || task.title,
+                    description,
+                    due_date: dueDate || null,
+                    tags,
+                    current_state_id: stateId || task.current_state_id,
+                  });
+                  onClose();
+                }}
+                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)]"
+              >
+                Save Changes
+              </button>
+            </div>
+          </motion.section>
+        </div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
+  );
+};

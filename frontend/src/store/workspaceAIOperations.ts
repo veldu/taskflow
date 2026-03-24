@@ -6,6 +6,7 @@ import {
   updateWidgetInWorkspaces,
 } from './workspaceDomainHelpers';
 import { useKanbanStore } from './useKanbanStore';
+import { useTaskStore } from './useTaskStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
 import {
@@ -79,6 +80,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
       return;
     }
     useKanbanStore.getState().setKanbanTasksForBoard(widgetId, (tasks) => upsertKanbanTask(tasks, task));
+    useTaskStore.getState().upsertTaskInWorkspace(task.workspace_id, task);
     return;
   }
 
@@ -88,6 +90,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
       return;
     }
     useKanbanStore.getState().setKanbanTasksForBoard(widgetId, (tasks) => removeKanbanTask(tasks, taskId));
+    useTaskStore.getState().removeTaskFromWorkspace(activeId, taskId);
     return;
   }
 
@@ -106,6 +109,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
     const targetType = patch.target_type || patch.type || 'all';
     if (targetType === 'kanban' || targetType === 'all') {
       useKanbanStore.getState().clearKanbanCache();
+      useTaskStore.getState().clearTaskCache();
     }
     useWorkspaceStore.setState((state) => {
       const focusedWidget = state.workspaces

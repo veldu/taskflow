@@ -111,9 +111,9 @@ export const WorkspaceCanvas: React.FC<{
   }, [scale, x, y]);
 
   useEffect(() => {
-    const unsubscribeX = x.onChange((val) => reportCenter(val, y.get()));
-    const unsubscribeY = y.onChange((val) => reportCenter(x.get(), val));
-    const unsubscribeScale = scale.onChange((val) => setWorkspaceZoom(val));
+    const unsubscribeX = x.on("change", (val) => reportCenter(val, y.get()));
+    const unsubscribeY = y.on("change", (val) => reportCenter(x.get(), val));
+    const unsubscribeScale = scale.on("change", (val) => setWorkspaceZoom(val));
     return () => {
       unsubscribeX();
       unsubscribeY();

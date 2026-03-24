@@ -55,6 +55,7 @@ export const applyTaskMoveLocally = (
   const updatedTask: KanbanTaskEntity = {
     ...movingTask,
     column_id: targetColumnId,
+    current_state_id: targetColumnId,
     position: nextPosition,
     updated_at: new Date().toISOString(),
   };

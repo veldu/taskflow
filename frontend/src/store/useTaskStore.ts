@@ -1,0 +1,181 @@
+import { create } from 'zustand';
+import { fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
+import type { KanbanTaskEntity } from '../types/widget';
+
+const upsertTask = (tasks: KanbanTaskEntity[], nextTask: KanbanTaskEntity): KanbanTaskEntity[] => {
+  const filtered = tasks.filter((task) => task.id !== nextTask.id);
+  filtered.push(nextTask);
+  return filtered.sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+};
+
+const removeTask = (tasks: KanbanTaskEntity[], taskId: string): KanbanTaskEntity[] =>
+  tasks.filter((task) => task.id !== taskId);
+
+type TaskStore = {
+  tasksByWorkspace: Record<string, KanbanTaskEntity[]>;
+  tasksLoadingByWorkspace: Record<string, boolean>;
+  tasksLoadedByWorkspace: Record<string, boolean>;
+  clearTaskCache: () => void;
+  removeWorkspaceTaskCache: (workspaceId: string) => void;
+  loadWorkspaceTasks: (workspaceId: string, force?: boolean) => Promise<void>;
+  upsertTaskInWorkspace: (workspaceId: string, task: KanbanTaskEntity) => void;
+  removeTaskFromWorkspace: (workspaceId: string, taskId: string) => void;
+  updateTask: (
+    workspaceId: string,
+    taskId: string,
+    patch: {
+      title?: string;
+      description?: string;
+      due_date?: string | null;
+      tags?: KanbanTaskEntity['tags'];
+      current_state_id?: string;
+    },
+  ) => Promise<void>;
+};
+
+const requestVersionByWorkspace = new Map<string, number>();
+
+export const useTaskStore = create<TaskStore>()((set, get) => ({
+  tasksByWorkspace: {},
+  tasksLoadingByWorkspace: {},
+  tasksLoadedByWorkspace: {},
+
+  clearTaskCache: () => {
+    requestVersionByWorkspace.clear();
+    set({
+      tasksByWorkspace: {},
+      tasksLoadingByWorkspace: {},
+      tasksLoadedByWorkspace: {},
+    });
+  },
+
+  removeWorkspaceTaskCache: (workspaceId) => {
+    requestVersionByWorkspace.delete(workspaceId);
+    set((state) => ({
+      tasksByWorkspace: Object.fromEntries(
+        Object.entries(state.tasksByWorkspace).filter(([currentWorkspaceId]) => currentWorkspaceId !== workspaceId),
+      ),
+      tasksLoadingByWorkspace: Object.fromEntries(
+        Object.entries(state.tasksLoadingByWorkspace).filter(([currentWorkspaceId]) => currentWorkspaceId !== workspaceId),
+      ),
+      tasksLoadedByWorkspace: Object.fromEntries(
+        Object.entries(state.tasksLoadedByWorkspace).filter(([currentWorkspaceId]) => currentWorkspaceId !== workspaceId),
+      ),
+    }));
+  },
+
+  loadWorkspaceTasks: async (workspaceId, force = false) => {
+    if (!force && get().tasksLoadedByWorkspace[workspaceId]) {
+      return;
+    }
+
+    const requestVersion = (requestVersionByWorkspace.get(workspaceId) ?? 0) + 1;
+    requestVersionByWorkspace.set(workspaceId, requestVersion);
+
+    set((state) => ({
+      tasksLoadingByWorkspace: {
+        ...state.tasksLoadingByWorkspace,
+        [workspaceId]: true,
+      },
+    }));
+
+    try {
+      const tasks = await fetchWorkspaceTasks(workspaceId);
+      if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
+        return;
+      }
+
+      set((state) => ({
+        tasksByWorkspace: {
+          ...state.tasksByWorkspace,
+          [workspaceId]: tasks,
+        },
+        tasksLoadingByWorkspace: {
+          ...state.tasksLoadingByWorkspace,
+          [workspaceId]: false,
+        },
+        tasksLoadedByWorkspace: {
+          ...state.tasksLoadedByWorkspace,
+          [workspaceId]: true,
+        },
+      }));
+    } catch (error) {
+      console.error('Error cargando tareas del workspace', error);
+      if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
+        return;
+      }
+      set((state) => ({
+        tasksLoadingByWorkspace: {
+          ...state.tasksLoadingByWorkspace,
+          [workspaceId]: false,
+        },
+      }));
+    }
+  },
+
+  upsertTaskInWorkspace: (workspaceId, task) => {
+    set((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], task),
+      },
+      tasksLoadedByWorkspace: {
+        ...state.tasksLoadedByWorkspace,
+        [workspaceId]: true,
+      },
+    }));
+  },
+
+  removeTaskFromWorkspace: (workspaceId, taskId) => {
+    set((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: removeTask(state.tasksByWorkspace[workspaceId] ?? [], taskId),
+      },
+    }));
+  },
+
+  updateTask: async (workspaceId, taskId, patch) => {
+    const previousTasks = get().tasksByWorkspace[workspaceId] ?? [];
+    const targetTask = previousTasks.find((task) => task.id === taskId);
+    if (!targetTask) {
+      return;
+    }
+
+    const optimisticTask: KanbanTaskEntity = {
+      ...targetTask,
+      ...patch,
+      column_id: patch.current_state_id ?? targetTask.column_id,
+      updated_at: new Date().toISOString(),
+    };
+
+    set((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], optimisticTask),
+      },
+    }));
+    try {
+      const updatedTask = await updateTaskRequest(taskId, patch);
+      const normalizedTask: KanbanTaskEntity = {
+        ...updatedTask,
+        column_id: updatedTask.current_state_id,
+      };
+      set((state) => ({
+        tasksByWorkspace: {
+          ...state.tasksByWorkspace,
+          [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], normalizedTask),
+        },
+      }));
+    } catch (error) {
+      console.error('Error actualizando tarea global', error);
+      set((state) => ({
+        tasksByWorkspace: {
+          ...state.tasksByWorkspace,
+          [workspaceId]: previousTasks,
+        },
+      }));
+      await get().loadWorkspaceTasks(workspaceId, true);
+    }
+  },
+}));

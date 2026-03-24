@@ -3,20 +3,45 @@ import type { KanbanColumn, KanbanTaskTag, KanbanWidgetConfig } from '../../type
 const DEFAULT_COLUMN_TITLES = ['To Do', 'In Progress'] as const;
 const DEFAULT_TAG_COLOR = '#38bdf8';
 const DEFAULT_COLUMN_TITLE = 'Nueva columna';
+const DEFAULT_COLUMN_COLOR = '#94a3b8';
+const DEFAULT_COLUMN_KIND: KanbanColumn['kind'] = 'pending';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const createColumn = (title: string): KanbanColumn => ({
+const getDefaultColumnColor = (index: number): string => {
+  if (index === 0) {
+    return '#64748b';
+  }
+  if (index === 1) {
+    return '#0ea5e9';
+  }
+  return DEFAULT_COLUMN_COLOR;
+};
+
+const getDefaultColumnKind = (index: number): KanbanColumn['kind'] => {
+  if (index === 0) {
+    return 'pending';
+  }
+  if (index === 1) {
+    return 'active';
+  }
+  return DEFAULT_COLUMN_KIND;
+};
+
+const createColumn = (title: string, index: number): KanbanColumn => ({
   id: crypto.randomUUID(),
   title,
+  color: getDefaultColumnColor(index),
+  kind: getDefaultColumnKind(index),
 });
 
 export const createDefaultKanbanBoardConfig = (): KanbanWidgetConfig => {
-  const columns = DEFAULT_COLUMN_TITLES.map(createColumn);
+  const columns = DEFAULT_COLUMN_TITLES.map((title, index) => createColumn(title, index));
 
   return {
-    version: 2,
+    version: 4,
+    workflowId: null,
     columnOrder: columns.map((column) => column.id),
     columns: Object.fromEntries(columns.map((column) => [column.id, column])),
     tagCatalog: [],
@@ -65,6 +90,10 @@ const normalizeColumn = (columnId: string, value: unknown): KanbanColumn | null 
   return {
     id: columnId,
     title: typeof value.title === 'string' && value.title.trim() ? value.title : DEFAULT_COLUMN_TITLE,
+    color: typeof value.color === 'string' && value.color.trim() ? value.color : DEFAULT_COLUMN_COLOR,
+    kind: value.kind === 'pending' || value.kind === 'active' || value.kind === 'done' || value.kind === 'cancelled'
+      ? value.kind
+      : DEFAULT_COLUMN_KIND,
   };
 };
 
@@ -96,7 +125,8 @@ export const normalizeKanbanBoardConfig = (rawConfig: unknown): KanbanWidgetConf
   }
 
   return {
-    version: 2,
+    version: 4,
+    workflowId: typeof rawConfig.workflowId === 'string' && rawConfig.workflowId.trim() ? rawConfig.workflowId : null,
     columnOrder: orderedColumnIds,
     columns,
     tagCatalog: normalizeKanbanTagCatalog(rawConfig.tagCatalog),

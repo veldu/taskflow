@@ -59,6 +59,56 @@ class Widget(SQLModel, table=True):
     workspace: Optional[Workspace] = Relationship(back_populates="widgets")
 
 
+class Workflow(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    name: str = Field(default="Workflow")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class WorkflowState(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    workflow_id: str = Field(foreign_key="workflow.id", index=True)
+    name: str
+    color: str = Field(default="#94a3b8")
+    position: int = Field(default=0, index=True)
+    category: str = Field(default="pending")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class WorkflowTransition(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workflow_id: str = Field(foreign_key="workflow.id", index=True)
+    from_state_id: str = Field(foreign_key="workflowstate.id", index=True)
+    to_state_id: str = Field(foreign_key="workflowstate.id", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class Task(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    workflow_id: str = Field(foreign_key="workflow.id", index=True)
+    current_state_id: str = Field(foreign_key="workflowstate.id", index=True)
+    title: str = Field(default="Nueva tarea")
+    description: str = Field(default="")
+    due_date: Optional[date] = Field(default=None, index=True)
+    tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    position: int = Field(default=1000, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    @property
+    def board_widget_id(self) -> str:
+        return self.workflow_id
+
+    @property
+    def column_id(self) -> str:
+        return self.current_state_id
+
+
 class KanbanTask(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
@@ -72,3 +122,11 @@ class KanbanTask(SQLModel, table=True):
     position: int = Field(default=1000, index=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    @property
+    def current_state_id(self) -> str:
+        return self.column_id
+
+    @property
+    def workflow_id(self) -> str:
+        return self.board_widget_id

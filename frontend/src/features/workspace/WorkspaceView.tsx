@@ -1,9 +1,11 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceView.tsx
 
 import React from "react";
+import { useEffect } from "react";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { WorkspaceRenderer } from "./WorkspaceRenderer";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
+import { useTaskStore } from "../../store/useTaskStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
 
 interface WorkspaceViewProps {
@@ -17,6 +19,14 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ onViewportCenterCh
 
   const moveWidget = useWidgetStore((state) => state.moveWidget);
   const updateWidgetConfig = useWidgetStore((state) => state.updateWidgetConfig);
+  const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
+
+  useEffect(() => {
+    if (!activeWorkspace) {
+      return;
+    }
+    void loadWorkspaceTasks(activeWorkspace.id);
+  }, [activeWorkspace, loadWorkspaceTasks]);
 
   if (!activeWorkspace) return null;
 
