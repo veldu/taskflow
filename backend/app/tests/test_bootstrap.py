@@ -51,6 +51,8 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     connection = _FakeConnection(
         [
             _FakeResult(rows=[(0, "id"), (1, "tags")]),
+            _FakeResult(rows=[(0, "id"), (1, "workspace_id")]),
+            _FakeResult(),
             _FakeResult(),
         ]
     )
@@ -60,6 +62,8 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     executed_sql = [sql for sql, _ in connection.executed]
     assert executed_sql[0] == "PRAGMA table_info('kanbantask')"
     assert executed_sql[1] == "ALTER TABLE kanbantask ADD COLUMN due_date DATE"
+    assert executed_sql[2] == "PRAGMA table_info('task')"
+    assert executed_sql[3] == "ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0"
 
 
 @pytest.mark.asyncio

@@ -6,8 +6,8 @@ import { WidgetContainer } from '../../components/ui/WidgetContainer';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import type { WidgetInstance, WidgetLayout } from '../../types/widget';
-import { ChecklistWidget } from '../ChecklistWidget/ChecklistWidget';
-import { ClockWidget } from '../ClockWidget/ClockWidget';
+import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
+import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
@@ -75,6 +75,42 @@ const renderWidgetContent = (
   return null;
 };
 
+const renderWidgetSettings = (
+  widget: WidgetInstance,
+  onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+) => {
+  if (widget.type === 'kanban') {
+    return (
+      <KanbanWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+        renderSettings
+      />
+    );
+  }
+
+  if (widget.type === 'clock') {
+    return (
+      <ClockWidgetSettings
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'checklist') {
+    return (
+      <ChecklistWidgetSettings
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  return null;
+};
+
 export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
   widget,
   onWidgetMove,
@@ -83,8 +119,8 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
   const controls = useDragControls();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
-  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
+  const renameWidget = useWidgetStore((state) => state.renameWidget);
 
   const x = widget.layout?.x ?? 0;
   const y = widget.layout?.y ?? 0;
@@ -112,14 +148,14 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
         dragPropagation={false}
         initial={false}
         onPointerDownCapture={() => setFocusedWidgetId(widget.id)}
-        onDragEnd={(_event, info) => {
+        onDragEnd={() => {
           if (!onWidgetMove) {
             return;
           }
 
           onWidgetMove(widget.id, {
-            x: x + info.offset.x / workspaceZoom,
-            y: y + info.offset.y / workspaceZoom,
+            x: xMv.get(),
+            y: yMv.get(),
             w: widget.layout?.w ?? width,
             h: widget.layout?.h ?? height,
             zIndex: widget.layout?.zIndex ?? 10,
@@ -136,6 +172,11 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
       >
         <WidgetContainer
           title={widget.name}
+          onTitleChange={(name) => renameWidget(widget.id, name)}
+          hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist'}
+          settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate)}
+          settingsLabel="Widget settings"
+          emptySettingsMessage="No settings available for the current widget mode."
           onClose={() => setIsDeleteModalOpen(true)}
           onPointerDownHeader={(event) => {
             event.stopPropagation();

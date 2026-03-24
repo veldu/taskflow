@@ -31,6 +31,15 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             await conn.execute(text("ALTER TABLE kanbantask ADD COLUMN due_date DATE"))
             logger.info("Migración SQLite: añadida columna kanbantask.due_date.")
 
+        task_result = await conn.execute(text("PRAGMA table_info('task')"))
+        task_columns = {row[1] for row in task_result.fetchall()}
+
+        if "completed" not in task_columns:
+            await conn.execute(
+                text("ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0")
+            )
+            logger.info("Migración SQLite: añadida columna task.completed.")
+
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
     async_session = sessionmaker(
@@ -72,6 +81,7 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
                         current_state_id=state_id,
                         title=legacy_task.title,
                         description=legacy_task.description,
+                        completed=False,
                         due_date=legacy_task.due_date,
                         tags=legacy_task.tags,
                         position=legacy_task.position,

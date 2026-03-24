@@ -35,12 +35,15 @@ export interface KanbanTaskEntity {
   title: string;
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
   description: RichTextHtml;
+  completed: boolean;
   due_date: string | null;
   tags: KanbanTaskTag[];
   position: number;
   created_at: string;
   updated_at: string;
 }
+
+export type KanbanCompletionMode = 'manual' | 'workflow_terminal';
 
 export interface KanbanColumn {
   id: string;
@@ -50,8 +53,9 @@ export interface KanbanColumn {
 }
 
 export interface KanbanWidgetConfig {
-  version: 4;
+  version: 5;
   workflowId?: string | null;
+  completionMode?: KanbanCompletionMode;
   columnOrder: string[];
   columns: Record<string, KanbanColumn>;
   tagCatalog: KanbanTaskTag[];
@@ -66,6 +70,7 @@ export interface ChecklistItem {
 export interface ChecklistWidgetConfig {
   version: 1;
   items: ChecklistItem[];
+  showTodayTasks: boolean;
 }
 
 export interface TaskListWidgetConfig {

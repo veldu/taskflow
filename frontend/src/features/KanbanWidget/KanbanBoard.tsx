@@ -14,6 +14,9 @@ interface KanbanBoardProps {
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
   onUpdateTask: (taskId: string, title: string) => void;
+  onToggleTaskComplete: (task: KanbanTaskEntity) => void;
+  isTaskCompleted: (task: KanbanTaskEntity) => boolean;
+  canToggleTaskComplete: (task: KanbanTaskEntity) => boolean;
   onDeleteTask: (taskId: string) => void;
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
   onDragEnd: (event: DragEndEvent) => void;
@@ -29,6 +32,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onDeleteColumn,
   onCreateTask,
   onUpdateTask,
+  onToggleTaskComplete,
+  isTaskCompleted,
+  canToggleTaskComplete,
   onDeleteTask,
   onOpenTaskDetails,
   onDragEnd,
@@ -93,6 +99,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onDeleteColumn={onDeleteColumn}
               onCreateTask={onCreateTask}
               onUpdateTask={onUpdateTask}
+              onToggleTaskComplete={onToggleTaskComplete}
+              isTaskCompleted={isTaskCompleted}
+              canToggleTaskComplete={canToggleTaskComplete}
               onDeleteTask={onDeleteTask}
               onOpenTaskDetails={onOpenTaskDetails}
             />

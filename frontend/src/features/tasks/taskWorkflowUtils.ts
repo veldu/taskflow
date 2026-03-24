@@ -1,4 +1,4 @@
-import type { KanbanColumn, KanbanTaskEntity, WidgetInstance } from '../../types/widget';
+import type { KanbanColumn, KanbanTaskEntity, KanbanWidgetConfig, WidgetInstance } from '../../types/widget';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -6,6 +6,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export interface TaskWorkflowDefinition {
   columns: Record<string, KanbanColumn>;
   columnOrder: string[];
+  completionMode: NonNullable<KanbanWidgetConfig['completionMode']>;
 }
 
 export const getWorkflowDefinitionForTask = (
@@ -23,7 +24,7 @@ export const getWorkflowDefinitionForTask = (
   });
 
   if (!matchingBoard || !isRecord(matchingBoard.config) || !isRecord(matchingBoard.config.columns)) {
-    return { columns: {}, columnOrder: [] };
+    return { columns: {}, columnOrder: [], completionMode: 'manual' };
   }
 
   const columns = Object.fromEntries(
@@ -49,6 +50,7 @@ export const getWorkflowDefinitionForTask = (
   return {
     columns,
     columnOrder,
+    completionMode: matchingBoard.config.completionMode === 'workflow_terminal' ? 'workflow_terminal' : 'manual',
   };
 };
 
@@ -56,3 +58,29 @@ export const getWorkflowColumnsForTask = (
   task: KanbanTaskEntity,
   widgets: WidgetInstance[],
 ): Record<string, KanbanColumn> => getWorkflowDefinitionForTask(task, widgets).columns;
+
+export const isTaskCompletedForDefinition = (
+  task: KanbanTaskEntity,
+  definition: TaskWorkflowDefinition,
+): boolean => {
+  if (definition.completionMode === 'workflow_terminal') {
+    const currentColumn = definition.columns[task.current_state_id] ?? definition.columns[task.column_id];
+    return currentColumn?.kind === 'done';
+  }
+
+  return task.completed;
+};
+
+export const isTaskCompleted = (
+  task: KanbanTaskEntity,
+  widgets: WidgetInstance[],
+): boolean => isTaskCompletedForDefinition(task, getWorkflowDefinitionForTask(task, widgets));
+
+export const canToggleTaskCompletionForDefinition = (
+  definition: TaskWorkflowDefinition,
+): boolean => definition.completionMode === 'manual';
+
+export const canToggleTaskCompletion = (
+  task: KanbanTaskEntity,
+  widgets: WidgetInstance[],
+): boolean => canToggleTaskCompletionForDefinition(getWorkflowDefinitionForTask(task, widgets));

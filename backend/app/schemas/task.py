@@ -19,6 +19,7 @@ class TaskRead(BaseModel):
     allowed_transition_state_ids: List[str] = Field(default_factory=list)
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
+    completed: bool = False
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
     position: int
@@ -29,6 +30,7 @@ class TaskRead(BaseModel):
 class TaskUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1)
     description: Optional[str] = Field(default=None, description="Rich text HTML for the task description.")
+    completed: Optional[bool] = None
     due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
     current_state_id: Optional[str] = None

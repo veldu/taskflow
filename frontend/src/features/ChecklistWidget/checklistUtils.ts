@@ -22,11 +22,8 @@ const normalizeChecklistItem = (rawItem: unknown): ChecklistItem | null => {
 
 export const createDefaultChecklistConfig = (): ChecklistWidgetConfig => ({
   version: 1,
-  items: [
-    { id: crypto.randomUUID(), label: 'Define the goal', completed: false },
-    { id: crypto.randomUUID(), label: 'Break it into actionable steps', completed: false },
-    { id: crypto.randomUUID(), label: 'Mark progress as you go', completed: true },
-  ],
+  items: [],
+  showTodayTasks: false,
 });
 
 export const normalizeChecklistConfig = (rawConfig: unknown): ChecklistWidgetConfig => {
@@ -43,6 +40,7 @@ export const normalizeChecklistConfig = (rawConfig: unknown): ChecklistWidgetCon
   return {
     version: 1,
     items,
+    showTodayTasks: Boolean(rawConfig.showTodayTasks),
   };
 };
 

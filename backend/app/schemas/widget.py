@@ -17,3 +17,7 @@ class WidgetLayoutUpdate(BaseModel):
 
 class WidgetUpdateConfig(BaseModel):
     config: Dict[str, Any]
+
+
+class WidgetRename(BaseModel):
+    name: str

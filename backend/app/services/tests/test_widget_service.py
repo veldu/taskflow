@@ -124,6 +124,26 @@ async def test_update_widget_config_syncs_kanban_workflow(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_update_widget_name_updates_widget_and_touches_timestamp():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "old"},
+        layout={"x": 10},
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.update_widget_name(session, "widget-1", "Ideas")
+
+    assert result.name == "Ideas"
+    assert widget.updated_at > datetime(2026, 3, 20, 9, 0, 0)
+    assert session.refreshes == [widget]
+
+
+@pytest.mark.asyncio
 async def test_restore_widget_returns_payload():
     widget = Widget(
         id="widget-1",

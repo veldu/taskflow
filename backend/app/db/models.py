@@ -94,6 +94,7 @@ class Task(SQLModel, table=True):
     current_state_id: str = Field(foreign_key="workflowstate.id", index=True)
     title: str = Field(default="Nueva tarea")
     description: str = Field(default="")
+    completed: bool = Field(default=False, index=True)
     due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     position: int = Field(default=1000, index=True)

@@ -1,15 +1,72 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { Plus } from 'lucide-react';
-import type { ChecklistWidgetConfig } from '../../types/widget';
+import { Check, Plus } from 'lucide-react';
+import type { ChecklistWidgetConfig, KanbanTaskEntity } from '../../types/widget';
+import { useTaskStore } from '../../store/useTaskStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ChecklistItemRow } from './ChecklistItemRow';
 import { normalizeChecklistConfig, reorderChecklistItems } from './checklistUtils';
+import { isTaskCompleted } from '../tasks/taskWorkflowUtils';
 
 interface ChecklistWidgetProps {
   widgetId: string;
   config: unknown;
   onConfigChange: (config: ChecklistWidgetConfig) => void;
 }
+
+interface ChecklistWidgetSettingsProps {
+  config: unknown;
+  onConfigChange: (config: ChecklistWidgetConfig) => void;
+}
+
+const EMPTY_TASKS: KanbanTaskEntity[] = [];
+const EMPTY_WIDGETS: ReturnType<typeof useWorkspaceStore.getState>['workspaces'][number]['widgets'] = [];
+
+const isTaskDueToday = (task: KanbanTaskEntity): boolean => {
+  if (!task.due_date) {
+    return false;
+  }
+
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return task.due_date === todayIso;
+};
+
+export const ChecklistWidgetSettings: React.FC<ChecklistWidgetSettingsProps> = ({
+  config,
+  onConfigChange,
+}) => {
+  const checklistConfig = useMemo(() => normalizeChecklistConfig(config), [config]);
+
+  return (
+    <div className="space-y-4">
+      <div
+        className="rounded-[1.25rem] border p-4"
+        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+      >
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            checked={checklistConfig.showTodayTasks}
+            onChange={(event) => onConfigChange({
+              ...checklistConfig,
+              showTodayTasks: event.target.checked,
+            })}
+            className="mt-1"
+          />
+          <span>
+            <span className="block text-sm font-bold text-[var(--text-primary)]">
+              Show tasks due today
+            </span>
+            <span className="mt-1 block text-sm text-[var(--text-secondary)]">
+              Adds today&apos;s due tasks from your boards to the checklist view.
+            </span>
+          </span>
+        </label>
+      </div>
+    </div>
+  );
+};
 
 export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
   widgetId,
@@ -20,14 +77,39 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
 
   const checklistConfig = useMemo(() => normalizeChecklistConfig(config), [config]);
   const [newItemLabel, setNewItemLabel] = useState('');
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const workspaceWidgets = useMemo(
+    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? EMPTY_WIDGETS,
+    [activeWorkspaceId, workspaces],
+  );
+  const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
+  const updateTask = useTaskStore((state) => state.updateTask);
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
     }),
   );
 
-  const totalItems = checklistConfig.items.length;
-  const completedItems = checklistConfig.items.filter((item) => item.completed).length;
+  useEffect(() => {
+    if (!activeWorkspaceId || !checklistConfig.showTodayTasks) {
+      return;
+    }
+
+    void loadWorkspaceTasks(activeWorkspaceId);
+  }, [activeWorkspaceId, checklistConfig.showTodayTasks, loadWorkspaceTasks]);
+
+  const todayTasks = useMemo(
+    () => checklistConfig.showTodayTasks
+      ? workspaceTasks.filter((task) => isTaskDueToday(task))
+      : [],
+    [checklistConfig.showTodayTasks, workspaceTasks],
+  );
+
+  const totalItems = checklistConfig.items.length + todayTasks.length;
+  const completedItems = checklistConfig.items.filter((item) => item.completed).length
+    + todayTasks.filter((task) => isTaskCompleted(task, workspaceWidgets)).length;
   const completionRatio = totalItems > 0 ? completedItems / totalItems : 0;
 
   const updateItems = (
@@ -153,6 +235,65 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
           style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
         >
           <div className="custom-scrollbar flex h-full min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
+            {todayTasks.length > 0 ? (
+              <>
+                <div className="px-1 pb-1 pt-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                  Due Today
+                </div>
+                {todayTasks.map((task) => {
+                  const completed = isTaskCompleted(task, workspaceWidgets);
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex items-center gap-3 rounded-[1.25rem] border px-3 py-3"
+                      style={{
+                        borderColor: completed
+                          ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)'
+                          : 'var(--surface-border)',
+                        background: completed
+                          ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)'
+                          : 'rgba(255,255,255,0.04)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!activeWorkspaceId) {
+                            return;
+                          }
+
+                          void updateTask(activeWorkspaceId, task.id, { completed: !task.completed });
+                        }}
+                        className={[
+                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition',
+                          completed ? 'text-[var(--text-primary)]' : 'text-transparent',
+                        ].join(' ')}
+                        style={{
+                          borderColor: completed
+                            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)'
+                            : 'var(--surface-border)',
+                          background: completed
+                            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)'
+                            : 'transparent',
+                        }}
+                        aria-label={completed ? 'Mark as pending' : 'Mark as complete'}
+                      >
+                        <Check size={14} strokeWidth={3} />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className={['text-sm font-semibold text-[var(--text-primary)]', completed ? 'line-through opacity-60' : ''].join(' ')}>
+                          {task.title}
+                        </p>
+                        <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                          Task
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            ) : null}
+
             {checklistConfig.items.length > 0 ? (
               checklistConfig.items.map((item, index) => (
                 <ChecklistItemRow
@@ -191,7 +332,9 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                   }}
                 />
               ))
-            ) : (
+            ) : null}
+
+            {checklistConfig.items.length === 0 && todayTasks.length === 0 ? (
               <div className="flex h-full min-h-[180px] items-center justify-center rounded-[1.25rem] border border-dashed border-[var(--surface-border)] px-6 text-center">
                 <div>
                   <p className="text-sm font-bold text-[var(--text-primary)]">No items yet</p>
@@ -200,7 +343,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                   </p>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
         </section>
 

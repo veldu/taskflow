@@ -26,6 +26,7 @@ type TaskStore = {
     patch: {
       title?: string;
       description?: string;
+      completed?: boolean;
       due_date?: string | null;
       tags?: KanbanTaskEntity['tags'];
       current_state_id?: string;
@@ -146,6 +147,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       ...targetTask,
       ...patch,
       column_id: patch.current_state_id ?? targetTask.column_id,
+      current_state_id: patch.current_state_id ?? targetTask.current_state_id,
       updated_at: new Date().toISOString(),
     };
 

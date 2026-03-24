@@ -40,8 +40,9 @@ export const createDefaultKanbanBoardConfig = (): KanbanWidgetConfig => {
   const columns = DEFAULT_COLUMN_TITLES.map((title, index) => createColumn(title, index));
 
   return {
-    version: 4,
+    version: 5,
     workflowId: null,
+    completionMode: 'manual',
     columnOrder: columns.map((column) => column.id),
     columns: Object.fromEntries(columns.map((column) => [column.id, column])),
     tagCatalog: [],
@@ -125,8 +126,9 @@ export const normalizeKanbanBoardConfig = (rawConfig: unknown): KanbanWidgetConf
   }
 
   return {
-    version: 4,
+    version: 5,
     workflowId: typeof rawConfig.workflowId === 'string' && rawConfig.workflowId.trim() ? rawConfig.workflowId : null,
+    completionMode: rawConfig.completionMode === 'workflow_terminal' ? 'workflow_terminal' : 'manual',
     columnOrder: orderedColumnIds,
     columns,
     tagCatalog: normalizeKanbanTagCatalog(rawConfig.tagCatalog),

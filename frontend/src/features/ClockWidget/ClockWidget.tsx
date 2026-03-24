@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Pause, Play, RotateCcw, Settings2 } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { ClockMode, ClockWidgetConfig } from '../../types/widget';
 import {
   formatClockDate,
@@ -32,6 +32,130 @@ const COUNTDOWN_PRESETS = [
   { label: '25m', valueMs: 25 * 60 * 1000 },
 ];
 
+interface ClockWidgetSettingsProps {
+  config: unknown;
+  onConfigChange: (config: ClockWidgetConfig) => void;
+}
+
+export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
+  config,
+  onConfigChange,
+}) => {
+  const clockConfig = useMemo(() => normalizeClockConfig(config), [config]);
+  const [countdownDraftMinutes, setCountdownDraftMinutes] = useState(
+    Math.round(clockConfig.countdownDurationMs / 60000),
+  );
+
+  useEffect(() => {
+    setCountdownDraftMinutes(Math.round(clockConfig.countdownDurationMs / 60000));
+  }, [clockConfig.countdownDurationMs]);
+
+  const updateConfig = (patch: Partial<ClockWidgetConfig>) => {
+    onConfigChange({ ...clockConfig, ...patch });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-[1.25rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}>
+        <p className="mb-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+          Countdown
+        </p>
+        <div className="grid grid-cols-4 gap-2">
+          {COUNTDOWN_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                setCountdownDraftMinutes(Math.round(preset.valueMs / 60000));
+                updateConfig({
+                  countdownDurationMs: preset.valueMs,
+                  countdownRunning: false,
+                  countdownTargetAt: null,
+                });
+              }}
+              className="rounded-xl border px-2 py-2 text-xs font-bold transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
+              style={{ borderColor: 'var(--surface-border)' }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            <span>Duration</span>
+            <span>{countdownDraftMinutes} min</span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={60}
+            step={1}
+            value={countdownDraftMinutes}
+            onChange={(event) => {
+              setCountdownDraftMinutes(Number(event.target.value));
+            }}
+            onPointerUp={() => updateConfig({
+              countdownDurationMs: countdownDraftMinutes * 60 * 1000,
+              countdownRunning: false,
+              countdownTargetAt: null,
+            })}
+            onKeyUp={() => updateConfig({
+              countdownDurationMs: countdownDraftMinutes * 60 * 1000,
+              countdownRunning: false,
+              countdownTargetAt: null,
+            })}
+            className="w-full accent-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)]"
+          />
+        </div>
+      </div>
+
+      <div
+        className="grid grid-cols-2 gap-3 rounded-[1.25rem] border p-3"
+        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+      >
+        <div className="col-span-2">
+          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+            Pomodoro
+          </p>
+        </div>
+        <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+          Focus
+          <input
+            type="number"
+            min={1}
+            max={90}
+            value={clockConfig.pomodoroFocusMinutes}
+            onChange={(event) => updateConfig({
+              pomodoroFocusMinutes: Math.max(1, Number(event.target.value) || 1),
+              pomodoroRunning: false,
+              pomodoroTargetAt: null,
+              pomodoroPhase: 'focus',
+            })}
+            className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
+          />
+        </label>
+        <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+          Break
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={clockConfig.pomodoroBreakMinutes}
+            onChange={(event) => updateConfig({
+              pomodoroBreakMinutes: Math.max(1, Number(event.target.value) || 1),
+              pomodoroRunning: false,
+              pomodoroTargetAt: null,
+              pomodoroPhase: 'focus',
+            })}
+            className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
+          />
+        </label>
+      </div>
+    </div>
+  );
+};
+
 export const ClockWidget: React.FC<ClockWidgetProps> = ({
   widgetId,
   config,
@@ -41,10 +165,6 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   const clockConfig = useMemo(() => normalizeClockConfig(config), [config]);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [countdownDraftMinutes, setCountdownDraftMinutes] = useState(
-    Math.round(clockConfig.countdownDurationMs / 60000),
-  );
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -67,10 +187,6 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
       }
     }
   }, [clockConfig, nowMs, onConfigChange]);
-
-  useEffect(() => {
-    setCountdownDraftMinutes(Math.round(clockConfig.countdownDurationMs / 60000));
-  }, [clockConfig.countdownDurationMs]);
 
   useEffect(() => {
     if (clockConfig.mode === 'pomodoro' && clockConfig.pomodoroRunning) {
@@ -102,11 +218,8 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   const cycleMode = () => {
     const nextIndex = (currentModeIndex + 1) % MODE_OPTIONS.length;
-    setIsSettingsOpen(false);
     updateConfig({ mode: MODE_OPTIONS[nextIndex].id });
   };
-
-  const hasSettings = clockConfig.mode === 'countdown' || clockConfig.mode === 'pomodoro';
 
   const nowDate = new Date(nowMs);
   const countdownRemainingMs = getCountdownRemainingMs(clockConfig, nowMs);
@@ -149,7 +262,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-start gap-2">
         <button
           type="button"
           onClick={cycleMode}
@@ -157,22 +270,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
         >
           {currentModeLabel}
-          <ChevronDown size={14} />
         </button>
-
-        {hasSettings ? (
-          <button
-            type="button"
-            onClick={() => setIsSettingsOpen((current) => !current)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
-            style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-            aria-label={isSettingsOpen ? 'Hide settings' : 'Show settings'}
-          >
-            <Settings2 size={16} />
-          </button>
-        ) : (
-          <div className="h-10 w-10" />
-        )}
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -187,102 +285,6 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
             {primaryDisplay}
           </div>
         </section>
-
-        {clockConfig.mode === 'countdown' && isSettingsOpen ? (
-          <div
-            className="absolute inset-x-0 bottom-0 z-10 rounded-[1.5rem] border p-3 shadow-2xl backdrop-blur-xl"
-            style={{ borderColor: 'var(--surface-border)', background: 'color-mix(in srgb, var(--surface-3) 92%, transparent)' }}
-          >
-            <div className="grid grid-cols-4 gap-2">
-              {COUNTDOWN_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setCountdownDraftMinutes(Math.round(preset.valueMs / 60000));
-                    updateConfig({
-                      countdownDurationMs: preset.valueMs,
-                      countdownRunning: false,
-                      countdownTargetAt: null,
-                    });
-                  }}
-                  className="rounded-xl border px-2 py-2 text-xs font-bold transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
-                  style={{ borderColor: 'var(--surface-border)' }}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3">
-              <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                <span>Duration</span>
-                <span>{countdownDraftMinutes} min</span>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={60}
-                step={1}
-                value={countdownDraftMinutes}
-                onChange={(event) => {
-                  setCountdownDraftMinutes(Number(event.target.value));
-                }}
-                onPointerUp={() => updateConfig({
-                  countdownDurationMs: countdownDraftMinutes * 60 * 1000,
-                  countdownRunning: false,
-                  countdownTargetAt: null,
-                })}
-                onKeyUp={() => updateConfig({
-                  countdownDurationMs: countdownDraftMinutes * 60 * 1000,
-                  countdownRunning: false,
-                  countdownTargetAt: null,
-                })}
-                className="w-full accent-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)]"
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {clockConfig.mode === 'pomodoro' && isSettingsOpen ? (
-          <div
-            className="absolute inset-x-0 bottom-0 z-10 grid grid-cols-2 gap-3 rounded-[1.5rem] border p-3 shadow-2xl backdrop-blur-xl"
-            style={{ borderColor: 'var(--surface-border)', background: 'color-mix(in srgb, var(--surface-3) 92%, transparent)' }}
-          >
-            <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              Focus
-              <input
-                type="number"
-                min={1}
-                max={90}
-                value={clockConfig.pomodoroFocusMinutes}
-                onChange={(event) => updateConfig({
-                  pomodoroFocusMinutes: Math.max(1, Number(event.target.value) || 1),
-                  pomodoroRunning: false,
-                  pomodoroTargetAt: null,
-                  pomodoroPhase: 'focus',
-                })}
-                className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
-              />
-            </label>
-            <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              Break
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={clockConfig.pomodoroBreakMinutes}
-                onChange={(event) => updateConfig({
-                  pomodoroBreakMinutes: Math.max(1, Number(event.target.value) || 1),
-                  pomodoroRunning: false,
-                  pomodoroTargetAt: null,
-                  pomodoroPhase: 'focus',
-                })}
-                className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
-              />
-            </label>
-          </div>
-        ) : null}
       </div>
 
       {clockConfig.mode === 'countdown' ? (

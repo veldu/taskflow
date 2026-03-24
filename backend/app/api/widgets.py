@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_session
 from app.schemas.widget import WidgetCreate
 from app.schemas.widget import WidgetLayoutUpdate
+from app.schemas.widget import WidgetRename
 from app.schemas.widget import WidgetUpdateConfig
 from app.services.service_errors import ServiceNotFoundError
 from app.services import widget_service
@@ -37,6 +38,18 @@ async def update_widget_config(
 ):
     try:
         return await widget_service.update_widget_config(session, widget_id, data.config)
+    except ServiceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/{widget_id}")
+async def rename_widget(
+    widget_id: str,
+    data: WidgetRename,
+    session: AsyncSession = Depends(get_session)
+):
+    try:
+        return await widget_service.update_widget_name(session, widget_id, data.name)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

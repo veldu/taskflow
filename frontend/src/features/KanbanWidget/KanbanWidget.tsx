@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { KanbanTaskEntity, KanbanTaskTag, KanbanWidgetConfig } from '../../types/widget';
+import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { KanbanBoard } from './KanbanBoard';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
 import { TaskDetailsModal } from '../tasks/TaskDetailsModal';
+import { canToggleTaskCompletionForDefinition, isTaskCompletedForDefinition } from '../tasks/taskWorkflowUtils';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -12,11 +14,24 @@ interface KanbanWidgetProps {
   widgetId: string;
   config?: unknown;
   onConfigChange: (config: KanbanWidgetConfig) => void;
+  renderSettings?: boolean;
 }
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
+const COMPLETION_MODE_ITEMS: DropdownSelectItem[] = [
+  {
+    id: 'manual',
+    label: 'Manual',
+    description: 'The check marks the task as done without moving it to another column.',
+  },
+  {
+    id: 'workflow_terminal',
+    label: 'Workflow Terminal',
+    description: 'A task is considered completed when it enters a done-type column.',
+  },
+];
 
-export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange }) => {
+export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange, renderSettings = false }) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
   const boardConfigRef = useRef(boardConfig);
   const [selectedTask, setSelectedTask] = useState<KanbanTaskEntity | null>(null);
@@ -204,6 +219,47 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     void updateKanbanTask(taskId, widgetId, { title });
   };
 
+  const taskWorkflowDefinition = {
+    columns: boardConfig.columns,
+    columnOrder: boardConfig.columnOrder,
+    completionMode: boardConfig.completionMode ?? 'manual',
+  } as const;
+
+  const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
+    if (!canToggleTaskCompletionForDefinition(taskWorkflowDefinition)) {
+      return;
+    }
+
+    void updateKanbanTask(task.id, widgetId, { completed: !task.completed });
+  };
+
+  const handleChangeCompletionMode = (nextModeId: string) => {
+    const nextMode = nextModeId === 'workflow_terminal' ? 'workflow_terminal' : 'manual';
+    const previousDefinition = taskWorkflowDefinition;
+
+    commitConfig((prevConfig) => {
+      if ((prevConfig.completionMode ?? 'manual') === nextMode) {
+        return prevConfig;
+      }
+
+      return {
+        ...prevConfig,
+        completionMode: nextMode,
+      };
+    });
+
+    if (previousDefinition.completionMode === 'workflow_terminal' && nextMode === 'manual') {
+      for (const task of kanbanTasks) {
+        const derivedCompleted = isTaskCompletedForDefinition(task, previousDefinition);
+        if (task.completed === derivedCompleted) {
+          continue;
+        }
+
+        void updateKanbanTask(task.id, widgetId, { completed: derivedCompleted });
+      }
+    }
+  };
+
   const handleDeleteTask = (taskId: string) => {
     void deleteKanbanTask(taskId, widgetId);
   };
@@ -277,6 +333,32 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     return mergeKanbanTags(boardConfig.tagCatalog, taskTags);
   }, [boardConfig.tagCatalog, kanbanTasks]);
 
+  if (renderSettings) {
+    return (
+      <div className="space-y-3">
+        <div className="max-w-[17rem]">
+          <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+            Completion
+          </p>
+          <DropdownSelect
+            menuTitle="Completion Mode"
+            items={COMPLETION_MODE_ITEMS}
+            selectedId={boardConfig.completionMode ?? 'manual'}
+            onSelect={handleChangeCompletionMode}
+          />
+        </div>
+        <div
+          className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+        >
+          {boardConfig.completionMode === 'workflow_terminal'
+            ? 'The check becomes read-only and a task is considered completed when it is in a done column.'
+            : 'The check works as a Trello-style manual shortcut and does not depend on the workflow.'}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full">
       <KanbanBoard
@@ -289,6 +371,9 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
         onDeleteColumn={handleDeleteColumn}
         onCreateTask={handleCreateTask}
         onUpdateTask={handleUpdateTask}
+        onToggleTaskComplete={handleToggleTaskComplete}
+        isTaskCompleted={(task) => isTaskCompletedForDefinition(task, taskWorkflowDefinition)}
+        canToggleTaskComplete={() => canToggleTaskCompletionForDefinition(taskWorkflowDefinition)}
         onDeleteTask={handleDeleteTask}
         onOpenTaskDetails={setSelectedTask}
         onDragEnd={handleDragEnd}

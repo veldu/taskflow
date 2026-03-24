@@ -116,6 +116,25 @@ async def test_update_task_can_change_state_and_touch_timestamp():
 
 
 @pytest.mark.asyncio
+async def test_update_task_can_mark_completed():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        title="Old",
+        completed=False,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    session = _FakeSession(tasks={"task-1": task})
+
+    result = await task_service.update_task(session, "task-1", completed=True)
+
+    assert result.completed is True
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
 async def test_update_task_rejects_state_from_other_workflow():
     task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
     state = WorkflowState(id="done", workflow_id="wf-2", name="Done")

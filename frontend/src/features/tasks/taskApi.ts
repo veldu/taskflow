@@ -16,6 +16,7 @@ export const updateTaskRequest = async (
   payload: {
     title?: string;
     description?: string;
+    completed?: boolean;
     due_date?: string | null;
     tags?: KanbanTaskEntity['tags'];
     current_state_id?: string;

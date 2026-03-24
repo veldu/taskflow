@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { CalendarDays, GripVertical, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import type { KanbanTaskEntity } from '../../types/widget';
 import { getTagTextColor } from './kanbanUtils';
 import { htmlToPlainText, isRichTextHtmlEmpty } from '../../lib/richText';
@@ -51,8 +51,11 @@ interface KanbanTaskProps {
   columnId: string;
   index: number;
   onUpdateTask: (taskId: string, title: string) => void;
+  onToggleComplete: (task: KanbanTaskEntity) => void;
   onDeleteTask: (taskId: string) => void;
   onOpenDetails: (task: KanbanTaskEntity) => void;
+  isCompleted: boolean;
+  canToggleComplete: boolean;
 }
 
 export const KanbanTask: React.FC<KanbanTaskProps> = ({
@@ -60,8 +63,11 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   columnId,
   index,
   onUpdateTask,
+  onToggleComplete,
   onDeleteTask,
   onOpenDetails,
+  isCompleted,
+  canToggleComplete,
 }) => {
   const [draft, setDraft] = useState(task.title);
 
@@ -125,6 +131,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
       className={[
         KANBAN_TASK_CARD_CLASS,
         isOver ? KANBAN_TASK_CARD_ACTIVE_CLASS : KANBAN_TASK_CARD_IDLE_CLASS,
+        isCompleted ? 'opacity-85' : '',
       ].join(' ')}
     >
       <div className="mb-2 flex items-center gap-2">
@@ -147,15 +154,34 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
               (event.currentTarget as HTMLInputElement).blur();
             }
           }}
-          className="flex-1 bg-transparent text-sm font-medium leading-5 text-[var(--text-primary)] outline-none"
+          className={[
+            'min-w-0 flex-1 bg-transparent text-sm font-medium leading-5 text-[var(--text-primary)] outline-none',
+            isCompleted ? 'line-through opacity-70' : '',
+          ].join(' ')}
         />
-        <button
-          type="button"
-          onClick={() => onDeleteTask(task.id)}
-          className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
-        >
-          <Trash2 size={14} />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleComplete(task);
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            disabled={!canToggleComplete}
+            className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            title={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
+            aria-label={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
+          >
+            {isCompleted ? <Check size={15} /> : <Circle size={15} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteTask(task.id)}
+            className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       </div>
       {task.tags.length > 0 ? (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -175,7 +201,9 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         </div>
       ) : null}
       {!isRichTextHtmlEmpty(task.description) ? (
-        <p className="mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]">{descriptionPreview}</p>
+        <p className={['mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]', isCompleted ? 'opacity-70' : ''].join(' ')}>
+          {descriptionPreview}
+        </p>
       ) : null}
       <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
         <p>{new Date(task.created_at).toLocaleDateString()}</p>

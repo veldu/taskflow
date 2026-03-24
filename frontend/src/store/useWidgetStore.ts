@@ -21,6 +21,7 @@ type WidgetStore = {
   archiveWidget: (widgetId: string) => Promise<void>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
+  renameWidget: (widgetId: string, name: string) => Promise<void>;
   restoreWidget: (widgetId: string) => Promise<void>;
   flushPendingWidgetSaves: () => Promise<void>;
 };
@@ -131,6 +132,38 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       updateWidgetInDomainStore,
       reportWorkspaceError,
     );
+  },
+
+  renameWidget: async (widgetId, name) => {
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      return;
+    }
+
+    const previousWorkspaces = useWorkspaceStore.getState().workspaces;
+    const previousWidget = previousWorkspaces
+      .flatMap((workspace) => workspace.widgets)
+      .find((widget) => widget.id === widgetId);
+
+    if (!previousWidget || previousWidget.name === trimmedName) {
+      return;
+    }
+
+    useWorkspaceStore.setState({ error: undefined });
+    updateWidgetInDomainStore(widgetId, (widget) => ({ ...widget, name: trimmedName }));
+
+    try {
+      await apiRequest(`/widgets/${widgetId}`, {
+        method: 'PATCH',
+        body: { name: trimmedName },
+      });
+    } catch (error) {
+      console.error('Error renombrando widget', error);
+      useWorkspaceStore.setState({
+        workspaces: previousWorkspaces,
+        error: 'No se pudo renombrar el widget. Se ha restaurado el nombre anterior.',
+      });
+    }
   },
 
   restoreWidget: async (widgetId) => {

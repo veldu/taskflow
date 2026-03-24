@@ -72,6 +72,20 @@ async def update_widget_config(
     return widget
 
 
+async def update_widget_name(
+    session: AsyncSession,
+    widget_id: str,
+    name: str,
+) -> Widget:
+    widget = await get_widget_or_raise(session, widget_id)
+    widget.name = name
+    touch_widget(widget)
+    session.add(widget)
+    await session.commit()
+    await session.refresh(widget)
+    return widget
+
+
 async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any]:
     widget = await get_widget_or_raise(session, widget_id)
     widget.is_archived = False

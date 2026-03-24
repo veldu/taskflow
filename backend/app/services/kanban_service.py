@@ -428,6 +428,7 @@ async def update_task(
     task_id: str,
     title: Optional[str] = None,
     description: Optional[str] = None,
+    completed: Optional[bool] = None,
     due_date: Optional[date] = None,
     due_date_provided: bool = False,
     tags: Optional[List[Dict[str, str]]] = None,
@@ -444,6 +445,8 @@ async def update_task(
         task.title = clean_title
     if description is not None:
         task.description = description
+    if completed is not None:
+        task.completed = completed
     if due_date_provided:
         task.due_date = due_date
     if tags is not None:

@@ -37,6 +37,7 @@ export type KanbanStore = {
     patch: {
       title?: string;
       description?: string;
+      completed?: boolean;
       due_date?: string | null;
       tags?: KanbanTaskEntity['tags'];
       current_state_id?: string;
@@ -189,6 +190,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
       const metadataPatch = {
         title: patch.title,
         description: patch.description,
+        completed: patch.completed,
         due_date: patch.due_date,
         tags: patch.tags,
       };

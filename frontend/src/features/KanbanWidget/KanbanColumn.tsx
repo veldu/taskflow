@@ -23,6 +23,9 @@ interface KanbanColumnProps {
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
   onUpdateTask: (taskId: string, title: string) => void;
+  onToggleTaskComplete: (task: KanbanTaskEntity) => void;
+  isTaskCompleted: (task: KanbanTaskEntity) => boolean;
+  canToggleTaskComplete: (task: KanbanTaskEntity) => boolean;
   onDeleteTask: (taskId: string) => void;
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
 }
@@ -36,6 +39,9 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onDeleteColumn,
   onCreateTask,
   onUpdateTask,
+  onToggleTaskComplete,
+  isTaskCompleted,
+  canToggleTaskComplete,
   onDeleteTask,
   onOpenTaskDetails,
 }) => {
@@ -140,8 +146,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             columnId={column.id}
             index={index}
             onUpdateTask={onUpdateTask}
+            onToggleComplete={onToggleTaskComplete}
             onDeleteTask={onDeleteTask}
             onOpenDetails={onOpenTaskDetails}
+            isCompleted={isTaskCompleted(task)}
+            canToggleComplete={canToggleTaskComplete(task)}
           />
         ))}
       </div>
