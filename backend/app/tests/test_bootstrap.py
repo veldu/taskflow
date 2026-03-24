@@ -54,6 +54,8 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
             _FakeResult(rows=[(0, "id"), (1, "workspace_id")]),
             _FakeResult(),
             _FakeResult(),
+            _FakeResult(),
+            _FakeResult(),
         ]
     )
 
@@ -64,6 +66,8 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     assert executed_sql[1] == "ALTER TABLE kanbantask ADD COLUMN due_date DATE"
     assert executed_sql[2] == "PRAGMA table_info('task')"
     assert executed_sql[3] == "ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0"
+    assert executed_sql[4] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
+    assert executed_sql[5] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
 
 
 @pytest.mark.asyncio

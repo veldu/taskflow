@@ -1,6 +1,7 @@
 import { createDefaultChecklistConfig } from '../features/ChecklistWidget/checklistUtils';
 import { createDefaultClockConfig } from '../features/ClockWidget/clockUtils';
 import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
+import { createDefaultTrackerConfig } from '../features/TrackerWidget/trackerUtils';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
@@ -33,6 +34,10 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
     };
   }
 
+  if (type === 'tracker') {
+    return createDefaultTrackerConfig();
+  }
+
   return {};
 };
 
@@ -51,6 +56,10 @@ export const getDefaultWidgetName = (type: string): string => {
 
   if (type === 'task_list') {
     return 'Lista de Tareas';
+  }
+
+  if (type === 'tracker') {
+    return 'Tracker';
   }
 
   return 'Nueva Nota';

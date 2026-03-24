@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,7 @@ from app.services.kanban_service import (
     KanbanDomainError,
     create_task,
     delete_task,
+    get_workflow_presentation,
     list_allowed_transition_state_ids,
     list_tasks,
     move_task,
@@ -22,12 +25,22 @@ from app.services.kanban_service import (
 router = APIRouter()
 
 
-async def to_kanban_task_read(session: AsyncSession, task) -> KanbanTaskRead:
+async def to_kanban_task_read(session: AsyncSession, task, workflow_cache: Optional[dict[str, dict]] = None) -> KanbanTaskRead:
     allowed_transition_state_ids = await list_allowed_transition_state_ids(
         session,
         task.workflow_id,
         task.current_state_id,
     )
+    if workflow_cache is not None and task.workflow_id in workflow_cache:
+        workflow = workflow_cache[task.workflow_id]
+    else:
+        workflow = await get_workflow_presentation(
+            session,
+            task.workspace_id,
+            task.workflow_id,
+        )
+        if workflow_cache is not None:
+            workflow_cache[task.workflow_id] = workflow
     return KanbanTaskRead.model_validate(
         {
             "id": task.id,
@@ -42,6 +55,9 @@ async def to_kanban_task_read(session: AsyncSession, task) -> KanbanTaskRead:
             "completed": task.completed,
             "due_date": task.due_date,
             "tags": task.tags,
+            "estimate_minutes": task.estimate_minutes,
+            "tracked_minutes": task.tracked_minutes,
+            "workflow": workflow,
             "position": task.position,
             "created_at": task.created_at,
             "updated_at": task.updated_at,
@@ -56,7 +72,8 @@ async def get_kanban_tasks(
 ):
     try:
         tasks = await list_tasks(session, board_widget_id)
-        return KanbanTaskListResponse(tasks=[await to_kanban_task_read(session, task) for task in tasks])
+        workflow_cache: dict[str, dict] = {}
+        return KanbanTaskListResponse(tasks=[await to_kanban_task_read(session, task, workflow_cache) for task in tasks])
     except KanbanDomainError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

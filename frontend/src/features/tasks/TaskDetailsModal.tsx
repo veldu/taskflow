@@ -3,18 +3,16 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
-import type { KanbanColumn, KanbanTaskEntity, KanbanTaskTag } from '../../types/widget';
+import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 
 interface TaskDetailsModalProps {
   isOpen: boolean;
-  task: KanbanTaskEntity | null;
-  columns: Record<string, KanbanColumn>;
-  columnOrder?: string[];
+  task: TaskEntity | null;
   availableTags: KanbanTaskTag[];
   onClose: () => void;
-  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string }) => void;
+  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string; estimate_minutes: number | null }) => void;
 }
 
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
@@ -22,8 +20,6 @@ const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4
 export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   isOpen,
   task,
-  columns,
-  columnOrder = [],
   availableTags,
   onClose,
   onSave,
@@ -32,6 +28,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [stateId, setStateId] = useState('');
+  const [estimateMinutes, setEstimateMinutes] = useState('');
   const [tags, setTags] = useState<KanbanTaskTag[]>([]);
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
@@ -44,6 +41,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     setDescription(task.description);
     setDueDate(task.due_date ?? '');
     setStateId(task.current_state_id ?? task.column_id);
+    setEstimateMinutes(task.estimate_minutes === null ? '' : String(task.estimate_minutes));
     setTags(task.tags);
     setNewTagLabel('');
     setNewTagColor(TAG_COLORS[0]);
@@ -53,10 +51,11 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
     [availableTags, tags],
   );
-  const currentState = task ? columns[task.current_state_id] ?? columns[task.column_id] ?? null : null;
+  const workflowColumns = task?.workflow.columns ?? {};
+  const currentState = task ? workflowColumns[task.current_state_id] ?? workflowColumns[task.column_id] ?? null : null;
   const orderedStateIds = useMemo(
-    () => (columnOrder.length > 0 ? columnOrder : Object.keys(columns)).filter((columnId) => !!columns[columnId]),
-    [columnOrder, columns],
+    () => (task?.workflow.column_order ?? Object.keys(workflowColumns)).filter((columnId) => !!workflowColumns[columnId]),
+    [task?.workflow.column_order, workflowColumns],
   );
   const transitionTargets = useMemo(() => {
     if (!task) {
@@ -70,9 +69,9 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
     return orderedStateIds
       .filter((columnId) => !allowedIds || allowedIds.has(columnId))
-      .map((columnId) => columns[columnId])
-      .filter((column): column is KanbanColumn => column !== undefined);
-  }, [columns, orderedStateIds, task]);
+      .map((columnId) => workflowColumns[columnId])
+      .filter((column): column is TaskWorkflowState => column !== undefined);
+  }, [workflowColumns, orderedStateIds, task]);
   const transitionOptions = useMemo<DropdownSelectItem[]>(
     () => transitionTargets.map((column) => ({
       id: column.id,
@@ -224,6 +223,41 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
                 <div>
                   <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Estimate
+                  </label>
+                  <div
+                    className="flex items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
+                    <input
+                      type="number"
+                      min="0"
+                      step="5"
+                      value={estimateMinutes}
+                      onChange={(event) => setEstimateMinutes(event.target.value)}
+                      className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                      placeholder="No estimate"
+                    />
+                    <span className="text-xs font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                      min
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Tracked
+                  </label>
+                  <div
+                    className="rounded-[1.5rem] border p-4 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
+                    {task.tracked_minutes} min
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                     Tags
                   </label>
                   <div
@@ -336,6 +370,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     due_date: dueDate || null,
                     tags,
                     current_state_id: stateId || task.current_state_id,
+                    estimate_minutes: estimateMinutes.trim() === '' ? null : Number(estimateMinutes),
                   });
                   onClose();
                 }}

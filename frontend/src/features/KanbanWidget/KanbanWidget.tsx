@@ -4,11 +4,11 @@ import type { KanbanTaskEntity, KanbanTaskTag, KanbanWidgetConfig } from '../../
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { KanbanBoard } from './KanbanBoard';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
-import { TaskDetailsModal } from '../tasks/TaskDetailsModal';
 import { canToggleTaskCompletionForDefinition, isTaskCompletedForDefinition } from '../tasks/taskWorkflowUtils';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 
 interface KanbanWidgetProps {
   widgetId: string;
@@ -34,8 +34,8 @@ const COMPLETION_MODE_ITEMS: DropdownSelectItem[] = [
 export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange, renderSettings = false }) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
   const boardConfigRef = useRef(boardConfig);
-  const [selectedTask, setSelectedTask] = useState<KanbanTaskEntity | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const isLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
@@ -55,16 +55,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   useEffect(() => {
     boardConfigRef.current = boardConfig;
   }, [boardConfig]);
-
-  useEffect(() => {
-    if (!selectedTask) {
-      return;
-    }
-    const nextSelectedTask = kanbanTasks.find((task) => task.id === selectedTask.id) ?? null;
-    if (nextSelectedTask !== selectedTask) {
-      setSelectedTask(nextSelectedTask);
-    }
-  }, [kanbanTasks, selectedTask]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -264,11 +254,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     void deleteKanbanTask(taskId, widgetId);
   };
 
-  const handleSaveTaskDetails = (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string }) => {
-    syncTagCatalog(patch.tags);
-    void updateKanbanTask(taskId, widgetId, patch);
-  };
-
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over) {
       return;
@@ -375,17 +360,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
         isTaskCompleted={(task) => isTaskCompletedForDefinition(task, taskWorkflowDefinition)}
         canToggleTaskComplete={() => canToggleTaskCompletionForDefinition(taskWorkflowDefinition)}
         onDeleteTask={handleDeleteTask}
-        onOpenTaskDetails={setSelectedTask}
+        onOpenTaskDetails={(task) => openTaskDetails(task.id)}
         onDragEnd={handleDragEnd}
-      />
-      <TaskDetailsModal
-        isOpen={selectedTask !== null}
-        task={selectedTask}
-        columns={boardConfig.columns}
-        columnOrder={boardConfig.columnOrder}
-        availableTags={availableTags}
-        onClose={() => setSelectedTask(null)}
-        onSave={handleSaveTaskDetails}
       />
     </div>
   );

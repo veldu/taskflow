@@ -11,23 +11,23 @@ import {
   upsertKanbanTask,
 } from '../features/KanbanWidget/kanbanStoreHelpers';
 import { updateTaskRequest } from '../features/tasks/taskApi';
-import type { KanbanTaskEntity } from '../types/widget';
+import type { TaskEntity } from '../types/widget';
 import { useTaskStore } from './useTaskStore';
 
 export type KanbanStore = {
-  kanbanTasksByBoard: Record<string, KanbanTaskEntity[]>;
+  kanbanTasksByBoard: Record<string, TaskEntity[]>;
   kanbanTasksLoadingByBoard: Record<string, boolean>;
   kanbanTasksLoadedByBoard: Record<string, boolean>;
   clearKanbanCache: () => void;
   removeKanbanBoardCache: (boardId: string) => void;
   resetKanbanCachePreservingRequestVersions: () => {
-    kanbanTasksByBoard: Record<string, KanbanTaskEntity[]>;
+    kanbanTasksByBoard: Record<string, TaskEntity[]>;
     kanbanTasksLoadingByBoard: Record<string, boolean>;
     kanbanTasksLoadedByBoard: Record<string, boolean>;
   };
   setKanbanTasksForBoard: (
     boardId: string,
-    updater: (tasks: KanbanTaskEntity[]) => KanbanTaskEntity[],
+    updater: (tasks: TaskEntity[]) => TaskEntity[],
   ) => void;
   loadKanbanTasks: (boardId: string, force?: boolean) => Promise<void>;
   createKanbanTask: (boardId: string, columnId: string) => Promise<void>;
@@ -39,8 +39,10 @@ export type KanbanStore = {
       description?: string;
       completed?: boolean;
       due_date?: string | null;
-      tags?: KanbanTaskEntity['tags'];
+      tags?: TaskEntity['tags'];
       current_state_id?: string;
+      estimate_minutes?: number | null;
+      tracked_minutes?: number;
     },
   ) => Promise<void>;
   moveKanbanTask: (
@@ -57,7 +59,7 @@ const kanbanRequestVersionByBoard = new Map<string, number>();
 export const useKanbanStore = create<KanbanStore>()((set, get) => {
   const setKanbanTasksForBoard = (
     boardId: string,
-    updater: (tasks: KanbanTaskEntity[]) => KanbanTaskEntity[],
+    updater: (tasks: TaskEntity[]) => TaskEntity[],
   ) => {
     set((state) => ({
       kanbanTasksByBoard: {
@@ -193,10 +195,12 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
         completed: patch.completed,
         due_date: patch.due_date,
         tags: patch.tags,
+        estimate_minutes: patch.estimate_minutes,
+        tracked_minutes: patch.tracked_minutes,
       };
       const hasMetadataChanges = Object.values(metadataPatch).some((value) => value !== undefined);
 
-      const optimisticTask: KanbanTaskEntity = {
+      const optimisticTask: TaskEntity = {
         ...targetTask,
         ...patch,
         column_id: nextStateId,
@@ -208,7 +212,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
       useTaskStore.getState().upsertTaskInWorkspace(targetTask.workspace_id, optimisticTask);
 
       try {
-        let serverTask: KanbanTaskEntity = optimisticTask;
+        let serverTask: TaskEntity = optimisticTask;
 
         if (isStateChange) {
           const targetIndex = previousTasks.filter((task) => task.id !== taskId && task.column_id === nextStateId).length;

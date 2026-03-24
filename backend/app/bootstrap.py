@@ -40,6 +40,16 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             )
             logger.info("Migración SQLite: añadida columna task.completed.")
 
+        if "estimate_minutes" not in task_columns:
+            await conn.execute(text("ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"))
+            logger.info("Migración SQLite: añadida columna task.estimate_minutes.")
+
+        if "tracked_minutes" not in task_columns:
+            await conn.execute(
+                text("ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0")
+            )
+            logger.info("Migración SQLite: añadida columna task.tracked_minutes.")
+
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
     async_session = sessionmaker(

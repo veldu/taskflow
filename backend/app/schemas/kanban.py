@@ -11,6 +11,20 @@ class KanbanTaskTag(BaseModel):
     color: str
 
 
+class KanbanTaskWorkflowStateRead(BaseModel):
+    id: str
+    title: str
+    color: str
+    kind: str
+
+
+class KanbanTaskWorkflowRead(BaseModel):
+    id: str
+    column_order: List[str]
+    columns: dict[str, KanbanTaskWorkflowStateRead]
+    completion_mode: str = "manual"
+
+
 class KanbanTaskRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -26,6 +40,9 @@ class KanbanTaskRead(BaseModel):
     completed: bool = False
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
+    estimate_minutes: Optional[int] = None
+    tracked_minutes: int = 0
+    workflow: KanbanTaskWorkflowRead
     position: int
     created_at: datetime
     updated_at: datetime

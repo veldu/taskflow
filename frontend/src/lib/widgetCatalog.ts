@@ -1,4 +1,4 @@
-import { Clock3, FileText, KanbanSquare, ListChecks, Rows3 } from 'lucide-react';
+import { Clock3, FileText, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -49,6 +49,14 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Browse the same tasks in a compact list with quick state changes.',
     icon: Rows3,
     defaultWidth: 720,
+    defaultHeight: 620
+  },
+  {
+    type: 'tracker',
+    title: 'Tracker',
+    description: 'Focus on one active task, run a timer and log time quickly.',
+    icon: Timer,
+    defaultWidth: 420,
     defaultHeight: 620
   }
 ];

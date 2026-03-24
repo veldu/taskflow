@@ -1,15 +1,15 @@
 import { apiRequest } from '../../lib/apiClient';
-import type { KanbanTaskEntity } from '../../types/widget';
+import type { TaskEntity } from '../../types/widget';
 
 type WorkspaceTaskListResponse = {
-  tasks: KanbanTaskEntity[];
+  tasks: TaskEntity[];
 };
 
-export const fetchWorkspaceTasks = async (workspaceId: string): Promise<KanbanTaskEntity[]> =>
+export const fetchWorkspaceTasks = async (workspaceId: string): Promise<TaskEntity[]> =>
   (await apiRequest<WorkspaceTaskListResponse>(`/tasks/workspaces/${workspaceId}`)).tasks;
 
-export const fetchTaskRequest = async (taskId: string): Promise<KanbanTaskEntity> =>
-  apiRequest<KanbanTaskEntity>(`/tasks/${taskId}`);
+export const fetchTaskRequest = async (taskId: string): Promise<TaskEntity> =>
+  apiRequest<TaskEntity>(`/tasks/${taskId}`);
 
 export const updateTaskRequest = async (
   taskId: string,
@@ -18,11 +18,13 @@ export const updateTaskRequest = async (
     description?: string;
     completed?: boolean;
     due_date?: string | null;
-    tags?: KanbanTaskEntity['tags'];
+    tags?: TaskEntity['tags'];
     current_state_id?: string;
+    estimate_minutes?: number | null;
+    tracked_minutes?: number;
   },
-): Promise<KanbanTaskEntity> =>
-  apiRequest<KanbanTaskEntity>(`/tasks/${taskId}`, {
+): Promise<TaskEntity> =>
+  apiRequest<TaskEntity>(`/tasks/${taskId}`, {
     method: 'PATCH',
     body: payload,
   });

@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Check, Circle } from 'lucide-react';
-import type { KanbanTaskEntity, KanbanTaskTag, TaskListWidgetConfig, WidgetInstance } from '../../types/widget';
+import type { KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useKanbanStore } from '../../store/useKanbanStore';
-import { TaskDetailsModal } from '../tasks/TaskDetailsModal';
-import { canToggleTaskCompletion, getWorkflowColumnsForTask, getWorkflowDefinitionForTask, isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import { canToggleTaskCompletion, getWorkflowColumnsForTask, isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 
 interface TaskListWidgetProps {
   widgetId: string;
@@ -20,10 +20,6 @@ const DEFAULT_CONFIG: TaskListWidgetConfig = {
 };
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
-const EMPTY_TAGS: KanbanTaskTag[] = [];
-const EMPTY_COLUMNS: Record<string, never> = {};
-const EMPTY_COLUMN_ORDER: string[] = [];
-
 const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfig => {
   if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
     return DEFAULT_CONFIG;
@@ -40,13 +36,13 @@ const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfig => {
 const stripHtml = (value: string): string =>
   value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-const getStateLabel = (task: KanbanTaskEntity, widgets: WidgetInstance[]): string => {
-  const columns = getWorkflowColumnsForTask(task, widgets);
+const getStateLabel = (task: KanbanTaskEntity): string => {
+  const columns = getWorkflowColumnsForTask(task);
   return columns[task.current_state_id]?.title ?? 'State';
 };
 
-const getStateColor = (task: KanbanTaskEntity, widgets: WidgetInstance[]): string => {
-  const columns = getWorkflowColumnsForTask(task, widgets);
+const getStateColor = (task: KanbanTaskEntity): string => {
+  const columns = getWorkflowColumnsForTask(task);
   return columns[task.current_state_id]?.color ?? '#94a3b8';
 };
 
@@ -87,10 +83,10 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const workspace = workspaces.find((item) => item.id === activeWorkspaceId) ?? null;
+  const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
   const updateTask = useTaskStore((state) => state.updateTask);
   const loadKanbanTasks = useKanbanStore((state) => state.loadKanbanTasks);
-  const [selectedTask, setSelectedTask] = useState<KanbanTaskEntity | null>(null);
   const workspaceTasks = activeWorkspaceId ? (tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS;
 
   const kanbanBoards = useMemo(
@@ -105,7 +101,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
 
     const visibleTasks = taskListConfig.showCompleted
       ? allTasks
-      : allTasks.filter((task) => !isTaskCompleted(task, workspace?.widgets ?? []));
+      : allTasks.filter((task) => !isTaskCompleted(task));
 
     return [...visibleTasks].sort((left, right) => {
       if (left.due_date && right.due_date && left.due_date !== right.due_date) {
@@ -119,23 +115,14 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
       }
       return right.updated_at.localeCompare(left.updated_at);
     });
-  }, [taskListConfig.boardId, taskListConfig.showCompleted, workspace?.widgets, workspaceTasks]);
-
-  const handleSaveTask = (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string }) => {
-    if (!activeWorkspaceId || !selectedTask) {
-      return;
-    }
-    void updateTask(activeWorkspaceId, taskId, patch).then(async () => {
-      await loadKanbanTasks(selectedTask.board_widget_id, true);
-    });
-  };
+  }, [taskListConfig.boardId, taskListConfig.showCompleted, workspaceTasks]);
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
     if (!activeWorkspaceId) {
       return;
     }
 
-    if (!canToggleTaskCompletion(task, workspace?.widgets ?? [])) {
+    if (!canToggleTaskCompletion(task)) {
       return;
     }
 
@@ -143,19 +130,6 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
       await loadKanbanTasks(task.board_widget_id, true);
     });
   };
-
-  const selectedTaskColumns = useMemo(
-    () => (selectedTask ? getWorkflowColumnsForTask(selectedTask, workspace?.widgets ?? []) : EMPTY_COLUMNS),
-    [selectedTask, workspace?.widgets],
-  );
-  const selectedTaskColumnOrder = useMemo(
-    () => (selectedTask ? getWorkflowDefinitionForTask(selectedTask, workspace?.widgets ?? []).columnOrder : EMPTY_COLUMN_ORDER),
-    [selectedTask, workspace?.widgets],
-  );
-  const availableTags = useMemo(
-    () => filteredTasks.flatMap((task) => task.tags),
-    [filteredTasks],
-  );
 
   if (!workspace || !activeWorkspaceId) {
     return null;
@@ -198,11 +172,11 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
           </div>
         ) : (
           filteredTasks.map((task) => {
-            const stateColor = getStateColor(task, workspace.widgets);
-            const stateLabel = getStateLabel(task, workspace.widgets);
+            const stateColor = getStateColor(task);
+            const stateLabel = getStateLabel(task);
             const boardName = kanbanBoards.find((board) => board.id === task.board_widget_id)?.name ?? 'Board';
-            const completed = isTaskCompleted(task, workspace.widgets);
-            const canToggleCompleted = canToggleTaskCompletion(task, workspace.widgets);
+            const completed = isTaskCompleted(task);
+            const canToggleCompleted = canToggleTaskCompletion(task);
             const dueDateMeta = getDueDateMeta(task.due_date);
             return (
               <div
@@ -225,7 +199,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedTask(task)}
+                  onClick={() => openTaskDetails(task.id)}
                   className="block min-w-0 flex-1 text-left"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -282,15 +256,6 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
         )}
       </div>
 
-      <TaskDetailsModal
-        isOpen={selectedTask !== null}
-        task={selectedTask}
-        columns={selectedTaskColumns}
-        columnOrder={selectedTaskColumnOrder}
-        availableTags={availableTags.length > 0 ? availableTags : EMPTY_TAGS}
-        onClose={() => setSelectedTask(null)}
-        onSave={handleSaveTask}
-      />
     </div>
   );
 };

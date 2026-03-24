@@ -113,8 +113,13 @@ def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
     tag_catalog = normalize_tag_catalog(raw_config.get("tagCatalog"))
 
     return {
-        "version": 4,
+        "version": 5,
         "workflowId": normalized_workflow_id,
+        "completionMode": (
+            "workflow_terminal"
+            if raw_config.get("completionMode") == "workflow_terminal"
+            else "manual"
+        ),
         "columnOrder": column_order,
         "columns": columns,
         "tagCatalog": tag_catalog,
@@ -244,6 +249,55 @@ async def list_allowed_transition_state_ids(
         )
     )
     return list(result.scalars().all())
+
+
+async def get_workflow_presentation(
+    session: AsyncSession,
+    workspace_id: str,
+    workflow_id: str,
+) -> Dict[str, Any]:
+    states_result = await session.execute(
+        select(WorkflowState)
+        .where(WorkflowState.workflow_id == workflow_id)
+        .order_by(WorkflowState.position.asc(), WorkflowState.created_at.asc())
+    )
+    states = list(states_result.scalars().all())
+    columns = {
+        state.id: {
+            "id": state.id,
+            "title": state.name,
+            "color": state.color,
+            "kind": state.category,
+        }
+        for state in states
+    }
+    column_order = [state.id for state in states]
+
+    widgets_result = await session.execute(
+        select(Widget).where(
+            Widget.workspace_id == workspace_id,
+            Widget.type == "kanban",
+            Widget.is_archived == False,  # noqa: E712
+        )
+    )
+    boards = list(widgets_result.scalars().all())
+    completion_mode = "manual"
+    for board in boards:
+        if get_board_workflow_id(board) == workflow_id:
+            config = normalize_board_config(board.config)
+            completion_mode = (
+                "workflow_terminal"
+                if config.get("completionMode") == "workflow_terminal"
+                else "manual"
+            )
+            break
+
+    return {
+        "id": workflow_id,
+        "column_order": column_order,
+        "columns": columns,
+        "completion_mode": completion_mode,
+    }
 
 
 async def can_transition_to(

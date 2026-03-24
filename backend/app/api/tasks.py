@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,12 +12,23 @@ from app.services import task_service
 router = APIRouter()
 
 
-async def to_task_read(session: AsyncSession, task) -> TaskRead:
+async def to_task_read(session: AsyncSession, task, workflow_cache: Optional[dict[str, dict]] = None) -> TaskRead:
     allowed_transition_state_ids = await kanban_service.list_allowed_transition_state_ids(
         session,
         task.workflow_id,
         task.current_state_id,
     )
+    if workflow_cache is not None and task.workflow_id in workflow_cache:
+        workflow = workflow_cache[task.workflow_id]
+    else:
+        workflow = await kanban_service.get_workflow_presentation(
+            session,
+            task.workspace_id,
+            task.workflow_id,
+        )
+        if workflow_cache is not None:
+            workflow_cache[task.workflow_id] = workflow
+
     return TaskRead.model_validate(
         {
             "id": task.id,
@@ -30,6 +43,9 @@ async def to_task_read(session: AsyncSession, task) -> TaskRead:
             "completed": task.completed,
             "due_date": task.due_date,
             "tags": task.tags,
+            "estimate_minutes": task.estimate_minutes,
+            "tracked_minutes": task.tracked_minutes,
+            "workflow": workflow,
             "position": task.position,
             "created_at": task.created_at,
             "updated_at": task.updated_at,
@@ -43,7 +59,8 @@ async def list_tasks_for_workspace(
     session: AsyncSession = Depends(get_session),
 ):
     tasks = await task_service.list_workspace_tasks(session, workspace_id)
-    return TaskListResponse(tasks=[await to_task_read(session, task) for task in tasks])
+    workflow_cache: dict[str, dict] = {}
+    return TaskListResponse(tasks=[await to_task_read(session, task, workflow_cache) for task in tasks])
 
 
 @router.get("/{task_id}", response_model=TaskRead)
@@ -75,6 +92,8 @@ async def update_task(
             due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
             current_state_id=data.current_state_id,
+            estimate_minutes=data.estimate_minutes,
+            tracked_minutes=data.tracked_minutes,
         )
         return await to_task_read(session, task)
     except ServiceNotFoundError as exc:

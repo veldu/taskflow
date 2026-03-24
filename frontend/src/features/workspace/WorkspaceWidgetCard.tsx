@@ -11,6 +11,7 @@ import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
+import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
 
 interface WorkspaceWidgetCardProps {
   widget: WidgetInstance;
@@ -65,6 +66,16 @@ const renderWidgetContent = (
   if (widget.type === 'task_list') {
     return (
       <TaskListWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'tracker') {
+    return (
+      <TrackerWidget
         widgetId={widget.id}
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
@@ -144,7 +155,7 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
         dragControls={controls}
         dragListener={false}
         dragMomentum={false}
-        dragElastic={0.1}
+        dragElastic={0}
         dragPropagation={false}
         initial={false}
         onPointerDownCapture={() => setFocusedWidgetId(widget.id)}

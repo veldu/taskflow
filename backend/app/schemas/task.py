@@ -7,6 +7,20 @@ from pydantic.config import ConfigDict
 from app.schemas.kanban import KanbanTaskTag
 
 
+class TaskWorkflowStateRead(BaseModel):
+    id: str
+    title: str
+    color: str
+    kind: str
+
+
+class TaskWorkflowRead(BaseModel):
+    id: str
+    column_order: List[str]
+    columns: dict[str, TaskWorkflowStateRead]
+    completion_mode: str = "manual"
+
+
 class TaskRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -22,6 +36,9 @@ class TaskRead(BaseModel):
     completed: bool = False
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
+    estimate_minutes: Optional[int] = None
+    tracked_minutes: int = 0
+    workflow: TaskWorkflowRead
     position: int
     created_at: datetime
     updated_at: datetime
@@ -34,6 +51,8 @@ class TaskUpdate(BaseModel):
     due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
     current_state_id: Optional[str] = None
+    estimate_minutes: Optional[int] = Field(default=None, ge=0)
+    tracked_minutes: Optional[int] = Field(default=None, ge=0)
 
 
 class TaskListResponse(BaseModel):

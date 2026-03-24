@@ -97,6 +97,8 @@ class Task(SQLModel, table=True):
     completed: bool = Field(default=False, index=True)
     due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    estimate_minutes: Optional[int] = Field(default=None)
+    tracked_minutes: int = Field(default=0)
     position: int = Field(default=1000, index=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)

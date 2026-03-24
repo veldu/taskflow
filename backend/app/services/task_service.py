@@ -40,6 +40,8 @@ async def update_task(
     due_date_provided: bool = False,
     tags: Optional[list[dict[str, str]]] = None,
     current_state_id: Optional[str] = None,
+    estimate_minutes: Optional[int] = None,
+    tracked_minutes: Optional[int] = None,
 ) -> Task:
     task = await get_task_or_raise(session, task_id)
 
@@ -60,6 +62,12 @@ async def update_task(
 
     if tags is not None:
         task.tags = tags
+
+    if estimate_minutes is not None:
+        task.estimate_minutes = estimate_minutes
+
+    if tracked_minutes is not None:
+        task.tracked_minutes = tracked_minutes
 
     if current_state_id is not None:
         next_state = await session.get(WorkflowState, current_state_id)

@@ -135,6 +135,31 @@ async def test_update_task_can_mark_completed():
 
 
 @pytest.mark.asyncio
+async def test_update_task_can_store_estimate_and_tracked_minutes():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        estimate_minutes=None,
+        tracked_minutes=0,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    session = _FakeSession(tasks={"task-1": task})
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        estimate_minutes=45,
+        tracked_minutes=20,
+    )
+
+    assert result.estimate_minutes == 45
+    assert result.tracked_minutes == 20
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
 async def test_update_task_rejects_state_from_other_workflow():
     task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
     state = WorkflowState(id="done", workflow_id="wf-2", name="Done")

@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/types/widget.ts
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -24,7 +24,21 @@ export interface KanbanTaskTag {
   color: string;
 }
 
-export interface KanbanTaskEntity {
+export interface TaskWorkflowState {
+  id: string;
+  title: string;
+  color: string;
+  kind: 'pending' | 'active' | 'done' | 'cancelled';
+}
+
+export interface TaskWorkflow {
+  id: string;
+  column_order: string[];
+  columns: Record<string, TaskWorkflowState>;
+  completion_mode: KanbanCompletionMode;
+}
+
+export interface TaskEntity {
   id: string;
   workspace_id: string;
   board_widget_id: string;
@@ -38,10 +52,15 @@ export interface KanbanTaskEntity {
   completed: boolean;
   due_date: string | null;
   tags: KanbanTaskTag[];
+  estimate_minutes: number | null;
+  tracked_minutes: number;
+  workflow: TaskWorkflow;
   position: number;
   created_at: string;
   updated_at: string;
 }
+
+export type KanbanTaskEntity = TaskEntity;
 
 export type KanbanCompletionMode = 'manual' | 'workflow_terminal';
 
@@ -77,6 +96,10 @@ export interface TaskListWidgetConfig {
   version: 1;
   boardId: string | null;
   showCompleted: boolean;
+}
+
+export interface TrackerWidgetConfig {
+  version: 1;
 }
 
 export type ClockMode = 'current_time' | 'countdown' | 'stopwatch' | 'pomodoro';

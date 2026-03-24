@@ -1,24 +1,24 @@
 import { create } from 'zustand';
 import { fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
-import type { KanbanTaskEntity } from '../types/widget';
+import type { TaskEntity } from '../types/widget';
 
-const upsertTask = (tasks: KanbanTaskEntity[], nextTask: KanbanTaskEntity): KanbanTaskEntity[] => {
+const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => {
   const filtered = tasks.filter((task) => task.id !== nextTask.id);
   filtered.push(nextTask);
   return filtered.sort((left, right) => right.updated_at.localeCompare(left.updated_at));
 };
 
-const removeTask = (tasks: KanbanTaskEntity[], taskId: string): KanbanTaskEntity[] =>
+const removeTask = (tasks: TaskEntity[], taskId: string): TaskEntity[] =>
   tasks.filter((task) => task.id !== taskId);
 
 type TaskStore = {
-  tasksByWorkspace: Record<string, KanbanTaskEntity[]>;
+  tasksByWorkspace: Record<string, TaskEntity[]>;
   tasksLoadingByWorkspace: Record<string, boolean>;
   tasksLoadedByWorkspace: Record<string, boolean>;
   clearTaskCache: () => void;
   removeWorkspaceTaskCache: (workspaceId: string) => void;
   loadWorkspaceTasks: (workspaceId: string, force?: boolean) => Promise<void>;
-  upsertTaskInWorkspace: (workspaceId: string, task: KanbanTaskEntity) => void;
+  upsertTaskInWorkspace: (workspaceId: string, task: TaskEntity) => void;
   removeTaskFromWorkspace: (workspaceId: string, taskId: string) => void;
   updateTask: (
     workspaceId: string,
@@ -28,8 +28,10 @@ type TaskStore = {
       description?: string;
       completed?: boolean;
       due_date?: string | null;
-      tags?: KanbanTaskEntity['tags'];
+      tags?: TaskEntity['tags'];
       current_state_id?: string;
+      estimate_minutes?: number | null;
+      tracked_minutes?: number;
     },
   ) => Promise<void>;
 };
@@ -143,7 +145,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       return;
     }
 
-    const optimisticTask: KanbanTaskEntity = {
+    const optimisticTask: TaskEntity = {
       ...targetTask,
       ...patch,
       column_id: patch.current_state_id ?? targetTask.column_id,
@@ -159,7 +161,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
     try {
       const updatedTask = await updateTaskRequest(taskId, patch);
-      const normalizedTask: KanbanTaskEntity = {
+      const normalizedTask: TaskEntity = {
         ...updatedTask,
         column_id: updatedTask.current_state_id,
       };

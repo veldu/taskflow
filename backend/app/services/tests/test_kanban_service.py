@@ -55,8 +55,9 @@ def test_normalize_board_config_preserves_tag_catalog_under_v2_contract():
         }
     )
 
-    assert config["version"] == 4
+    assert config["version"] == 5
     assert config["workflowId"] is None
+    assert config["completionMode"] == "manual"
     assert config["columnOrder"] == ["col-1"]
     assert config["columns"]["col-1"]["title"] == "Todo"
     assert config["columns"]["col-1"]["color"] == "#94a3b8"

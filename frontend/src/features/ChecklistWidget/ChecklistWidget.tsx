@@ -20,7 +20,6 @@ interface ChecklistWidgetSettingsProps {
 }
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
-const EMPTY_WIDGETS: ReturnType<typeof useWorkspaceStore.getState>['workspaces'][number]['widgets'] = [];
 
 const isTaskDueToday = (task: KanbanTaskEntity): boolean => {
   if (!task.due_date) {
@@ -78,11 +77,6 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
   const checklistConfig = useMemo(() => normalizeChecklistConfig(config), [config]);
   const [newItemLabel, setNewItemLabel] = useState('');
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
-  const workspaceWidgets = useMemo(
-    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? EMPTY_WIDGETS,
-    [activeWorkspaceId, workspaces],
-  );
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
   const updateTask = useTaskStore((state) => state.updateTask);
@@ -109,7 +103,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
 
   const totalItems = checklistConfig.items.length + todayTasks.length;
   const completedItems = checklistConfig.items.filter((item) => item.completed).length
-    + todayTasks.filter((task) => isTaskCompleted(task, workspaceWidgets)).length;
+    + todayTasks.filter((task) => isTaskCompleted(task)).length;
   const completionRatio = totalItems > 0 ? completedItems / totalItems : 0;
 
   const updateItems = (
@@ -241,7 +235,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                   Due Today
                 </div>
                 {todayTasks.map((task) => {
-                  const completed = isTaskCompleted(task, workspaceWidgets);
+                  const completed = isTaskCompleted(task);
                   return (
                     <div
                       key={task.id}

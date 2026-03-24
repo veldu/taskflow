@@ -6,6 +6,7 @@ import { Trash2 } from 'lucide-react';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
+import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost';
 import { AlertModal } from '../ui/AlertModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
@@ -139,6 +140,8 @@ export const MainLayout = () => {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />
+
+      <TaskDetailsModalHost />
 
       {/* --- TOAST DE UNDO (SOFT DELETE) --- */}
       <AnimatePresence>
