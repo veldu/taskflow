@@ -4,7 +4,6 @@ import type { TaskEntity, TrackerWidgetConfig } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
-import { useKanbanStore } from '../../store/useKanbanStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
@@ -21,7 +20,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const updateTask = useTaskStore((state) => state.updateTask);
-  const loadKanbanTasks = useKanbanStore((state) => state.loadKanbanTasks);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
@@ -82,9 +80,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
     await updateTask(activeWorkspaceId, activeTask.id, {
       tracked_minutes: activeTask.tracked_minutes + minutesToAdd,
     });
-    if (activeTask.board_widget_id) {
-      await loadKanbanTasks(activeTask.board_widget_id, true);
-    }
   };
 
   const handlePause = async () => {

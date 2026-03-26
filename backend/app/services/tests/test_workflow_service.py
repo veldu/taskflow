@@ -101,6 +101,11 @@ async def test_create_workflow_persists_new_reusable_workflow():
     assert workflow.workspace_id == "ws-1"
     assert workflow.name == "Product Roadmap"
     assert session.commits == 1
+    created_states = [instance for instance in session.added if isinstance(instance, WorkflowState)]
+    created_transitions = [instance for instance in session.added if isinstance(instance, WorkflowTransition)]
+    assert len(created_states) == 2
+    assert [state.name for state in sorted(created_states, key=lambda item: item.position)] == ["To Do", "In Progress"]
+    assert len(created_transitions) == 2
 
 
 @pytest.mark.asyncio

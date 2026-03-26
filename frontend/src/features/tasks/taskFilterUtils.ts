@@ -3,6 +3,7 @@ import { isTaskCompleted } from './taskWorkflowUtils';
 
 export const createDefaultTaskFilters = (): TaskFilterConfig => ({
   workflowIds: [],
+  taskTypeIds: [],
   stateIds: [],
   tagIds: [],
   completion: 'all',
@@ -66,6 +67,10 @@ export const applyTaskFilters = (
   filters: TaskFilterConfig,
 ): TaskEntity[] => tasks.filter((task) => {
   if (filters.workflowIds.length > 0 && !filters.workflowIds.includes(task.workflow_id)) {
+    return false;
+  }
+
+  if (filters.taskTypeIds.length > 0 && (!task.task_type_id || !filters.taskTypeIds.includes(task.task_type_id))) {
     return false;
   }
 

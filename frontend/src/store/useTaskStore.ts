@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
+import { createTaskRequest, fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
 import type { TaskEntity } from '../types/widget';
 
 const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => {
@@ -20,6 +20,18 @@ type TaskStore = {
   loadWorkspaceTasks: (workspaceId: string, force?: boolean) => Promise<void>;
   upsertTaskInWorkspace: (workspaceId: string, task: TaskEntity) => void;
   removeTaskFromWorkspace: (workspaceId: string, taskId: string) => void;
+  createTask: (
+    workspaceId: string,
+    payload: {
+      title: string;
+      description?: string;
+      due_date?: string | null;
+      tags?: TaskEntity['tags'];
+      workflow_id?: string | null;
+      task_type_id?: string | null;
+      estimate_minutes?: number | null;
+    },
+  ) => Promise<TaskEntity>;
   updateTask: (
     workspaceId: string,
     taskId: string,
@@ -30,6 +42,7 @@ type TaskStore = {
       due_date?: string | null;
       tags?: TaskEntity['tags'];
       current_state_id?: string;
+      task_type_id?: string | null;
       estimate_minutes?: number | null;
       tracked_minutes?: number;
     },
@@ -138,6 +151,25 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
   },
 
+  createTask: async (workspaceId, payload) => {
+    const createdTask = await createTaskRequest(workspaceId, payload);
+    const normalizedTask: TaskEntity = {
+      ...createdTask,
+      column_id: createdTask.current_state_id,
+    };
+    set((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], normalizedTask),
+      },
+      tasksLoadedByWorkspace: {
+        ...state.tasksLoadedByWorkspace,
+        [workspaceId]: true,
+      },
+    }));
+    return normalizedTask;
+  },
+
   updateTask: async (workspaceId, taskId, patch) => {
     const previousTasks = get().tasksByWorkspace[workspaceId] ?? [];
     const targetTask = previousTasks.find((task) => task.id === taskId);
@@ -150,6 +182,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       ...patch,
       column_id: patch.current_state_id ?? targetTask.column_id,
       current_state_id: patch.current_state_id ?? targetTask.current_state_id,
+      task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
       updated_at: new Date().toISOString(),
     };
 

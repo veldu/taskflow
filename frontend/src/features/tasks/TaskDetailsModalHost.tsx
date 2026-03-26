@@ -1,21 +1,23 @@
 import React, { useEffect, useMemo } from 'react';
 import type { KanbanTaskTag, TaskEntity } from '../../types/widget';
+import type { TaskTypeEntity } from '../../types/taskType';
 import { useTaskStore } from '../../store/useTaskStore';
-import { useKanbanStore } from '../../store/useKanbanStore';
+import { useTaskTypeStore } from '../../store/useTaskTypeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { TaskDetailsModal } from './TaskDetailsModal';
 
 const EMPTY_TASKS: TaskEntity[] = [];
 const EMPTY_TAGS: KanbanTaskTag[] = [];
+const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 
 export const TaskDetailsModalHost: React.FC = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const openedTaskId = useWorkspaceUIStore((state) => state.openedTaskId);
   const closeTaskDetails = useWorkspaceUIStore((state) => state.closeTaskDetails);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
   const updateTask = useTaskStore((state) => state.updateTask);
-  const updateKanbanTask = useKanbanStore((state) => state.updateKanbanTask);
 
   const task = useMemo(
     () => (openedTaskId ? workspaceTasks.find((item) => item.id === openedTaskId) ?? null : null),
@@ -50,19 +52,10 @@ export const TaskDetailsModalHost: React.FC = () => {
     <TaskDetailsModal
       isOpen={task !== null}
       task={task}
+      availableTaskTypes={workspaceTaskTypes}
       availableTags={availableTags.length > 0 ? availableTags : EMPTY_TAGS}
       onClose={closeTaskDetails}
       onSave={(taskId, patch) => {
-        const targetTask = workspaceTasks.find((item) => item.id === taskId);
-        if (!targetTask) {
-          return;
-        }
-
-        if (targetTask.board_widget_id) {
-          void updateKanbanTask(taskId, targetTask.board_widget_id, patch);
-          return;
-        }
-
         void updateTask(activeWorkspaceId, taskId, patch);
       }}
     />

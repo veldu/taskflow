@@ -7,6 +7,7 @@ from app.schemas.widget import WidgetCreate
 from app.schemas.widget import WidgetLayoutUpdate
 from app.schemas.widget import WidgetRename
 from app.schemas.widget import WidgetUpdateConfig
+from app.services.kanban_service import KanbanDomainError
 from app.services.service_errors import ServiceNotFoundError
 from app.services import widget_service
 
@@ -17,7 +18,10 @@ async def create_widget(
     widget_in: WidgetCreate, 
     session: AsyncSession = Depends(get_session)
 ):
-    return await widget_service.create_widget(session, widget_in)
+    try:
+        return await widget_service.create_widget(session, widget_in)
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @router.patch("/{widget_id}/layout")
 async def update_widget_layout(
@@ -40,6 +44,8 @@ async def update_widget_config(
         return await widget_service.update_widget_config(session, widget_id, data.config)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except KanbanDomainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.patch("/{widget_id}")

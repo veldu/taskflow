@@ -2,12 +2,15 @@ import React, { useEffect, useRef } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
+import type { TaskTypeEntity } from '../../types/taskType';
 import { KanbanColumn } from './KanbanColumn';
 
 interface KanbanBoardProps {
   columns: KanbanColumnData[];
   tasksByColumn: Record<string, KanbanTaskEntity[]>;
+  taskTypesById: Record<string, TaskTypeEntity>;
   isLoading: boolean;
+  canEditColumns: boolean;
   onCreateColumn: () => void;
   onRenameColumn: (columnId: string, title: string) => void;
   onUpdateColumnColor: (columnId: string, color: string) => void;
@@ -25,7 +28,9 @@ interface KanbanBoardProps {
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   columns,
   tasksByColumn,
+  taskTypesById,
   isLoading,
+  canEditColumns,
   onCreateColumn,
   onRenameColumn,
   onUpdateColumnColor,
@@ -94,6 +99,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               column={column}
               columnIndex={columnIndex}
               tasks={tasksByColumn[column.id] ?? []}
+              taskTypesById={taskTypesById}
+              canEditColumn={canEditColumns}
               onRenameColumn={onRenameColumn}
               onUpdateColumnColor={onUpdateColumnColor}
               onDeleteColumn={onDeleteColumn}
@@ -110,6 +117,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           <button
             type="button"
             onClick={onCreateColumn}
+            disabled={!canEditColumns}
             className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)] transition hover:scale-[1.01]"
             style={{
               borderColor: 'var(--surface-border)',
@@ -117,7 +125,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             }}
           >
             <Plus size={16} />
-            Add Column
+            {canEditColumns ? 'Add Column' : 'Shared Workflow'}
           </button>
         </div>
       </div>

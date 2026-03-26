@@ -34,6 +34,7 @@ class KanbanTaskRead(BaseModel):
     column_id: str
     current_state_id: str
     workflow_id: str
+    task_type_id: Optional[str] = None
     allowed_transition_state_ids: List[str]
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
@@ -54,6 +55,7 @@ class KanbanTaskCreate(BaseModel):
     description: str = Field(default="", description="Rich text HTML for the task description.")
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag] = Field(default_factory=list)
+    task_type_id: Optional[str] = None
 
 
 class KanbanTaskUpdate(BaseModel):
@@ -62,6 +64,7 @@ class KanbanTaskUpdate(BaseModel):
     completed: Optional[bool] = None
     due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
+    task_type_id: Optional[str] = None
 
 
 class KanbanTaskMove(BaseModel):

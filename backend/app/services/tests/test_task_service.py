@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models import Task, WorkflowState
+from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState
 from app.services.service_errors import ServiceNotFoundError
 from app.services import task_service
 
@@ -27,9 +27,12 @@ class _FakeExecuteResult:
 
 
 class _FakeSession:
-    def __init__(self, *, tasks=None, states=None, execute_results=None):
+    def __init__(self, *, tasks=None, states=None, task_types=None, workflows=None, widgets=None, execute_results=None):
         self.tasks = tasks or {}
         self.states = states or {}
+        self.task_types = task_types or {}
+        self.workflows = workflows or {}
+        self.widgets = widgets or {}
         self.execute_results = list(execute_results or [])
         self.added = []
         self.commits = 0
@@ -40,10 +43,18 @@ class _FakeSession:
             return self.tasks.get(entity_id)
         if model is WorkflowState:
             return self.states.get(entity_id)
+        if model is TaskType:
+            return self.task_types.get(entity_id)
+        if model is Workflow:
+            return self.workflows.get(entity_id)
+        if model is Widget:
+            return self.widgets.get(entity_id)
         return None
 
     async def execute(self, statement):
-        return self.execute_results.pop(0)
+        if self.execute_results:
+            return self.execute_results.pop(0)
+        return _FakeExecuteResult(items=[])
 
     def add(self, instance):
         self.added.append(instance)
@@ -135,6 +146,62 @@ async def test_update_task_can_mark_completed():
 
 
 @pytest.mark.asyncio
+async def test_update_task_ignores_manual_completed_patch_for_workflow_terminal():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        completed=False,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    state = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", category="pending")
+    done_state = WorkflowState(id="done", workflow_id="wf-1", name="Done", category="done")
+    session = _FakeSession(
+        tasks={"task-1": task},
+        states={"todo": state, "done": done_state},
+        execute_results=[_FakeExecuteResult(items=[state, done_state])],
+    )
+
+    result = await task_service.update_task(session, "task-1", completed=True)
+
+    assert result.completed is False
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_syncs_completed_when_workflow_terminal_state_changes():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        completed=False,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", category="pending")
+    done = WorkflowState(id="done", workflow_id="wf-1", name="Done", category="done")
+    session = _FakeSession(
+        tasks={"task-1": task},
+        states={"todo": todo, "done": done},
+        execute_results=[
+            _FakeExecuteResult(items=[object()]),
+            _FakeExecuteResult(items=[todo, done]),
+        ],
+    )
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        current_state_id="done",
+    )
+
+    assert result.current_state_id == "done"
+    assert result.completed is True
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
 async def test_update_task_can_store_estimate_and_tracked_minutes():
     task = Task(
         id="task-1",
@@ -160,6 +227,112 @@ async def test_update_task_can_store_estimate_and_tracked_minutes():
 
 
 @pytest.mark.asyncio
+async def test_update_task_can_assign_task_type():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        task_type_id=None,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    task_type = TaskType(id="type-1", workspace_id="ws-1", name="Feature")
+    session = _FakeSession(tasks={"task-1": task}, task_types={"type-1": task_type})
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        task_type_id="type-1",
+        task_type_id_provided=True,
+    )
+
+    assert result.task_type_id == "type-1"
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_migrates_to_task_type_default_workflow_initial_state():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        task_type_id="type-1",
+        position=2000,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    next_task_type = TaskType(
+        id="type-2",
+        workspace_id="ws-1",
+        name="Bug",
+        default_workflow_id="wf-2",
+    )
+    target_workflow = Workflow(id="wf-2", workspace_id="ws-1", name="Support")
+    initial_state = WorkflowState(id="triage", workflow_id="wf-2", name="Triage", position=0)
+    existing_target_task = Task(
+        id="task-2",
+        workspace_id="ws-1",
+        workflow_id="wf-2",
+        current_state_id="triage",
+        position=3000,
+    )
+    session = _FakeSession(
+        tasks={"task-1": task, "task-2": existing_target_task},
+        task_types={"type-2": next_task_type},
+        workflows={"wf-2": target_workflow},
+        execute_results=[
+            _FakeExecuteResult(items=[initial_state]),
+            _FakeExecuteResult(items=[existing_target_task]),
+        ],
+    )
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        task_type_id="type-2",
+        task_type_id_provided=True,
+        current_state_id="doing",
+    )
+
+    assert result.task_type_id == "type-2"
+    assert result.workflow_id == "wf-2"
+    assert result.current_state_id == "triage"
+    assert result.position == 4000
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_keeps_workflow_when_new_task_type_uses_current_workflow():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        task_type_id=None,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    next_task_type = TaskType(
+        id="type-2",
+        workspace_id="ws-1",
+        name="Bug",
+        default_workflow_id="wf-1",
+    )
+    session = _FakeSession(tasks={"task-1": task}, task_types={"type-2": next_task_type})
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        task_type_id="type-2",
+        task_type_id_provided=True,
+    )
+
+    assert result.task_type_id == "type-2"
+    assert result.workflow_id == "wf-1"
+    assert result.current_state_id == "todo"
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
 async def test_update_task_rejects_state_from_other_workflow():
     task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
     state = WorkflowState(id="done", workflow_id="wf-2", name="Done")
@@ -181,3 +354,81 @@ async def test_update_task_rejects_disallowed_transition():
 
     with pytest.raises(ValueError):
         await task_service.update_task(session, "task-1", current_state_id="done")
+
+
+@pytest.mark.asyncio
+async def test_create_task_uses_task_type_default_workflow():
+    task_type = TaskType(
+        id="type-1",
+        workspace_id="ws-1",
+        name="Feature",
+        default_workflow_id="wf-1",
+    )
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Development")
+    state = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", position=0)
+    session = _FakeSession(
+        task_types={"type-1": task_type},
+        workflows={"wf-1": workflow},
+        execute_results=[
+            _FakeExecuteResult(items=[state]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    result = await task_service.create_task(
+        session,
+        "ws-1",
+        title="Build API",
+        task_type_id="type-1",
+    )
+
+    assert result.workflow_id == "wf-1"
+    assert result.current_state_id == "todo"
+    assert result.task_type_id == "type-1"
+    assert result.position == 1000
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_create_task_sets_completed_for_terminal_initial_state():
+    task_type = TaskType(
+        id="type-1",
+        workspace_id="ws-1",
+        name="Feature",
+        default_workflow_id="wf-1",
+    )
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Development")
+    state = WorkflowState(id="done", workflow_id="wf-1", name="Done", category="done", position=0)
+    session = _FakeSession(
+        task_types={"type-1": task_type},
+        workflows={"wf-1": workflow},
+        states={"done": state},
+        execute_results=[
+            _FakeExecuteResult(items=[state]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[state]),
+        ],
+    )
+
+    result = await task_service.create_task(
+        session,
+        "ws-1",
+        title="Close incident",
+        task_type_id="type-1",
+    )
+
+    assert result.current_state_id == "done"
+    assert result.completed is True
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_create_task_requires_resolvable_workflow():
+    session = _FakeSession()
+
+    with pytest.raises(ValueError):
+        await task_service.create_task(
+            session,
+            "ws-1",
+            title="Task without workflow",
+        )

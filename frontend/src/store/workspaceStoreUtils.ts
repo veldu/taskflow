@@ -29,7 +29,7 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
 
   if (type === 'task_list') {
     return {
-      version: 2,
+      version: 3,
       filters: createDefaultTaskFilters(),
       sort: 'due_date_asc',
     };
@@ -37,6 +37,13 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
 
   if (type === 'tracker') {
     return createDefaultTrackerConfig();
+  }
+
+  if (type === 'workflow_builder') {
+    return {
+      version: 1,
+      selectedWorkflowId: null,
+    };
   }
 
   return {};
@@ -61,6 +68,10 @@ export const getDefaultWidgetName = (type: string): string => {
 
   if (type === 'tracker') {
     return 'Tracker';
+  }
+
+  if (type === 'workflow_builder') {
+    return 'Workflow Builder';
   }
 
   return 'Nueva Nota';

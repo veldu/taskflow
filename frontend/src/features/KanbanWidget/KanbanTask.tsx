@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import type { KanbanTaskEntity } from '../../types/widget';
+import type { TaskTypeEntity } from '../../types/taskType';
 import { getTagTextColor } from './kanbanUtils';
 import { htmlToPlainText, isRichTextHtmlEmpty } from '../../lib/richText';
 
@@ -48,6 +49,7 @@ const getDueDateMeta = (dueDate: string | null) => {
 
 interface KanbanTaskProps {
   task: KanbanTaskEntity;
+  taskType: TaskTypeEntity | null;
   columnId: string;
   index: number;
   onUpdateTask: (taskId: string, title: string) => void;
@@ -60,6 +62,7 @@ interface KanbanTaskProps {
 
 export const KanbanTask: React.FC<KanbanTaskProps> = ({
   task,
+  taskType,
   columnId,
   index,
   onUpdateTask,
@@ -198,6 +201,21 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
               {tag.label}
             </span>
           ))}
+        </div>
+      ) : null}
+      {taskType ? (
+        <div className="mb-3 flex flex-wrap gap-2">
+          <span
+            className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.08em]"
+            style={{
+              borderColor: `${taskType.color}66`,
+              backgroundColor: `${taskType.color}22`,
+              color: 'var(--text-primary)',
+            }}
+          >
+            <span>{taskType.icon.slice(0, 2)}</span>
+            <span>{taskType.name}</span>
+          </span>
         </div>
       ) : null}
       {!isRichTextHtmlEmpty(task.description) ? (

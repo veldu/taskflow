@@ -19,6 +19,7 @@ Entidades relevantes hoy:
 - `Workflow`
 - `WorkflowState`
 - `WorkflowTransition`
+- `TaskType`
 - `Task`
 - `KanbanTask`
 
@@ -27,6 +28,19 @@ Nota práctica de workflows:
 - Siguen coexistiendo workflows implícitos de boards kanban y workflows reutilizables explícitos.
 - Los implícitos se sincronizan desde `kanban_service.sync_board_workflow(...)`.
 - El CRUD dedicado de workflows debe tratar esos implícitos como read-only para no desalinear board config y persistencia relacional.
+- Los workflows reutilizables nuevos nacen ya con estados base para que puedan editarse o conectarse después sin quedar vacíos.
+- `TaskType` ya existe como entidad propia con `default_workflow_id`.
+- Un board kanban puede seguir siendo local/implícito o apuntar a un workflow reutilizable explícito, y además filtrar la vista por `config.taskTypeIds`.
+- Ojo con esa diferencia: el workflow define estados/transiciones; el board define también el subconjunto visible de tareas.
+- La creación global de tareas ya puede resolverse fuera del kanban.
+  Si llega `workflow_id`, manda ese valor; si no, backend puede derivarlo desde `TaskType.default_workflow_id`.
+- Al editar una tarea existente, backend también es quien decide si un cambio de `TaskType` debe migrar la tarea:
+  si el nuevo tipo trae `default_workflow_id` distinto del workflow actual, la tarea se recoloca en el estado inicial del nuevo workflow.
+- La regla de `completed` también debe salir de backend:
+  en workflows `manual`, persiste el booleano editable; en workflows `workflow_terminal`, backend lo sincroniza desde la categoría del estado actual (`done` o no).
+- En workflows reutilizables/compartidos, el `completion_mode` no debe depender de qué kanban los consuma.
+  Debe derivarse del propio workflow: si existe algún estado `done`, el workflow se trata como `workflow_terminal`; si no, cae en `manual`.
+- Las operaciones de tarea sobre workflows reutilizables no deben depender de resolver un widget kanban concreto por `task.workflow_id`; en shared workflows la tarea vive en el workflow, no en un único board.
 - Compatibilidad Python real del backend: hoy corre con Python 3.9 del `venv`. No usar anotaciones PEP 604 como `str | None` en módulos importados por FastAPI/Uvicorn, porque ya ha roto varios chats con el error:
   `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`
 
@@ -51,6 +65,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
   [`backend/app/api/tasks.py`](../../backend/app/api/tasks.py)
 - Workflows:
   [`backend/app/api/workflows.py`](../../backend/app/api/workflows.py)
+- Task Types:
+  [`backend/app/api/task_types.py`](../../backend/app/api/task_types.py)
 - IA/spotlight:
   [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
 

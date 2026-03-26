@@ -12,6 +12,7 @@ import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
 import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
+import { WorkflowBuilderWidget } from '../workflows/WorkflowBuilderWidget';
 
 interface WorkspaceWidgetCardProps {
   widget: WidgetInstance;
@@ -76,6 +77,16 @@ const renderWidgetContent = (
   if (widget.type === 'tracker') {
     return (
       <TrackerWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'workflow_builder') {
+    return (
+      <WorkflowBuilderWidget
         widgetId={widget.id}
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}

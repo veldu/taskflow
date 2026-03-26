@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/types/widget.ts
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -45,6 +45,7 @@ export interface TaskEntity {
   column_id: string;
   current_state_id: string;
   workflow_id: string;
+  task_type_id: string | null;
   allowed_transition_state_ids: string[];
   title: string;
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
@@ -72,9 +73,10 @@ export interface KanbanColumn {
 }
 
 export interface KanbanWidgetConfig {
-  version: 5;
+  version: 6;
   workflowId?: string | null;
   completionMode?: KanbanCompletionMode;
+  taskTypeIds: string[];
   columnOrder: string[];
   columns: Record<string, KanbanColumn>;
   tagCatalog: KanbanTaskTag[];
@@ -98,6 +100,7 @@ export type TaskSortMode = 'updated_desc' | 'due_date_asc';
 
 export interface TaskFilterConfig {
   workflowIds: string[];
+  taskTypeIds: string[];
   stateIds: string[];
   tagIds: string[];
   completion: TaskCompletionFilter;
@@ -105,13 +108,18 @@ export interface TaskFilterConfig {
 }
 
 export interface TaskListWidgetConfig {
-  version: 2;
+  version: 3;
   filters: TaskFilterConfig;
   sort: TaskSortMode;
 }
 
 export interface TrackerWidgetConfig {
   version: 1;
+}
+
+export interface WorkflowBuilderWidgetConfig {
+  version: 1;
+  selectedWorkflowId: string | null;
 }
 
 export type ClockMode = 'current_time' | 'countdown' | 'stopwatch' | 'pomodoro';

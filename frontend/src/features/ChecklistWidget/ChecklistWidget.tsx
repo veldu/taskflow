@@ -6,7 +6,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ChecklistItemRow } from './ChecklistItemRow';
 import { normalizeChecklistConfig, reorderChecklistItems } from './checklistUtils';
-import { isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import { canToggleTaskCompletion, isTaskCompleted } from '../tasks/taskWorkflowUtils';
 
 interface ChecklistWidgetProps {
   widgetId: string;
@@ -236,6 +236,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                 </div>
                 {todayTasks.map((task) => {
                   const completed = isTaskCompleted(task);
+                  const canToggleCompleted = canToggleTaskCompletion(task);
                   return (
                     <div
                       key={task.id}
@@ -252,14 +253,14 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!activeWorkspaceId) {
+                          if (!activeWorkspaceId || !canToggleCompleted) {
                             return;
                           }
 
-                          void updateTask(activeWorkspaceId, task.id, { completed: !task.completed });
+                          void updateTask(activeWorkspaceId, task.id, { completed: !completed });
                         }}
                         className={[
-                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition',
+                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-45',
                           completed ? 'text-[var(--text-primary)]' : 'text-transparent',
                         ].join(' ')}
                         style={{
@@ -270,6 +271,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                             ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)'
                             : 'transparent',
                         }}
+                        disabled={!canToggleCompleted}
                         aria-label={completed ? 'Mark as pending' : 'Mark as complete'}
                       >
                         <Check size={14} strokeWidth={3} />

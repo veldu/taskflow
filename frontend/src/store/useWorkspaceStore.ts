@@ -6,6 +6,8 @@ import {
 } from './workspaceStoreUtils';
 import { useKanbanStore } from './useKanbanStore';
 import { useTaskStore } from './useTaskStore';
+import { useTaskTypeStore } from './useTaskTypeStore';
+import { useWorkflowStore } from './useWorkflowStore';
 import { flushPendingWidgetSaves } from './workspaceWidgetPersistence';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
 
@@ -47,6 +49,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
         useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
         useTaskStore.getState().clearTaskCache();
+        useTaskTypeStore.getState().clearTaskTypeCache();
+        useWorkflowStore.getState().clearWorkflowCache();
       } catch (error: any) {
         console.error(error);
         set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
@@ -57,6 +61,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       void flushPendingWidgetSaves();
       useKanbanStore.getState().clearKanbanCache();
       useTaskStore.getState().clearTaskCache();
+      useTaskTypeStore.getState().clearTaskTypeCache();
+      useWorkflowStore.getState().clearWorkflowCache();
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       set({ activeWorkspaceId: id });
     },
@@ -69,6 +75,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
         useKanbanStore.getState().clearKanbanCache();
         useTaskStore.getState().clearTaskCache();
+        useTaskTypeStore.getState().clearTaskTypeCache();
+        useWorkflowStore.getState().clearWorkflowCache();
         set((state) => ({
           workspaces: [...state.workspaces, workspace],
           activeWorkspaceId: workspace.id,
@@ -88,6 +96,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       set({ error: undefined });
       useKanbanStore.getState().clearKanbanCache();
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
+      useTaskTypeStore.getState().removeWorkspaceTaskTypeCache(workspaceId);
+      useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
       set((state) => {
         const remainingWorkspaces = state.workspaces.filter((ws) => ws.id !== workspaceId);
         return {
@@ -114,6 +124,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
         useKanbanStore.getState().clearKanbanCache();
         useTaskStore.getState().clearTaskCache();
+        useTaskTypeStore.getState().clearTaskTypeCache();
+        useWorkflowStore.getState().clearWorkflowCache();
       }
     },
 

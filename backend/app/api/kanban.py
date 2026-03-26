@@ -19,6 +19,7 @@ from app.services.kanban_service import (
     list_allowed_transition_state_ids,
     list_tasks,
     move_task,
+    resolve_task_completed_value,
     update_task,
 )
 
@@ -49,10 +50,11 @@ async def to_kanban_task_read(session: AsyncSession, task, workflow_cache: Optio
             "column_id": task.column_id,
             "current_state_id": task.current_state_id,
             "workflow_id": task.workflow_id,
+            "task_type_id": task.task_type_id,
             "allowed_transition_state_ids": allowed_transition_state_ids,
             "title": task.title,
             "description": task.description,
-            "completed": task.completed,
+            "completed": resolve_task_completed_value(task, workflow),
             "due_date": task.due_date,
             "tags": task.tags,
             "estimate_minutes": task.estimate_minutes,
@@ -93,6 +95,7 @@ async def create_kanban_task(
             description=data.description,
             due_date=data.due_date,
             tags=[tag.model_dump() for tag in data.tags],
+            task_type_id=data.task_type_id,
         )
         return await to_kanban_task_read(session, task)
     except KanbanDomainError as exc:
@@ -115,6 +118,8 @@ async def update_kanban_task(
             due_date=data.due_date,
             due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
+            task_type_id=data.task_type_id,
+            task_type_id_provided="task_type_id" in data.model_fields_set,
         )
         return await to_kanban_task_read(session, task)
     except KanbanDomainError as exc:

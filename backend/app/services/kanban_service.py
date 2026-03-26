@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
 
 
 class KanbanDomainError(Exception):
@@ -22,6 +22,12 @@ def get_board_workflow_id(board: Widget) -> str:
     if isinstance(workflow_id, str) and workflow_id.strip():
         return workflow_id.strip()
     return str(board.id)
+
+
+def get_completion_mode_from_config(raw_config: Any) -> str:
+    if isinstance(raw_config, dict) and raw_config.get("completionMode") == "workflow_terminal":
+        return "workflow_terminal"
+    return "manual"
 
 
 def normalize_tags(raw_tags: Any) -> List[Dict[str, str]]:
@@ -113,16 +119,113 @@ def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
     tag_catalog = normalize_tag_catalog(raw_config.get("tagCatalog"))
 
     return {
-        "version": 5,
+        "version": 6,
         "workflowId": normalized_workflow_id,
-        "completionMode": (
-            "workflow_terminal"
-            if raw_config.get("completionMode") == "workflow_terminal"
-            else "manual"
-        ),
+        "completionMode": get_completion_mode_from_config(raw_config),
+        "taskTypeIds": [
+            value
+            for value in raw_config.get("taskTypeIds", [])
+            if isinstance(value, str) and value.strip()
+        ] if isinstance(raw_config.get("taskTypeIds"), list) else [],
         "columnOrder": column_order,
         "columns": columns,
         "tagCatalog": tag_catalog,
+    }
+
+
+def serialize_workflow_state_to_column(state: WorkflowState) -> Dict[str, str]:
+    return {
+        "id": state.id,
+        "title": state.name,
+        "color": state.color,
+        "kind": state.category,
+    }
+
+
+def resolve_task_completed_value(task: Task, workflow: Optional[Dict[str, Any]] = None) -> bool:
+    if not workflow or workflow.get("completion_mode") != "workflow_terminal":
+        return task.completed
+
+    columns = workflow.get("columns", {})
+    current_state = columns.get(task.current_state_id) or columns.get(task.column_id)
+    if not isinstance(current_state, dict):
+        return task.completed
+
+    return current_state.get("kind") == "done"
+
+
+async def get_workflow_completion_mode(
+    session: AsyncSession,
+    workspace_id: str,
+    workflow_id: str,
+) -> str:
+    implicit_board = await session.get(Widget, workflow_id)
+    if (
+        implicit_board
+        and implicit_board.workspace_id == workspace_id
+        and implicit_board.type == "kanban"
+        and not implicit_board.is_archived
+    ):
+        config = normalize_board_config(implicit_board.config)
+        return get_completion_mode_from_config(config)
+
+    states_result = await session.execute(
+        select(WorkflowState).where(WorkflowState.workflow_id == workflow_id)
+    )
+    states = list(states_result.scalars().all())
+    if any(state.category == "done" for state in states):
+        return "workflow_terminal"
+    return "manual"
+
+
+async def sync_task_completed_field(
+    session: AsyncSession,
+    task: Task,
+    *,
+    workflow: Optional[Dict[str, Any]] = None,
+    completion_mode: Optional[str] = None,
+) -> bool:
+    resolved_completion_mode = (
+        completion_mode
+        or (workflow.get("completion_mode") if isinstance(workflow, dict) else None)
+        or await get_workflow_completion_mode(session, task.workspace_id, task.workflow_id)
+    )
+    if resolved_completion_mode != "workflow_terminal":
+        return task.completed
+
+    state = await session.get(WorkflowState, task.current_state_id)
+    if state is None or state.workflow_id != task.workflow_id:
+        return task.completed
+
+    task.completed = state.category == "done"
+    return task.completed
+
+
+async def build_board_config_from_reusable_workflow(
+    session: AsyncSession,
+    workflow: Workflow,
+    board_config: Dict[str, Any],
+) -> Dict[str, Any]:
+    states_result = await session.execute(
+        select(WorkflowState)
+        .where(WorkflowState.workflow_id == workflow.id)
+        .order_by(WorkflowState.position.asc(), WorkflowState.created_at.asc())
+    )
+    states = list(states_result.scalars().all())
+    if not states:
+        raise KanbanDomainError("El workflow reutilizable indicado no tiene estados.")
+
+    return {
+        "version": 6,
+        "workflowId": workflow.id,
+        "completionMode": board_config.get("completionMode", "manual"),
+        "taskTypeIds": board_config.get("taskTypeIds", []),
+        "columnOrder": [state.id for state in states],
+        "columns": {
+            state.id: serialize_workflow_state_to_column(state)
+            for state in states
+        },
+        "tagCatalog": board_config.get("tagCatalog", []),
     }
 
 
@@ -143,6 +246,29 @@ async def sync_board_workflow(
 ) -> Dict[str, Any]:
     board_config = normalize_board_config(board.config)
     workflow_id = board_config["workflowId"] or str(board.id)
+
+    if workflow_id != str(board.id):
+        workflow = await session.get(Workflow, workflow_id)
+        if workflow is None:
+            raise KanbanDomainError("El workflow reutilizable indicado no existe.")
+        if workflow.workspace_id != board.workspace_id:
+            raise KanbanDomainError("El workflow reutilizable pertenece a otro workspace.")
+
+        synced_config = await build_board_config_from_reusable_workflow(
+            session,
+            workflow,
+            board_config,
+        )
+        if board.config != synced_config:
+            board.config = synced_config
+            session.add(board)
+
+        if commit:
+            await session.commit()
+            await session.refresh(board)
+
+        return synced_config
+
     if board_config["workflowId"] != workflow_id:
         board_config["workflowId"] = workflow_id
         board.config = board_config
@@ -263,40 +389,16 @@ async def get_workflow_presentation(
     )
     states = list(states_result.scalars().all())
     columns = {
-        state.id: {
-            "id": state.id,
-            "title": state.name,
-            "color": state.color,
-            "kind": state.category,
-        }
+        state.id: serialize_workflow_state_to_column(state)
         for state in states
     }
     column_order = [state.id for state in states]
-
-    widgets_result = await session.execute(
-        select(Widget).where(
-            Widget.workspace_id == workspace_id,
-            Widget.type == "kanban",
-            Widget.is_archived == False,  # noqa: E712
-        )
-    )
-    boards = list(widgets_result.scalars().all())
-    completion_mode = "manual"
-    for board in boards:
-        if get_board_workflow_id(board) == workflow_id:
-            config = normalize_board_config(board.config)
-            completion_mode = (
-                "workflow_terminal"
-                if config.get("completionMode") == "workflow_terminal"
-                else "manual"
-            )
-            break
 
     return {
         "id": workflow_id,
         "column_order": column_order,
         "columns": columns,
-        "completion_mode": completion_mode,
+        "completion_mode": await get_workflow_completion_mode(session, workspace_id, workflow_id),
     }
 
 
@@ -341,6 +443,11 @@ async def list_tasks(session: AsyncSession, board_widget_id: str) -> List[Task]:
     board = await get_board_widget(session, board_widget_id)
     board_config = await sync_board_workflow(session, board)
     workflow_id = get_board_workflow_id(board)
+    allowed_task_type_ids = [
+        task_type_id
+        for task_type_id in board_config.get("taskTypeIds", [])
+        if isinstance(task_type_id, str) and task_type_id
+    ]
     column_positions = {
         column_id: index for index, column_id in enumerate(board_config["columnOrder"])
     }
@@ -351,6 +458,14 @@ async def list_tasks(session: AsyncSession, board_widget_id: str) -> List[Task]:
         .order_by(Task.position.asc(), Task.created_at.asc())
     )
     tasks = list(result.scalars().all())
+
+    if allowed_task_type_ids:
+        allowed_task_type_id_set = set(allowed_task_type_ids)
+        tasks = [
+            task
+            for task in tasks
+            if task.task_type_id in allowed_task_type_id_set
+        ]
 
     for task in tasks:
         await assert_board_task_consistency(session, task, board)
@@ -441,14 +556,32 @@ async def create_task(
     description: str = "",
     due_date: Optional[date] = None,
     tags: Optional[List[Dict[str, str]]] = None,
+    task_type_id: Optional[str] = None,
 ) -> Task:
     board = await get_board_widget(session, board_widget_id)
     board_config = await sync_board_workflow(session, board)
     workflow_id = get_board_workflow_id(board)
+    allowed_task_type_ids = [
+        value
+        for value in board_config.get("taskTypeIds", [])
+        if isinstance(value, str) and value
+    ]
     assert_column_exists(board_config, column_id)
     clean_title = title.strip()
     if not clean_title:
         raise KanbanDomainError("El título de la tarea no puede estar vacío.")
+
+    validated_task_type_id = task_type_id
+    if validated_task_type_id is None and allowed_task_type_ids:
+        validated_task_type_id = allowed_task_type_ids[0]
+
+    if validated_task_type_id is not None:
+        task_type = await session.get(TaskType, validated_task_type_id)
+        if task_type is None or task_type.workspace_id != board.workspace_id:
+            raise KanbanDomainError("El tipo de tarea indicado no pertenece al workspace.")
+        if allowed_task_type_ids and validated_task_type_id not in allowed_task_type_ids:
+            raise KanbanDomainError("El tipo de tarea indicado no está permitido en este board.")
+        validated_task_type_id = task_type.id
 
     position = await _resolve_insert_position(
         session=session,
@@ -461,6 +594,7 @@ async def create_task(
         workspace_id=board.workspace_id,
         workflow_id=workflow_id,
         current_state_id=column_id,
+        task_type_id=validated_task_type_id,
         title=clean_title,
         description=description,
         due_date=due_date,
@@ -468,6 +602,11 @@ async def create_task(
         position=position,
         created_at=now,
         updated_at=now,
+    )
+    await sync_task_completed_field(
+        session,
+        task,
+        completion_mode=get_completion_mode_from_config(board_config),
     )
     board.updated_at = now
     session.add(task)
@@ -486,11 +625,10 @@ async def update_task(
     due_date: Optional[date] = None,
     due_date_provided: bool = False,
     tags: Optional[List[Dict[str, str]]] = None,
+    task_type_id: Optional[str] = None,
+    task_type_id_provided: bool = False,
 ) -> Task:
     task = await get_task(session, task_id)
-    board = await get_board_widget(session, task.workflow_id)
-    await assert_board_task_consistency(session, task, board)
-    await sync_board_workflow(session, board)
 
     if title is not None:
         clean_title = title.strip()
@@ -505,12 +643,19 @@ async def update_task(
         task.due_date = due_date
     if tags is not None:
         task.tags = normalize_tags(tags)
+    if task_type_id_provided:
+        if task_type_id is None:
+            task.task_type_id = None
+        else:
+            next_task_type = await session.get(TaskType, task_type_id)
+            if not next_task_type or next_task_type.workspace_id != task.workspace_id:
+                raise KanbanDomainError("El tipo de tarea indicado no pertenece al workspace.")
+            task.task_type_id = task_type_id
 
     now = _utcnow()
+    await sync_task_completed_field(session, task)
     task.updated_at = now
-    board.updated_at = now
     session.add(task)
-    session.add(board)
     await session.commit()
     await session.refresh(task)
     return task
@@ -523,10 +668,12 @@ async def move_task(
     target_index: int,
 ) -> Task:
     task = await get_task(session, task_id)
-    board = await get_board_widget(session, task.workflow_id)
-    await assert_board_task_consistency(session, task, board)
-    board_config = await sync_board_workflow(session, board)
-    assert_column_exists(board_config, target_column_id)
+    workflow_presentation = await get_workflow_presentation(
+        session,
+        task.workspace_id,
+        task.workflow_id,
+    )
+    assert_column_exists(workflow_presentation, target_column_id)
 
     source_column_id = task.current_state_id
     if source_column_id != target_column_id:
@@ -547,10 +694,14 @@ async def move_task(
     )
 
     now = _utcnow()
+    await sync_task_completed_field(
+        session,
+        task,
+        workflow=workflow_presentation,
+        completion_mode=workflow_presentation.get("completion_mode"),
+    )
     task.updated_at = now
-    board.updated_at = now
     session.add(task)
-    session.add(board)
     await session.commit()
 
     if source_column_id != target_column_id:
@@ -564,15 +715,6 @@ async def move_task(
 async def delete_task(session: AsyncSession, task_id: str) -> None:
     task = await get_task(session, task_id)
     source_column_id = task.current_state_id
-    try:
-        board = await get_board_widget(session, task.workflow_id)
-    except KanbanDomainError:
-        board = None
-    else:
-        await assert_board_task_consistency(session, task, board)
-        await sync_board_workflow(session, board)
-        board.updated_at = _utcnow()
-        session.add(board)
 
     await session.delete(task)
     await session.commit()

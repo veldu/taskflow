@@ -1,4 +1,4 @@
-import { Clock3, FileText, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
+import { Clock3, FileText, GitBranch, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -58,5 +58,13 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: Timer,
     defaultWidth: 420,
     defaultHeight: 670
+  },
+  {
+    type: 'workflow_builder',
+    title: 'Workflow Builder',
+    description: 'Design reusable workflows and task types for the current workspace.',
+    icon: GitBranch,
+    defaultWidth: 860,
+    defaultHeight: 720,
   }
 ];

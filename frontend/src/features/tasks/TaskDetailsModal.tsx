@@ -4,15 +4,17 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
+import type { TaskTypeEntity } from '../../types/taskType';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 
 interface TaskDetailsModalProps {
   isOpen: boolean;
   task: TaskEntity | null;
+  availableTaskTypes: TaskTypeEntity[];
   availableTags: KanbanTaskTag[];
   onClose: () => void;
-  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string; estimate_minutes: number | null }) => void;
+  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string; task_type_id: string | null; estimate_minutes: number | null }) => void;
 }
 
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
@@ -20,6 +22,7 @@ const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4
 export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   isOpen,
   task,
+  availableTaskTypes,
   availableTags,
   onClose,
   onSave,
@@ -28,6 +31,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [stateId, setStateId] = useState('');
+  const [taskTypeId, setTaskTypeId] = useState('');
   const [estimateMinutes, setEstimateMinutes] = useState('');
   const [tags, setTags] = useState<KanbanTaskTag[]>([]);
   const [newTagLabel, setNewTagLabel] = useState('');
@@ -41,6 +45,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     setDescription(task.description);
     setDueDate(task.due_date ?? '');
     setStateId(task.current_state_id ?? task.column_id);
+    setTaskTypeId(task.task_type_id ?? '');
     setEstimateMinutes(task.estimate_minutes === null ? '' : String(task.estimate_minutes));
     setTags(task.tags);
     setNewTagLabel('');
@@ -79,6 +84,31 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
       color: column.color,
     })),
     [transitionTargets],
+  );
+  const taskTypeOptions = useMemo<DropdownSelectItem[]>(
+    () => [
+      {
+        id: '',
+        label: 'No type',
+        description: 'Task without a type classification.',
+      },
+      ...availableTaskTypes.map((taskType) => ({
+        id: taskType.id,
+        label: taskType.name,
+        color: taskType.color,
+        description: taskType.default_workflow_id ? 'Has default workflow' : 'No default workflow',
+      })),
+    ],
+    [availableTaskTypes],
+  );
+  const selectedTaskType = useMemo(
+    () => availableTaskTypes.find((taskType) => taskType.id === taskTypeId) ?? null,
+    [availableTaskTypes, taskTypeId],
+  );
+  const showsWorkflowMigrationHint = Boolean(
+    task
+    && selectedTaskType?.default_workflow_id
+    && selectedTaskType.default_workflow_id !== task.workflow_id,
   );
 
   const createOrAttachTag = () => {
@@ -182,6 +212,27 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               </div>
 
               <div className="min-w-0 space-y-4 overflow-x-visible overflow-y-auto pr-1">
+                <div className="relative z-20">
+                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                    Task Type
+                  </label>
+                  <DropdownSelect
+                    menuTitle="Task Type"
+                    items={taskTypeOptions}
+                    selectedId={taskTypeId}
+                    onSelect={setTaskTypeId}
+                    emptyLabel="No types available"
+                  />
+                  {showsWorkflowMigrationHint ? (
+                    <div
+                      className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
+                    >
+                      Saving with this type will move the task into that type&apos;s default workflow and place it in the initial state of that workflow.
+                    </div>
+                  ) : null}
+                </div>
+
                 <div className="relative z-20">
                   <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                     State
@@ -370,6 +421,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     due_date: dueDate || null,
                     tags,
                     current_state_id: stateId || task.current_state_id,
+                    task_type_id: taskTypeId || null,
                     estimate_minutes: estimateMinutes.trim() === '' ? null : Number(estimateMinutes),
                   });
                   onClose();

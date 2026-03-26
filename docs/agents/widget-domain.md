@@ -25,7 +25,10 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 
 - Nombre visual: `Kanban`
 - Uso: tablero con columnas y tareas
-- Config principal: `columnOrder`, `columns`, `tagCatalog`, `completionMode`
+- Config principal: `columnOrder`, `columns`, `tagCatalog`, `completionMode`, `workflowId`, `taskTypeIds`
+- También puede apuntar a un workflow reutilizable con `config.workflowId`.
+  En ese modo, `columnOrder` y `columns` funcionan como espejo local derivado del workflow compartido, no como editor fuente.
+- `taskTypeIds` permite que el board funcione como vista filtrada sobre un mismo workflow compartido sin mezclar todas las tareas.
 - Dominio vivo relacionado: tareas y workflow
 - La IA puede operar sobre columnas y tareas según los handlers actuales
 
@@ -45,9 +48,18 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 ### `task_list`
 
 - Nombre visual: `Task List`
-- Config principal: `boardId`, `showCompleted`
+- Config principal: `filters`, `sort`
+- Hoy ya puede filtrar por workflow, task type, estado, tags y fecha, y además actuar como punto de creación global de tareas.
 - Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
 - No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
+
+### `workflow_builder`
+
+- Nombre visual: `Workflow Builder`
+- Uso: editar workflows reutilizables y tipos de tarea del workspace
+- Config principal: `selectedWorkflowId`
+- Es el editor fuente de workflows reutilizables en UI.
+  El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
 
 ## Alertas importantes
 

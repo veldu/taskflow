@@ -87,11 +87,23 @@ class WorkflowTransition(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class TaskType(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    name: str = Field(default="Task Type")
+    icon: str = Field(default="square")
+    color: str = Field(default="#64748b")
+    default_workflow_id: Optional[str] = Field(default=None, foreign_key="workflow.id", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class Task(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     workflow_id: str = Field(foreign_key="workflow.id", index=True)
     current_state_id: str = Field(foreign_key="workflowstate.id", index=True)
+    task_type_id: Optional[str] = Field(default=None, foreign_key="tasktype.id", index=True)
     title: str = Field(default="Nueva tarea")
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)

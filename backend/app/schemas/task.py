@@ -30,6 +30,7 @@ class TaskRead(BaseModel):
     column_id: str
     workflow_id: str
     current_state_id: str
+    task_type_id: Optional[str] = None
     allowed_transition_state_ids: List[str] = Field(default_factory=list)
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
@@ -51,8 +52,19 @@ class TaskUpdate(BaseModel):
     due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
     current_state_id: Optional[str] = None
+    task_type_id: Optional[str] = None
     estimate_minutes: Optional[int] = Field(default=None, ge=0)
     tracked_minutes: Optional[int] = Field(default=None, ge=0)
+
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=1)
+    description: str = Field(default="", description="Rich text HTML for the task description.")
+    due_date: Optional[date] = None
+    tags: List[KanbanTaskTag] = Field(default_factory=list)
+    workflow_id: Optional[str] = None
+    task_type_id: Optional[str] = None
+    estimate_minutes: Optional[int] = Field(default=None, ge=0)
 
 
 class TaskListResponse(BaseModel):

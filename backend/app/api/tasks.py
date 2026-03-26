@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
-from app.schemas.task import TaskListResponse, TaskRead, TaskUpdate
+from app.schemas.task import TaskCreate, TaskListResponse, TaskRead, TaskUpdate
 from app.services import kanban_service
 from app.services.service_errors import ServiceNotFoundError
 from app.services import task_service
@@ -37,10 +37,11 @@ async def to_task_read(session: AsyncSession, task, workflow_cache: Optional[dic
             "column_id": task.column_id,
             "workflow_id": task.workflow_id,
             "current_state_id": task.current_state_id,
+            "task_type_id": task.task_type_id,
             "allowed_transition_state_ids": allowed_transition_state_ids,
             "title": task.title,
             "description": task.description,
-            "completed": task.completed,
+            "completed": kanban_service.resolve_task_completed_value(task, workflow),
             "due_date": task.due_date,
             "tags": task.tags,
             "estimate_minutes": task.estimate_minutes,
@@ -61,6 +62,29 @@ async def list_tasks_for_workspace(
     tasks = await task_service.list_workspace_tasks(session, workspace_id)
     workflow_cache: dict[str, dict] = {}
     return TaskListResponse(tasks=[await to_task_read(session, task, workflow_cache) for task in tasks])
+
+
+@router.post("/workspaces/{workspace_id}", response_model=TaskRead)
+async def create_task_for_workspace(
+    workspace_id: str,
+    data: TaskCreate,
+    session: AsyncSession = Depends(get_session),
+):
+    try:
+        task = await task_service.create_task(
+            session,
+            workspace_id,
+            title=data.title,
+            description=data.description,
+            due_date=data.due_date,
+            tags=[tag.model_dump() for tag in data.tags],
+            workflow_id=data.workflow_id,
+            task_type_id=data.task_type_id,
+            estimate_minutes=data.estimate_minutes,
+        )
+        return await to_task_read(session, task)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/{task_id}", response_model=TaskRead)
@@ -92,6 +116,8 @@ async def update_task(
             due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
             current_state_id=data.current_state_id,
+            task_type_id=data.task_type_id,
+            task_type_id_provided="task_type_id" in data.model_fields_set,
             estimate_minutes=data.estimate_minutes,
             tracked_minutes=data.tracked_minutes,
         )

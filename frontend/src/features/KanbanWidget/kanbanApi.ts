@@ -18,7 +18,14 @@ export const fetchKanbanTasks = async (boardId: string): Promise<KanbanTaskEntit
 
 export const createKanbanTaskRequest = async (
   boardId: string,
-  payload: { column_id: string; title: string; description?: string; due_date?: string | null; tags?: KanbanTaskEntity['tags'] },
+  payload: {
+    column_id: string;
+    title: string;
+    description?: string;
+    due_date?: string | null;
+    tags?: KanbanTaskEntity['tags'];
+    task_type_id?: string | null;
+  },
 ): Promise<KanbanTaskEntity> => {
   const response = await fetch(`${BASE_API}/kanban/${boardId}/tasks`, {
     method: 'POST',
@@ -34,7 +41,13 @@ export const createKanbanTaskRequest = async (
 
 export const updateKanbanTaskRequest = async (
   taskId: string,
-  payload: { title?: string; description?: string; due_date?: string | null; tags?: KanbanTaskEntity['tags'] },
+  payload: {
+    title?: string;
+    description?: string;
+    due_date?: string | null;
+    tags?: KanbanTaskEntity['tags'];
+    task_type_id?: string | null;
+  },
 ): Promise<KanbanTaskEntity> => {
   const response = await fetch(`${BASE_API}/kanban/tasks/${taskId}`, {
     method: 'PATCH',

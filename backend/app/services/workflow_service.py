@@ -13,6 +13,20 @@ def _utcnow() -> datetime:
     return datetime.utcnow()
 
 
+DEFAULT_REUSABLE_WORKFLOW_STATES = (
+    {
+        "name": "To Do",
+        "color": "#64748b",
+        "category": "pending",
+    },
+    {
+        "name": "In Progress",
+        "color": "#0ea5e9",
+        "category": "active",
+    },
+)
+
+
 def _clean_name(raw_name: str) -> str:
     name = raw_name.strip()
     if not name:
@@ -93,6 +107,36 @@ async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str
         updated_at=now,
     )
     session.add(workflow)
+
+    state_ids = []
+    for position, default_state in enumerate(DEFAULT_REUSABLE_WORKFLOW_STATES):
+        state = WorkflowState(
+            id=str(uuid.uuid4()),
+            workflow_id=workflow.id,
+            name=default_state["name"],
+            color=default_state["color"],
+            position=position,
+            category=default_state["category"],
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(state)
+        state_ids.append(state.id)
+
+    for from_state_id in state_ids:
+        for to_state_id in state_ids:
+            if from_state_id == to_state_id:
+                continue
+            session.add(
+                WorkflowTransition(
+                    workflow_id=workflow.id,
+                    from_state_id=from_state_id,
+                    to_state_id=to_state_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+
     await session.commit()
     await session.refresh(workflow)
     return workflow

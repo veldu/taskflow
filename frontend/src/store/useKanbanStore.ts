@@ -30,7 +30,7 @@ export type KanbanStore = {
     updater: (tasks: TaskEntity[]) => TaskEntity[],
   ) => void;
   loadKanbanTasks: (boardId: string, force?: boolean) => Promise<void>;
-  createKanbanTask: (boardId: string, columnId: string) => Promise<void>;
+  createKanbanTask: (boardId: string, columnId: string, taskTypeId?: string | null) => Promise<void>;
   updateKanbanTask: (
     taskId: string,
     boardId: string,
@@ -41,6 +41,7 @@ export type KanbanStore = {
       due_date?: string | null;
       tags?: TaskEntity['tags'];
       current_state_id?: string;
+      task_type_id?: string | null;
       estimate_minutes?: number | null;
       tracked_minutes?: number;
     },
@@ -160,12 +161,13 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
       }
     },
 
-    createKanbanTask: async (boardId: string, columnId: string) => {
+    createKanbanTask: async (boardId: string, columnId: string, taskTypeId = null) => {
       try {
         const task = await createKanbanTaskRequest(boardId, {
           column_id: columnId,
           title: 'Nueva tarea',
           description: '',
+          task_type_id: taskTypeId,
         });
         setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, task));
         useTaskStore.getState().upsertTaskInWorkspace(task.workspace_id, task);
@@ -195,6 +197,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
         completed: patch.completed,
         due_date: patch.due_date,
         tags: patch.tags,
+        task_type_id: patch.task_type_id,
         estimate_minutes: patch.estimate_minutes,
         tracked_minutes: patch.tracked_minutes,
       };
@@ -205,6 +208,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
         ...patch,
         column_id: nextStateId,
         current_state_id: nextStateId,
+        task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
         updated_at: new Date().toISOString(),
       };
 
