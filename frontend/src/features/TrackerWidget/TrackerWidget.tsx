@@ -7,6 +7,11 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
+import {
+  formatMinutesAsHoursAndMinutes,
+  parseHoursMinutesToMinutes,
+  splitMinutesForInputs,
+} from '../../lib/taskTime';
 
 interface TrackerWidgetProps {
   widgetId: string;
@@ -16,7 +21,7 @@ interface TrackerWidgetProps {
 
 const EMPTY_TASKS: TaskEntity[] = [];
 
-export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetId, config: _config, onConfigChange: _onConfigChange }) => {
+export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
@@ -34,6 +39,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
   const stopTracker = useWorkspaceUIStore((state) => state.stopTracker);
   const clearTrackerAccumulated = useWorkspaceUIStore((state) => state.clearTrackerAccumulated);
 
+  const [manualHours, setManualHours] = useState('0');
   const [manualMinutes, setManualMinutes] = useState('15');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -101,12 +107,15 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
   };
 
   const handleManualLog = async () => {
-    const parsedMinutes = Number(manualMinutes);
-    if (!Number.isFinite(parsedMinutes) || parsedMinutes <= 0) {
+    const parsedMinutes = parseHoursMinutesToMinutes(manualHours, manualMinutes);
+    if (parsedMinutes === null || parsedMinutes <= 0) {
       return;
     }
 
-    await persistTrackedMinutes(Math.floor(parsedMinutes));
+    await persistTrackedMinutes(parsedMinutes);
+    const resetInputs = splitMinutesForInputs(15);
+    setManualHours(resetInputs.hours);
+    setManualMinutes(resetInputs.minutes);
   };
 
   return (
@@ -209,7 +218,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
               Task Total
             </p>
             <p className="mt-2 text-2xl font-black text-[var(--text-primary)]">
-              {activeTask ? activeTask.tracked_minutes : 0} min
+              {formatMinutesAsHoursAndMinutes(activeTask?.tracked_minutes ?? 0)}
             </p>
           </div>
           <div className="rounded-[1.25rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
@@ -217,7 +226,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
               Estimate
             </p>
             <p className="mt-2 text-2xl font-black text-[var(--text-primary)]">
-              {activeTask?.estimate_minutes ?? 0} min
+              {formatMinutesAsHoursAndMinutes(activeTask?.estimate_minutes, 'No estimate')}
             </p>
           </div>
         </div>
@@ -227,15 +236,33 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
         className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
         style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
       >
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min="1"
-            step="5"
-            value={manualMinutes}
-            onChange={(event) => setManualMinutes(event.target.value)}
-            className="flex-1 rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
-          />
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+          <label className="space-y-2">
+            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              Hours
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={manualHours}
+              onChange={(event) => setManualHours(event.target.value)}
+              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+            />
+          </label>
+          <label className="space-y-2">
+            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              Minutes
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="5"
+              value={manualMinutes}
+              onChange={(event) => setManualMinutes(event.target.value)}
+              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
+            />
+          </label>
           <button
             type="button"
             onClick={() => void handleManualLog()}
@@ -244,7 +271,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
           >
             <TimerReset size={16} />
-            Log Minutes
+            Log Time
           </button>
         </div>
       </section>

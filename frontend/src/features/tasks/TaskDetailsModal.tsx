@@ -9,6 +9,11 @@ import type { WorkflowEntity } from '../../types/workflow';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
+import {
+  formatMinutesAsHoursAndMinutes,
+  parseHoursMinutesToMinutes,
+  splitMinutesForInputs,
+} from '../../lib/taskTime';
 
 interface TaskDetailsModalProps {
   isOpen: boolean;
@@ -49,6 +54,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [workflowId, setWorkflowId] = useState('');
   const [stateId, setStateId] = useState('');
   const [taskTypeId, setTaskTypeId] = useState('');
+  const [estimateHours, setEstimateHours] = useState('');
   const [estimateMinutes, setEstimateMinutes] = useState('');
   const [tags, setTags] = useState<KanbanTaskTag[]>([]);
   const [newTagLabel, setNewTagLabel] = useState('');
@@ -64,7 +70,9 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     setWorkflowId(task.workflow_id);
     setStateId(task.current_state_id ?? task.column_id);
     setTaskTypeId(task.task_type_id ?? '');
-    setEstimateMinutes(task.estimate_minutes === null ? '' : String(task.estimate_minutes));
+    const estimateInput = splitMinutesForInputs(task.estimate_minutes);
+    setEstimateHours(estimateInput.hours);
+    setEstimateMinutes(estimateInput.minutes);
     setTags(task.tags);
     setNewTagLabel('');
     setNewTagColor(TAG_COLORS[0]);
@@ -394,21 +402,37 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       Estimate
                     </label>
                     <div
-                      className="flex items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      className="grid grid-cols-2 gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                       style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
                     >
-                      <input
-                        type="number"
-                        min="0"
-                        step="5"
-                        value={estimateMinutes}
-                        onChange={(event) => setEstimateMinutes(event.target.value)}
-                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
-                        placeholder="No estimate"
-                      />
-                      <span className="text-xs font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                        min
-                      </span>
+                      <label className="space-y-2">
+                        <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                          Hours
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={estimateHours}
+                          onChange={(event) => setEstimateHours(event.target.value)}
+                          className="w-full rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                          placeholder="0"
+                        />
+                      </label>
+                      <label className="space-y-2">
+                        <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                          Minutes
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="5"
+                          value={estimateMinutes}
+                          onChange={(event) => setEstimateMinutes(event.target.value)}
+                          className="w-full rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                          placeholder="0"
+                        />
+                      </label>
                     </div>
                   </div>
 
@@ -420,7 +444,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       className="rounded-[1.5rem] border p-4 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                       style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
                     >
-                      {task.tracked_minutes} min
+                      {formatMinutesAsHoursAndMinutes(task.tracked_minutes)}
                     </div>
                   </div>
 
@@ -532,6 +556,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const parsedEstimateMinutes = parseHoursMinutesToMinutes(estimateHours, estimateMinutes);
+
                     onSave(task.id, {
                       title: title.trim() || task.title,
                       description,
@@ -540,7 +566,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       workflow_id: workflowId || task.workflow_id,
                       current_state_id: stateId || task.current_state_id,
                       task_type_id: taskTypeId || null,
-                      estimate_minutes: estimateMinutes.trim() === '' ? null : Number(estimateMinutes),
+                      estimate_minutes: parsedEstimateMinutes,
                     });
                     onClose();
                   }}

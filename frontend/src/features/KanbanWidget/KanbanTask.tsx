@@ -4,7 +4,6 @@ import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react'
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import { getTagTextColor } from './kanbanUtils';
-import { htmlToPlainText, isRichTextHtmlEmpty } from '../../lib/richText';
 
 const KANBAN_TASK_CARD_CLASS =
   'rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -118,7 +117,6 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
     }
   };
 
-  const descriptionPreview = htmlToPlainText(task.description);
   const dueDateMeta = getDueDateMeta(task.due_date);
 
   return (
@@ -217,11 +215,6 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
             <span>{taskType.name}</span>
           </span>
         </div>
-      ) : null}
-      {!isRichTextHtmlEmpty(task.description) ? (
-        <p className={['mb-2 line-clamp-2 text-xs leading-5 text-[var(--text-secondary)]', isCompleted ? 'opacity-70' : ''].join(' ')}>
-          {descriptionPreview}
-        </p>
       ) : null}
       <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
         <p>{new Date(task.created_at).toLocaleDateString()}</p>
