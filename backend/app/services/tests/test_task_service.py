@@ -333,6 +333,102 @@ async def test_update_task_keeps_workflow_when_new_task_type_uses_current_workfl
 
 
 @pytest.mark.asyncio
+async def test_update_task_can_migrate_explicitly_to_another_workflow_initial_state():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        position=2000,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    target_workflow = Workflow(id="wf-2", workspace_id="ws-1", name="Support")
+    initial_state = WorkflowState(id="triage", workflow_id="wf-2", name="Triage", position=0)
+    existing_target_task = Task(
+        id="task-2",
+        workspace_id="ws-1",
+        workflow_id="wf-2",
+        current_state_id="triage",
+        position=3000,
+    )
+    session = _FakeSession(
+        tasks={"task-1": task, "task-2": existing_target_task},
+        workflows={"wf-2": target_workflow},
+        execute_results=[
+            _FakeExecuteResult(items=[initial_state]),
+            _FakeExecuteResult(items=[existing_target_task]),
+        ],
+    )
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        workflow_id="wf-2",
+        workflow_id_provided=True,
+        current_state_id="doing",
+    )
+
+    assert result.workflow_id == "wf-2"
+    assert result.current_state_id == "triage"
+    assert result.position == 4000
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_explicit_workflow_wins_over_task_type_default_workflow():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        task_type_id=None,
+        position=2000,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    next_task_type = TaskType(
+        id="type-2",
+        workspace_id="ws-1",
+        name="Bug",
+        default_workflow_id="wf-3",
+    )
+    target_workflow = Workflow(id="wf-2", workspace_id="ws-1", name="Support")
+    initial_state = WorkflowState(id="triage", workflow_id="wf-2", name="Triage", position=0)
+    session = _FakeSession(
+        tasks={"task-1": task},
+        task_types={"type-2": next_task_type},
+        workflows={"wf-2": target_workflow},
+        execute_results=[
+            _FakeExecuteResult(items=[initial_state]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        task_type_id="type-2",
+        task_type_id_provided=True,
+        workflow_id="wf-2",
+        workflow_id_provided=True,
+    )
+
+    assert result.task_type_id == "type-2"
+    assert result.workflow_id == "wf-2"
+    assert result.current_state_id == "triage"
+    assert result.position == 1000
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_rejects_null_explicit_workflow():
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
+    session = _FakeSession(tasks={"task-1": task})
+
+    with pytest.raises(ValueError):
+        await task_service.update_task(session, "task-1", workflow_id=None, workflow_id_provided=True)
+
+
+@pytest.mark.asyncio
 async def test_update_task_rejects_state_from_other_workflow():
     task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
     state = WorkflowState(id="done", workflow_id="wf-2", name="Done")

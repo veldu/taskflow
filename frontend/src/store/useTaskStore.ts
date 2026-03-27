@@ -41,6 +41,7 @@ type TaskStore = {
       completed?: boolean;
       due_date?: string | null;
       tags?: TaskEntity['tags'];
+      workflow_id?: string;
       current_state_id?: string;
       task_type_id?: string | null;
       estimate_minutes?: number | null;
@@ -180,6 +181,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     const optimisticTask: TaskEntity = {
       ...targetTask,
       ...patch,
+      workflow_id: patch.workflow_id ?? targetTask.workflow_id,
       column_id: patch.current_state_id ?? targetTask.column_id,
       current_state_id: patch.current_state_id ?? targetTask.current_state_id,
       task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,

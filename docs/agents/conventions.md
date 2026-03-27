@@ -43,6 +43,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Resolver el workflow inicial de forma explícita: `workflow_id` directo si existe, o `TaskType.default_workflow_id` si el flujo de UI parte de un tipo de tarea.
 - Si se cambia el `TaskType` de una tarea existente y el nuevo tipo propone otro `default_workflow_id`, la decisión de migrar workflow debe vivir en backend.
   Frontend solo debe reflejar ese resultado y avisar al usuario cuando el guardado vaya a recolocar la tarea en el estado inicial del workflow destino.
+- Si se cambia explícitamente el `workflow_id` de una tarea existente, mantener la misma regla.
+  Backend decide la recolocación en el workflow destino y frontend no debe intentar conservar o remapear automáticamente el estado previo entre workflows distintos.
 - Si una tarea usa un workflow con modo `workflow_terminal`, no persistir ni interpretar `completed` como flag manual desde frontend.
   Backend debe sincronizarlo con el estado actual y la UI debe tratar el toggle como derivado/read-only.
 - Si un kanban consume un workflow reutilizable, no dejar que ese board redefina reglas de completion del workflow compartido.

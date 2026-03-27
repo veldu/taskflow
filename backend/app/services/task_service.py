@@ -157,6 +157,8 @@ async def update_task(
     due_date: Optional[date] = None,
     due_date_provided: bool = False,
     tags: Optional[list[dict[str, str]]] = None,
+    workflow_id: Optional[str] = None,
+    workflow_id_provided: bool = False,
     current_state_id: Optional[str] = None,
     task_type_id: Optional[str] = None,
     task_type_id_provided: bool = False,
@@ -164,7 +166,7 @@ async def update_task(
     tracked_minutes: Optional[int] = None,
 ) -> Task:
     task = await get_task_or_raise(session, task_id)
-    task_type_migrated_workflow = False
+    workflow_migrated = False
 
     if title is not None:
         clean_title = title.strip()
@@ -184,24 +186,30 @@ async def update_task(
     if tags is not None:
         task.tags = tags
 
+    next_task_type: Optional[TaskType] = None
     if task_type_id_provided:
-        previous_task_type_id = task.task_type_id
         if task_type_id is None:
             task.task_type_id = None
         else:
             next_task_type = await _get_task_type_for_workspace(session, task.workspace_id, task_type_id)
             task.task_type_id = next_task_type.id
-            if (
-                previous_task_type_id != next_task_type.id
-                and next_task_type.default_workflow_id is not None
-                and next_task_type.default_workflow_id != task.workflow_id
-            ):
-                await _move_task_to_workflow_initial_state(
-                    session,
-                    task,
-                    next_task_type.default_workflow_id,
-                )
-                task_type_migrated_workflow = True
+
+    target_workflow_id: Optional[str] = None
+    if workflow_id_provided:
+        if workflow_id is None:
+            raise ValueError("Hace falta indicar un workflow válido.")
+        if workflow_id != task.workflow_id:
+            target_workflow_id = workflow_id
+    elif (
+        next_task_type is not None
+        and next_task_type.default_workflow_id is not None
+        and next_task_type.default_workflow_id != task.workflow_id
+    ):
+        target_workflow_id = next_task_type.default_workflow_id
+
+    if target_workflow_id is not None:
+        await _move_task_to_workflow_initial_state(session, task, target_workflow_id)
+        workflow_migrated = True
 
     if estimate_minutes is not None:
         task.estimate_minutes = estimate_minutes
@@ -209,7 +217,7 @@ async def update_task(
     if tracked_minutes is not None:
         task.tracked_minutes = tracked_minutes
 
-    if current_state_id is not None and not task_type_migrated_workflow:
+    if current_state_id is not None and not workflow_migrated:
         next_state = await session.get(WorkflowState, current_state_id)
         if not next_state or next_state.workflow_id != task.workflow_id:
             raise ValueError("El estado indicado no pertenece al workflow de la tarea.")

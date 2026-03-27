@@ -115,6 +115,8 @@ async def update_task(
             due_date=data.due_date,
             due_date_provided="due_date" in data.model_fields_set,
             tags=[tag.model_dump() for tag in data.tags] if data.tags is not None else None,
+            workflow_id=data.workflow_id,
+            workflow_id_provided="workflow_id" in data.model_fields_set,
             current_state_id=data.current_state_id,
             task_type_id=data.task_type_id,
             task_type_id_provided="task_type_id" in data.model_fields_set,

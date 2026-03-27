@@ -100,7 +100,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         background: isOver ? 'var(--surface-3)' : 'var(--surface-2)',
       }}
       className={[
-        'flex h-full w-[280px] min-w-[280px] flex-col rounded-[1.5rem] border p-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition',
+        'flex h-full min-h-0 w-[280px] min-w-[280px] flex-col rounded-[1.5rem] border p-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition',
       ].join(' ')}
     >
       <div className="mb-3 flex items-center gap-2">
@@ -152,7 +152,11 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+      <div
+        data-kanban-column-scroll="true"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+        style={{ touchAction: 'pan-y' }}
+      >
         {tasks.map((task, index) => (
           <KanbanTask
             key={task.id}

@@ -36,6 +36,7 @@ export const updateTaskRequest = async (
     completed?: boolean;
     due_date?: string | null;
     tags?: TaskEntity['tags'];
+    workflow_id?: string;
     current_state_id?: string;
     task_type_id?: string | null;
     estimate_minutes?: number | null;

@@ -48,6 +48,8 @@ La UI trabaja con:
   si el usuario elige un `TaskType` con `default_workflow_id`, el workflow inicial de la nueva tarea se resuelve desde ahí sin depender de un board kanban.
 - Al cambiar el `TaskType` de una tarea existente, no resolver la migración de workflow en UI con reglas ad hoc.
   El backend decide si la tarea debe saltar al `default_workflow_id` del nuevo tipo y, si ocurre, la devuelve ya recolocada en el estado inicial del workflow de destino.
+- Si el usuario cambia explícitamente el `workflow_id` de una tarea desde la UI, tratarlo también como migración.
+  Backend recoloca la tarea en el estado inicial del workflow destino y la UI debe reflejar ese resultado sin intentar preservar estados de workflows distintos.
 - La UI no debe reinterpretar por su cuenta cuándo una tarea está completada.
   Backend devuelve `completed` ya reconciliado con el modo del workflow, y los toggles deben respetar que en `workflow_terminal` el check es derivado y read-only.
 - En kanban enlazado a workflow reutilizable, el selector de completion no debe comportarse como setting editable del board.

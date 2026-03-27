@@ -58,6 +58,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
 
     const handleBoardWheel = (event: WheelEvent) => {
+      const target = event.target;
+      const scrollColumn = target instanceof Element
+        ? target.closest('[data-kanban-column-scroll="true"]')
+        : null;
+      const isVerticalGesture = Math.abs(event.deltaY) >= Math.abs(event.deltaX);
+
+      if (scrollColumn && isVerticalGesture) {
+        return;
+      }
+
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       if (delta === 0) {
         return;

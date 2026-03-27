@@ -5,16 +5,31 @@ import { Plus, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
+import type { WorkflowEntity } from '../../types/workflow';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
+import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
 
 interface TaskDetailsModalProps {
   isOpen: boolean;
   task: TaskEntity | null;
   availableTaskTypes: TaskTypeEntity[];
+  availableWorkflows: WorkflowEntity[];
   availableTags: KanbanTaskTag[];
   onClose: () => void;
-  onSave: (taskId: string, patch: { title: string; description: string; due_date: string | null; tags: KanbanTaskTag[]; current_state_id: string; task_type_id: string | null; estimate_minutes: number | null }) => void;
+  onSave: (
+    taskId: string,
+    patch: {
+      title: string;
+      description: string;
+      due_date: string | null;
+      tags: KanbanTaskTag[];
+      workflow_id: string;
+      current_state_id: string;
+      task_type_id: string | null;
+      estimate_minutes: number | null;
+    },
+  ) => void;
 }
 
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
@@ -23,6 +38,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   isOpen,
   task,
   availableTaskTypes,
+  availableWorkflows,
   availableTags,
   onClose,
   onSave,
@@ -30,6 +46,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [workflowId, setWorkflowId] = useState('');
   const [stateId, setStateId] = useState('');
   const [taskTypeId, setTaskTypeId] = useState('');
   const [estimateMinutes, setEstimateMinutes] = useState('');
@@ -44,6 +61,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     setTitle(task.title);
     setDescription(task.description);
     setDueDate(task.due_date ?? '');
+    setWorkflowId(task.workflow_id);
     setStateId(task.current_state_id ?? task.column_id);
     setTaskTypeId(task.task_type_id ?? '');
     setEstimateMinutes(task.estimate_minutes === null ? '' : String(task.estimate_minutes));
@@ -57,14 +75,75 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     [availableTags, tags],
   );
   const workflowColumns = task?.workflow.columns ?? {};
-  const currentState = task ? workflowColumns[task.current_state_id] ?? workflowColumns[task.column_id] ?? null : null;
-  const orderedStateIds = useMemo(
-    () => (task?.workflow.column_order ?? Object.keys(workflowColumns)).filter((columnId) => !!workflowColumns[columnId]),
+  const orderedTaskWorkflowStates = useMemo(
+    () => (task?.workflow.column_order ?? Object.keys(workflowColumns))
+      .map((columnId) => workflowColumns[columnId])
+      .filter((column): column is TaskWorkflowState => column !== undefined),
     [task?.workflow.column_order, workflowColumns],
   );
+  const workflowOptions = useMemo<DropdownSelectItem[]>(
+    () => availableWorkflows.map((workflow) => ({
+      id: workflow.id,
+      label: workflow.name,
+      description: `${workflow.mode === 'implicit' ? 'Kanban workflow' : 'Reusable workflow'} · ${workflow.states.length} states`,
+    })),
+    [availableWorkflows],
+  );
+  const selectedWorkflow = useMemo(
+    () => availableWorkflows.find((workflow) => workflow.id === workflowId) ?? null,
+    [availableWorkflows, workflowId],
+  );
+  const orderedSelectedWorkflowStates = useMemo<TaskWorkflowState[]>(() => {
+    if (!selectedWorkflow) {
+      return orderedTaskWorkflowStates;
+    }
+
+    return [...selectedWorkflow.states]
+      .sort((left, right) => left.position - right.position)
+      .map((state) => ({
+        id: state.id,
+        title: state.name,
+        color: state.color,
+        kind: state.category,
+      }));
+  }, [orderedTaskWorkflowStates, selectedWorkflow]);
+  const selectedWorkflowStatesById = useMemo(
+    () => Object.fromEntries(orderedSelectedWorkflowStates.map((state) => [state.id, state])),
+    [orderedSelectedWorkflowStates],
+  );
+  const selectedWorkflowInitialState = orderedSelectedWorkflowStates[0] ?? null;
+  const isWorkflowChangePending = Boolean(task && workflowId && workflowId !== task.workflow_id);
+
+  useEffect(() => {
+    if (!task) {
+      return;
+    }
+
+    if (isWorkflowChangePending) {
+      const nextStateId = selectedWorkflowInitialState?.id ?? '';
+      if (stateId !== nextStateId) {
+        setStateId(nextStateId);
+      }
+      return;
+    }
+
+    const currentTaskStateId = task.current_state_id ?? task.column_id;
+    const fallbackStateId = selectedWorkflowStatesById[currentTaskStateId]
+      ? currentTaskStateId
+      : (selectedWorkflowInitialState?.id ?? currentTaskStateId);
+
+    if (!selectedWorkflowStatesById[stateId] && stateId !== fallbackStateId) {
+      setStateId(fallbackStateId);
+    }
+  }, [isWorkflowChangePending, selectedWorkflowInitialState?.id, selectedWorkflowStatesById, stateId, task]);
+
   const transitionTargets = useMemo(() => {
     if (!task) {
       return [];
+    }
+
+    if (isWorkflowChangePending) {
+      return selectedWorkflowInitialState ? [selectedWorkflowInitialState] : [];
     }
 
     const explicitAllowedStateIds = task.allowed_transition_state_ids ?? [];
@@ -72,16 +151,13 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
       ? new Set([task.current_state_id, ...explicitAllowedStateIds])
       : null;
 
-    return orderedStateIds
-      .filter((columnId) => !allowedIds || allowedIds.has(columnId))
-      .map((columnId) => workflowColumns[columnId])
-      .filter((column): column is TaskWorkflowState => column !== undefined);
-  }, [workflowColumns, orderedStateIds, task]);
+    return orderedSelectedWorkflowStates.filter((state) => !allowedIds || allowedIds.has(state.id));
+  }, [isWorkflowChangePending, orderedSelectedWorkflowStates, selectedWorkflowInitialState, task]);
   const transitionOptions = useMemo<DropdownSelectItem[]>(
-    () => transitionTargets.map((column) => ({
-      id: column.id,
-      label: column.title,
-      color: column.color,
+    () => transitionTargets.map((state) => ({
+      id: state.id,
+      label: state.title,
+      color: state.color,
     })),
     [transitionTargets],
   );
@@ -105,11 +181,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     () => availableTaskTypes.find((taskType) => taskType.id === taskTypeId) ?? null,
     [availableTaskTypes, taskTypeId],
   );
-  const showsWorkflowMigrationHint = Boolean(
+  const showsTaskTypeWorkflowMigrationHint = Boolean(
     task
+    && !isWorkflowChangePending
     && selectedTaskType?.default_workflow_id
     && selectedTaskType.default_workflow_id !== task.workflow_id,
   );
+  const currentState = selectedWorkflowStatesById[stateId]
+    ?? (task ? workflowColumns[task.current_state_id] ?? workflowColumns[task.column_id] ?? null : null);
 
   const createOrAttachTag = () => {
     const label = newTagLabel.trim();
@@ -142,297 +221,337 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   return createPortal(
     <AnimatePresence>
       {isOpen && task ? (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
-          <motion.button
-            type="button"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={onClose}
-          />
-          <motion.section
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            className="relative z-10 flex max-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col gap-5 overflow-hidden rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
-            style={{
-              borderColor: 'var(--surface-border)',
-              background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
-            }}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl font-black text-[var(--text-primary)]">Task Details</h2>
-                {currentState ? (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}66`, backgroundColor: `${currentState.color}20` }}>
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
-                    {currentState.title}
-                  </div>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="grid min-h-0 gap-5 overflow-hidden lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
-              <div className="min-h-0 min-w-0 space-y-4">
+        <WorkspaceOverlayLayerProvider zIndex={1200}>
+          <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
+            <motion.button
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              onClick={onClose}
+            />
+            <motion.section
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              className="relative z-10 flex max-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col gap-5 overflow-hidden rounded-[2rem] border p-6 shadow-2xl backdrop-blur-2xl"
+              style={{
+                borderColor: 'var(--surface-border)',
+                background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
+              }}
+            >
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Title
-                  </label>
-                  <input
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Description
-                  </label>
-                  <div
-                    className="h-[360px] min-h-0 min-w-0 overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  >
-                    <RichTextEditor
-                      value={description}
-                      onChange={setDescription}
-                      placeholder="Write '/' to see commands..."
-                      className="h-full min-h-0 min-w-0"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="min-w-0 space-y-4 overflow-x-visible overflow-y-auto pr-1">
-                <div className="relative z-20">
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Task Type
-                  </label>
-                  <DropdownSelect
-                    menuTitle="Task Type"
-                    items={taskTypeOptions}
-                    selectedId={taskTypeId}
-                    onSelect={setTaskTypeId}
-                    emptyLabel="No types available"
-                  />
-                  {showsWorkflowMigrationHint ? (
-                    <div
-                      className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
-                      style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
-                    >
-                      Saving with this type will move the task into that type&apos;s default workflow and place it in the initial state of that workflow.
+                  <h2 className="text-xl font-black text-[var(--text-primary)]">Task Details</h2>
+                  {currentState ? (
+                    <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}66`, backgroundColor: `${currentState.color}20` }}>
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
+                      {currentState.title}
                     </div>
                   ) : null}
                 </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
-                <div className="relative z-20">
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    State
-                  </label>
-                  <DropdownSelect
-                    menuTitle="State"
-                    items={transitionOptions}
-                    selectedId={stateId}
-                    onSelect={setStateId}
-                    emptyLabel="No states available"
-                  />
-                </div>
+              <div className="grid min-h-0 gap-5 overflow-hidden lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+                <div className="min-h-0 min-w-0 space-y-4">
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Title
+                    </label>
+                    <input
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                    />
+                  </div>
 
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Due Date
-                  </label>
-                  <div className="flex items-center gap-3">
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Description
+                    </label>
                     <div
-                      className="flex w-full items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      className="h-[360px] min-h-0 min-w-0 overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
                       style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
                     >
-                      <input
-                        type="date"
-                        value={dueDate}
-                        onChange={(event) => setDueDate(event.target.value)}
-                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                      <RichTextEditor
+                        value={description}
+                        onChange={setDescription}
+                        placeholder="Write '/' to see commands..."
+                        className="h-full min-h-0 min-w-0"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setDueDate('')}
-                        className="rounded-xl px-3 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-                      >
-                        Clear
-                      </button>
                     </div>
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Estimate
-                  </label>
-                  <div
-                    className="flex items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  >
-                    <input
-                      type="number"
-                      min="0"
-                      step="5"
-                      value={estimateMinutes}
-                      onChange={(event) => setEstimateMinutes(event.target.value)}
-                      className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
-                      placeholder="No estimate"
+                <div className="min-w-0 space-y-4 overflow-x-visible overflow-y-auto pr-1">
+                  <div className="relative z-20">
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Workflow
+                    </label>
+                    <DropdownSelect
+                      menuTitle="Workflow"
+                      items={workflowOptions}
+                      selectedId={workflowId}
+                      onSelect={setWorkflowId}
+                      emptyLabel="No workflows available"
                     />
-                    <span className="text-xs font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                      min
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Tracked
-                  </label>
-                  <div
-                    className="rounded-[1.5rem] border p-4 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  >
-                    {task.tracked_minutes} min
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Tags
-                  </label>
-                  <div
-                    className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  >
-                    <div className="custom-scrollbar mb-4 flex max-h-[6.75rem] flex-wrap gap-2 overflow-y-auto pr-1">
-                      {tags.map((tag) => (
-                        <button
-                          key={tag.id}
-                          type="button"
-                          onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
-                          className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
-                          style={{
-                            backgroundColor: tag.color,
-                            color: getTagTextColor(tag.color),
-                            borderColor: 'rgba(255,255,255,0.22)',
-                          }}
-                        >
-                          {tag.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-col gap-3">
-                      <input
-                        value={newTagLabel}
-                        onChange={(event) => setNewTagLabel(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            createOrAttachTag();
-                          }
-                        }}
-                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
-                        placeholder="New tag"
-                      />
-
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex flex-wrap gap-2">
-                          {TAG_COLORS.map((color) => (
-                            <button
-                              key={color}
-                              type="button"
-                              onClick={() => setNewTagColor(color)}
-                              className={[
-                                'h-7 w-7 rounded-full border-2 transition',
-                                newTagColor === color
-                                  ? 'scale-110 border-[var(--text-primary)]'
-                                  : 'border-white/35 hover:scale-105',
-                              ].join(' ')}
-                              style={{ backgroundColor: color }}
-                              aria-label={`Select color ${color}`}
-                            />
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={createOrAttachTag}
-                          className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.68)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.78)]"
-                        >
-                          <Plus size={14} />
-                          Add
-                        </button>
-                      </div>
-                    </div>
-
-                    {selectableTags.length > 0 ? (
-                      <div className="mt-4 space-y-2">
-                        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
-                        <div className="flex flex-wrap gap-2">
-                          {selectableTags.map((tag) => (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              onClick={() => setTags((currentTags) => [...currentTags, tag])}
-                              className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
-                              style={{
-                                backgroundColor: tag.color,
-                                color: getTagTextColor(tag.color),
-                                borderColor: 'rgba(255,255,255,0.22)',
-                              }}
-                            >
-                              {tag.label}
-                            </button>
-                          ))}
-                        </div>
+                    {isWorkflowChangePending ? (
+                      <div
+                        className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
+                        style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
+                      >
+                        Saving will move the task into the selected workflow and place it in the initial state of that workflow.
                       </div>
                     ) : null}
                   </div>
+
+                  <div className="relative z-20">
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Task Type
+                    </label>
+                    <DropdownSelect
+                      menuTitle="Task Type"
+                      items={taskTypeOptions}
+                      selectedId={taskTypeId}
+                      onSelect={setTaskTypeId}
+                      emptyLabel="No types available"
+                    />
+                    {showsTaskTypeWorkflowMigrationHint ? (
+                      <div
+                        className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
+                        style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
+                      >
+                        Saving with this type will move the task into that type&apos;s default workflow and place it in the initial state of that workflow.
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="relative z-20">
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      State
+                    </label>
+                    {isWorkflowChangePending ? (
+                      <div
+                        className="rounded-[1.5rem] border px-4 py-3 text-sm font-semibold text-[var(--text-primary)]"
+                        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+                      >
+                        {selectedWorkflowInitialState ? (
+                          <div className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: selectedWorkflowInitialState.color }} />
+                            <span>{selectedWorkflowInitialState.title}</span>
+                          </div>
+                        ) : (
+                          'The selected workflow has no available states.'
+                        )}
+                      </div>
+                    ) : (
+                      <DropdownSelect
+                        menuTitle="State"
+                        items={transitionOptions}
+                        selectedId={stateId}
+                        onSelect={setStateId}
+                        emptyLabel="No states available"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Due Date
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="flex w-full items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                      >
+                        <input
+                          type="date"
+                          value={dueDate}
+                          onChange={(event) => setDueDate(event.target.value)}
+                          className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDueDate('')}
+                          className="rounded-xl px-3 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Estimate
+                    </label>
+                    <div
+                      className="flex items-center gap-3 rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                    >
+                      <input
+                        type="number"
+                        min="0"
+                        step="5"
+                        value={estimateMinutes}
+                        onChange={(event) => setEstimateMinutes(event.target.value)}
+                        className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
+                        placeholder="No estimate"
+                      />
+                      <span className="text-xs font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                        min
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Tracked
+                    </label>
+                    <div
+                      className="rounded-[1.5rem] border p-4 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                    >
+                      {task.tracked_minutes} min
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                      Tags
+                    </label>
+                    <div
+                      className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                    >
+                      <div className="custom-scrollbar mb-4 flex max-h-[6.75rem] flex-wrap gap-2 overflow-y-auto pr-1">
+                        {tags.map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
+                            className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                            style={{
+                              backgroundColor: tag.color,
+                              color: getTagTextColor(tag.color),
+                              borderColor: 'rgba(255,255,255,0.22)',
+                            }}
+                          >
+                            {tag.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col gap-3">
+                        <input
+                          value={newTagLabel}
+                          onChange={(event) => setNewTagLabel(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              createOrAttachTag();
+                            }
+                          }}
+                          className="flex-1 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+                          placeholder="New tag"
+                        />
+
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex flex-wrap gap-2">
+                            {TAG_COLORS.map((color) => (
+                              <button
+                                key={color}
+                                type="button"
+                                onClick={() => setNewTagColor(color)}
+                                className={[
+                                  'h-7 w-7 rounded-full border-2 transition',
+                                  newTagColor === color
+                                    ? 'scale-110 border-[var(--text-primary)]'
+                                    : 'border-white/35 hover:scale-105',
+                                ].join(' ')}
+                                style={{ backgroundColor: color }}
+                                aria-label={`Select color ${color}`}
+                              />
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={createOrAttachTag}
+                            className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.68)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.78)]"
+                          >
+                            <Plus size={14} />
+                            Add
+                          </button>
+                        </div>
+                      </div>
+
+                      {selectableTags.length > 0 ? (
+                        <div className="mt-4 space-y-2">
+                          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
+                          <div className="flex flex-wrap gap-2">
+                            {selectableTags.map((tag) => (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => setTags((currentTags) => [...currentTags, tag])}
+                                className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                                style={{
+                                  backgroundColor: tag.color,
+                                  color: getTagTextColor(tag.color),
+                                  borderColor: 'rgba(255,255,255,0.22)',
+                                }}
+                              >
+                                {tag.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSave(task.id, {
-                    title: title.trim() || task.title,
-                    description,
-                    due_date: dueDate || null,
-                    tags,
-                    current_state_id: stateId || task.current_state_id,
-                    task_type_id: taskTypeId || null,
-                    estimate_minutes: estimateMinutes.trim() === '' ? null : Number(estimateMinutes),
-                  });
-                  onClose();
-                }}
-                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)]"
-              >
-                Save Changes
-              </button>
-            </div>
-          </motion.section>
-        </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSave(task.id, {
+                      title: title.trim() || task.title,
+                      description,
+                      due_date: dueDate || null,
+                      tags,
+                      workflow_id: workflowId || task.workflow_id,
+                      current_state_id: stateId || task.current_state_id,
+                      task_type_id: taskTypeId || null,
+                      estimate_minutes: estimateMinutes.trim() === '' ? null : Number(estimateMinutes),
+                    });
+                    onClose();
+                  }}
+                  className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)]"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </motion.section>
+          </div>
+        </WorkspaceOverlayLayerProvider>
       ) : null}
     </AnimatePresence>,
     document.body,

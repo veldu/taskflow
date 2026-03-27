@@ -51,6 +51,7 @@ class TaskUpdate(BaseModel):
     completed: Optional[bool] = None
     due_date: Optional[date] = None
     tags: Optional[List[KanbanTaskTag]] = None
+    workflow_id: Optional[str] = None
     current_state_id: Optional[str] = None
     task_type_id: Optional[str] = None
     estimate_minutes: Optional[int] = Field(default=None, ge=0)
