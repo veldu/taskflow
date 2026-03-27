@@ -44,12 +44,25 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const loadWorkspaceWorkflows = useWorkflowStore((state) => state.loadWorkspaceWorkflows);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
+  const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTaskTypes = useTaskTypeStore((state) => state.loadWorkspaceTaskTypes);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
+  const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowBuilderConfig = useMemo(() => normalizeWorkflowBuilderConfig(config), [config]);
   const reusableWorkflows = useMemo(
     () => workspaceWorkflows.filter((workflow) => workflow.mode === 'reusable'),
     [workspaceWorkflows],
+  );
+  const isWorkspaceDataLoading = Boolean(
+    activeWorkspaceId
+    && (
+      workflowsLoading
+      || taskTypesLoading
+      || !workflowsLoaded
+      || !taskTypesLoaded
+    ),
   );
   const selectedWorkflowId = useMemo(() => {
     if (workflowBuilderConfig.selectedWorkflowId && reusableWorkflows.some((workflow) => workflow.id === workflowBuilderConfig.selectedWorkflowId)) {
@@ -126,6 +139,15 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <div className="space-y-5">
+          {isWorkspaceDataLoading ? (
+            <div
+              className="rounded-[1.5rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+            >
+              Loading workflow data...
+            </div>
+          ) : null}
+
           <WorkflowBuilderPanel
             workspaceId={activeWorkspaceId}
             workflows={reusableWorkflows}

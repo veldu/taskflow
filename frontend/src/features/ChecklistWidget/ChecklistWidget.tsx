@@ -78,6 +78,8 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
   const [newItemLabel, setNewItemLabel] = useState('');
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
   const updateTask = useTaskStore((state) => state.updateTask);
   const sensors = useSensors(
@@ -100,6 +102,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
       : [],
     [checklistConfig.showTodayTasks, workspaceTasks],
   );
+  const isTodayTasksLoading = checklistConfig.showTodayTasks && activeWorkspaceId && (tasksLoading || !tasksLoaded);
 
   const totalItems = checklistConfig.items.length + todayTasks.length;
   const completedItems = checklistConfig.items.filter((item) => item.completed).length
@@ -229,6 +232,15 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
           style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
         >
           <div className="custom-scrollbar flex h-full min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto pr-1">
+            {isTodayTasksLoading ? (
+              <div
+                className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
+                style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}
+              >
+                Loading today&apos;s tasks...
+              </div>
+            ) : null}
+
             {todayTasks.length > 0 ? (
               <>
                 <div className="px-1 pb-1 pt-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">

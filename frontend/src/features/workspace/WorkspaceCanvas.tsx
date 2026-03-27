@@ -12,7 +12,7 @@ import {
 } from "./workspaceZoom";
 import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./WorkspaceOverlayScaleContext";
 
-const CANVAS_SIZE = 4000;
+const CANVAS_SIZE = 8000;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 const isInsideWidget = (target: EventTarget | null) => (

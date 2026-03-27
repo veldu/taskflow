@@ -214,14 +214,31 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
   const setTaskFocusFilter = useWorkspaceUIStore((state) => state.setTaskFocusFilter);
   const clearTaskFocus = useWorkspaceUIStore((state) => state.clearTaskFocus);
   const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
+  const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
+  const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
+  const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const createTask = useTaskStore((state) => state.createTask);
   const updateTask = useTaskStore((state) => state.updateTask);
   const workspaceTasks = activeWorkspaceId ? (tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS;
   const [createTitle, setCreateTitle] = useState('');
   const [selectedCreateTaskTypeId, setSelectedCreateTaskTypeId] = useState('');
   const [selectedCreateWorkflowId, setSelectedCreateWorkflowId] = useState('');
+  const isWorkspaceDataLoading = Boolean(
+    activeWorkspaceId
+    && (
+      tasksLoading
+      || taskTypesLoading
+      || workflowsLoading
+      || !tasksLoaded
+      || !taskTypesLoaded
+      || !workflowsLoaded
+    ),
+  );
 
   const kanbanBoards = useMemo(
     () => workspaceWidgets.filter((item) => item.type === 'kanban'),
@@ -501,6 +518,15 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
 
   return (
     <div className="h-full space-y-4">
+      {isWorkspaceDataLoading ? (
+        <div
+          className="rounded-[1.5rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+        >
+          Loading workspace tasks...
+        </div>
+      ) : null}
+
       <div className="space-y-3 rounded-[1.5rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

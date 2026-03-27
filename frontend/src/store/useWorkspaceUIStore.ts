@@ -22,6 +22,7 @@ export type WorkspaceTaskFocusFilter =
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   workspaceZoom: number;
+  lastActiveWorkspaceId: string | null;
   openedTaskId: string | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
@@ -31,6 +32,7 @@ type WorkspaceUIStore = {
   trackerAccumulatedMs: number;
   setFocusedWidgetId: (id: string | null) => void;
   setWorkspaceZoom: (zoom: number) => void;
+  setLastActiveWorkspaceId: (id: string | null) => void;
   openTaskDetails: (taskId: string) => void;
   closeTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
@@ -48,6 +50,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
     (set) => ({
       focusedWidgetId: null,
       workspaceZoom: 1,
+      lastActiveWorkspaceId: null,
       openedTaskId: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
@@ -57,6 +60,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       trackerAccumulatedMs: 0,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
+      setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
       closeTaskDetails: () => set({ openedTaskId: null }),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
@@ -112,6 +116,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         workspaceZoom: state.workspaceZoom,
+        lastActiveWorkspaceId: state.lastActiveWorkspaceId,
       }),
     },
   ),

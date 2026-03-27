@@ -25,6 +25,14 @@ export type WorkspaceStore = {
   renameWorkspace: (workspaceId: string, name: string) => Promise<void>;
 };
 
+const preloadWorkspaceResources = async (workspaceId: string) => {
+  await Promise.all([
+    useTaskStore.getState().loadWorkspaceTasks(workspaceId),
+    useTaskTypeStore.getState().loadWorkspaceTaskTypes(workspaceId),
+    useWorkflowStore.getState().loadWorkspaceWorkflows(workspaceId),
+  ]);
+};
+
 export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
   return {
     workspaces: [],
@@ -38,19 +46,24 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       await flushPendingWidgetSaves();
       try {
         const workspaces = await apiRequest<Workspace[]>('/workspaces/');
-        set((state) => {
-          const stillExists = workspaces.some((ws) => ws.id === state.activeWorkspaceId);
-          const activeWorkspaceId = stillExists ? state.activeWorkspaceId : (workspaces[0]?.id ?? null);
-          return {
-            workspaces,
-            activeWorkspaceId,
-            isLoading: false,
-          };
+        const previousActiveWorkspaceId = get().activeWorkspaceId;
+        const lastActiveWorkspaceId = useWorkspaceUIStore.getState().lastActiveWorkspaceId;
+        const preferredActiveWorkspaceId = previousActiveWorkspaceId ?? lastActiveWorkspaceId;
+        const activeWorkspaceId = workspaces.some((ws) => ws.id === preferredActiveWorkspaceId)
+          ? (preferredActiveWorkspaceId ?? null)
+          : (workspaces[0]?.id ?? null);
+
+        if (activeWorkspaceId) {
+          await preloadWorkspaceResources(activeWorkspaceId);
+        }
+
+        set({
+          workspaces,
+          activeWorkspaceId,
+          isLoading: false,
         });
+        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(activeWorkspaceId);
         useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
-        useTaskStore.getState().clearTaskCache();
-        useTaskTypeStore.getState().clearTaskTypeCache();
-        useWorkflowStore.getState().clearWorkflowCache();
       } catch (error: any) {
         console.error(error);
         set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
@@ -58,13 +71,28 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     },
 
     setActiveWorkspace: (id: string | null) => {
-      void flushPendingWidgetSaves();
-      useKanbanStore.getState().clearKanbanCache();
-      useTaskStore.getState().clearTaskCache();
-      useTaskTypeStore.getState().clearTaskTypeCache();
-      useWorkflowStore.getState().clearWorkflowCache();
+      const currentActiveWorkspaceId = get().activeWorkspaceId;
+      if (currentActiveWorkspaceId === id) {
+        return;
+      }
+
+      if (!id) {
+        useWorkspaceUIStore.getState().setFocusedWidgetId(null);
+        useWorkspaceUIStore.getState().closeTaskDetails();
+        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
+        set({ activeWorkspaceId: null });
+        return;
+      }
+
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
+      useWorkspaceUIStore.getState().closeTaskDetails();
+      useWorkspaceUIStore.getState().setLastActiveWorkspaceId(id);
       set({ activeWorkspaceId: id });
+
+      void (async () => {
+        await flushPendingWidgetSaves();
+        await preloadWorkspaceResources(id);
+      })();
     },
 
     createWorkspace: async (name = 'Espacio de Trabajo') => {
@@ -73,14 +101,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           method: 'POST',
           body: { name },
         });
-        useKanbanStore.getState().clearKanbanCache();
-        useTaskStore.getState().clearTaskCache();
-        useTaskTypeStore.getState().clearTaskTypeCache();
-        useWorkflowStore.getState().clearWorkflowCache();
         set((state) => ({
           workspaces: [...state.workspaces, workspace],
           activeWorkspaceId: workspace.id,
         }));
+        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(workspace.id);
         return workspace;
       } catch (error) {
         console.error(error);
@@ -98,16 +123,17 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
       useTaskTypeStore.getState().removeWorkspaceTaskTypeCache(workspaceId);
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
-      set((state) => {
-        const remainingWorkspaces = state.workspaces.filter((ws) => ws.id !== workspaceId);
-        return {
-          workspaces: remainingWorkspaces,
-          activeWorkspaceId:
-            state.activeWorkspaceId === workspaceId
-              ? remainingWorkspaces[0]?.id ?? null
-              : state.activeWorkspaceId,
-        };
+      const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
+      const nextActiveWorkspaceId =
+        previousActiveWorkspaceId === workspaceId
+          ? remainingWorkspaces[0]?.id ?? null
+          : previousActiveWorkspaceId;
+
+      set({
+        workspaces: remainingWorkspaces,
+        activeWorkspaceId: nextActiveWorkspaceId,
       });
+      useWorkspaceUIStore.getState().setLastActiveWorkspaceId(nextActiveWorkspaceId);
       if (previousActiveWorkspaceId === workspaceId || previousFocusedWidgetId) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       }
@@ -122,10 +148,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           error: 'No se pudo eliminar el espacio. Se ha restaurado el estado anterior.',
         });
         useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
-        useKanbanStore.getState().clearKanbanCache();
-        useTaskStore.getState().clearTaskCache();
-        useTaskTypeStore.getState().clearTaskTypeCache();
-        useWorkflowStore.getState().clearWorkflowCache();
+        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(previousActiveWorkspaceId);
       }
     },
 

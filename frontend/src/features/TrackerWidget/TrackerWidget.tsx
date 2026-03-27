@@ -19,6 +19,8 @@ const EMPTY_TASKS: TaskEntity[] = [];
 export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetId, config: _config, onConfigChange: _onConfigChange }) => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const updateTask = useTaskStore((state) => state.updateTask);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
@@ -61,8 +63,8 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
   const taskOptions = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
-      label: 'No active task',
-      description: 'Clear tracker focus',
+      label: tasksLoading || !tasksLoaded ? 'Loading tasks...' : 'No active task',
+      description: tasksLoading || !tasksLoaded ? 'Workspace tasks are still loading' : 'Clear tracker focus',
     },
     ...workspaceTasks.map((task) => ({
       id: task.id,
@@ -70,7 +72,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ widgetId: _widgetI
       description: getWorkflowColumnsForTask(task)[task.current_state_id]?.title ?? 'Task',
       color: getWorkflowColumnsForTask(task)[task.current_state_id]?.color,
     })),
-  ]), [workspaceTasks]);
+  ]), [tasksLoaded, tasksLoading, workspaceTasks]);
 
   const persistTrackedMinutes = async (minutesToAdd: number) => {
     if (!activeWorkspaceId || !activeTask || minutesToAdd <= 0) {

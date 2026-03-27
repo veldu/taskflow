@@ -67,12 +67,17 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
-  const isLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
+  const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTaskTypes = useTaskTypeStore((state) => state.loadWorkspaceTaskTypes);
   const loadWorkspaceWorkflows = useWorkflowStore((state) => state.loadWorkspaceWorkflows);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
+  const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
+  const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadKanbanTasks = useKanbanStore((state) => state.loadKanbanTasks);
   const createKanbanTask = useKanbanStore((state) => state.createKanbanTask);
   const updateKanbanTask = useKanbanStore((state) => state.updateKanbanTask);
@@ -134,6 +139,17 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
       .map((taskTypeId) => taskTypesById[taskTypeId])
       .filter((taskType): taskType is (typeof workspaceTaskTypes)[number] => taskType !== undefined),
     [selectedBoardTaskTypeIds, taskTypesById, workspaceTaskTypes],
+  );
+  const isBoardDataLoading = Boolean(
+    activeWorkspaceId
+    && (
+      tasksLoading
+      || taskTypesLoading
+      || workflowsLoading
+      || !tasksLoaded
+      || !taskTypesLoaded
+      || !workflowsLoaded
+    ),
   );
   const defaultBoardTaskTypeId = selectedBoardTaskTypeIds[0] ?? null;
   const workflowBuilderTargetId = boardConfig.workflowId ?? reusableWorkflows[0]?.id ?? null;
@@ -622,7 +638,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
           columns={orderedColumns}
           tasksByColumn={tasksByColumn}
           taskTypesById={taskTypesById}
-          isLoading={isLoading}
+          isLoading={isBoardDataLoading}
           onCreateColumn={handleCreateColumn}
           onRenameColumn={handleRenameColumn}
           onUpdateColumnColor={handleUpdateColumnColor}
