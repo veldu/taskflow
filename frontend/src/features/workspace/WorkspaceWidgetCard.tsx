@@ -133,7 +133,7 @@ const renderWidgetSettings = (
   return null;
 };
 
-export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
+const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   widget,
   onWidgetMove,
   onWidgetConfigUpdate,
@@ -147,7 +147,6 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
     startY: number;
   } | null>(null);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
-  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
   const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
   const renameWidget = useWidgetStore((state) => state.renameWidget);
@@ -170,12 +169,13 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
       return;
     }
 
-    const safeZoom = workspaceZoom > 0 ? workspaceZoom : 1;
-
     const handlePointerMove = (event: PointerEvent) => {
       if (event.pointerId !== dragState.pointerId) {
         return;
       }
+
+      const currentZoom = useWorkspaceUIStore.getState().workspaceZoom;
+      const safeZoom = currentZoom > 0 ? currentZoom : 1;
 
       xMv.set(dragState.startX + (event.clientX - dragState.startClientX) / safeZoom);
       yMv.set(dragState.startY + (event.clientY - dragState.startClientY) / safeZoom);
@@ -217,7 +217,7 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, workspaceZoom, xMv, yMv, height]);
+  }, [dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, xMv, yMv, height]);
 
   return (
     <>
@@ -280,3 +280,12 @@ export const WorkspaceWidgetCard: React.FC<WorkspaceWidgetCardProps> = ({
     </>
   );
 };
+
+export const WorkspaceWidgetCard = React.memo(
+  WorkspaceWidgetCardComponent,
+  (prevProps, nextProps) => (
+    prevProps.widget === nextProps.widget
+    && prevProps.onWidgetMove === nextProps.onWidgetMove
+    && prevProps.onWidgetConfigUpdate === nextProps.onWidgetConfigUpdate
+  ),
+);

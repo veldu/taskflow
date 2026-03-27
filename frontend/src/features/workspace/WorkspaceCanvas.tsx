@@ -25,6 +25,7 @@ export const WorkspaceCanvas: React.FC<{
 }> = ({ children, onViewportCenterChange }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerSizeRef = useRef({ width: 0, height: 0 });
+  const persistZoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const initialX = -(CANVAS_SIZE / 2) + 500;
   const initialY = -(CANVAS_SIZE / 2) + 400;
@@ -34,12 +35,27 @@ export const WorkspaceCanvas: React.FC<{
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
-  const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
   const appearance = useSettingsStore((state) => state.settings.appearance);
   const workspaceSettings = useSettingsStore((state) => state.settings.workspace);
   const patternStyle = workspaceSettings.showGrid
     ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
     : { backgroundImage: 'none', backgroundSize: 'auto' as const };
+
+  const scheduleZoomPersistence = (nextScale: number) => {
+    if (persistZoomTimeoutRef.current) {
+      clearTimeout(persistZoomTimeoutRef.current);
+    }
+
+    persistZoomTimeoutRef.current = setTimeout(() => {
+      persistZoomTimeoutRef.current = null;
+      const persistedZoom = useWorkspaceUIStore.getState().workspaceZoom;
+      if (Math.abs(persistedZoom - nextScale) < 0.0001) {
+        return;
+      }
+
+      useWorkspaceUIStore.getState().setWorkspaceZoom(nextScale);
+    }, 140);
+  };
 
   const getBounds = (nextScale: number) => {
     const { width, height } = containerSizeRef.current;
@@ -114,17 +130,22 @@ export const WorkspaceCanvas: React.FC<{
   useEffect(() => {
     const unsubscribeX = x.on("change", (val) => reportCenter(val, y.get()));
     const unsubscribeY = y.on("change", (val) => reportCenter(x.get(), val));
-    const unsubscribeScale = scale.on("change", (val) => setWorkspaceZoom(val));
     return () => {
       unsubscribeX();
       unsubscribeY();
-      unsubscribeScale();
     };
-  }, [scale, setWorkspaceZoom, x, y]);
+  }, [scale, x, y]);
 
-  useEffect(() => {
-    setWorkspaceZoom(scale.get());
-  }, [scale, setWorkspaceZoom]);
+  useEffect(() => () => {
+    if (persistZoomTimeoutRef.current) {
+      clearTimeout(persistZoomTimeoutRef.current);
+      persistZoomTimeoutRef.current = null;
+      const currentScale = scale.get();
+      if (Math.abs(useWorkspaceUIStore.getState().workspaceZoom - currentScale) >= 0.0001) {
+        useWorkspaceUIStore.getState().setWorkspaceZoom(currentScale);
+      }
+    }
+  }, [scale]);
 
   const applyZoom = (targetScale: number, clientX: number, clientY: number) => {
     const container = containerRef.current;
@@ -151,6 +172,7 @@ export const WorkspaceCanvas: React.FC<{
     setConstraints(bounds);
     x.set(clampedX);
     y.set(clampedY);
+    scheduleZoomPersistence(nextScale);
   };
 
   useEffect(() => {
@@ -207,8 +229,7 @@ export const WorkspaceCanvas: React.FC<{
         dragControls={controls}
         dragListener={false}
         dragConstraints={constraints}
-        dragMomentum={true}
-        dragTransition={{ power: 0.2, timeConstant: 250 }}
+        dragMomentum={false}
         onPointerDown={(e) => {
           // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)
           if (e.target === e.currentTarget) {

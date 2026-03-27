@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Circle, Plus } from 'lucide-react';
-import type { KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
+import type { KanbanTaskEntity, TaskListWidgetConfig, WidgetInstance } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
 import { useTaskStore } from '../../store/useTaskStore';
@@ -27,6 +27,7 @@ const DEFAULT_FILTERS = createDefaultTaskFilters();
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
+const EMPTY_WIDGETS: WidgetInstance[] = [];
 const COMPLETION_FILTER_LABELS: Record<TaskListWidgetConfig['filters']['completion'], string> = {
   all: 'All tasks',
   open: 'Open only',
@@ -199,8 +200,13 @@ const getDueDateMeta = (dueDate: string | null) => {
 export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widgetId, config, onConfigChange }) => {
   const taskListConfig = useMemo(() => normalizeTaskListConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
-  const workspace = workspaces.find((item) => item.id === activeWorkspaceId) ?? null;
+  const workspaceWidgets = useWorkspaceStore((state) => {
+    if (!activeWorkspaceId) {
+      return EMPTY_WIDGETS;
+    }
+
+    return state.workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? EMPTY_WIDGETS;
+  });
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const taskSearchQuery = useWorkspaceUIStore((state) => state.taskSearchQuery);
   const taskFocusFilter = useWorkspaceUIStore((state) => state.taskFocusFilter);
@@ -218,8 +224,8 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
   const [selectedCreateWorkflowId, setSelectedCreateWorkflowId] = useState('');
 
   const kanbanBoards = useMemo(
-    () => (workspace?.widgets ?? []).filter((item) => item.type === 'kanban'),
-    [workspace],
+    () => workspaceWidgets.filter((item) => item.type === 'kanban'),
+    [workspaceWidgets],
   );
 
   const workflowOptions = useMemo<WorkflowOption[]>(() => {
@@ -489,7 +495,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
     }
   };
 
-  if (!workspace || !activeWorkspaceId) {
+  if (!activeWorkspaceId) {
     return null;
   }
 

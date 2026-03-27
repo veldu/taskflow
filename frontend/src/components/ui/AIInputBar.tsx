@@ -13,7 +13,7 @@ interface AIInputBarProps {
   onSubmit?: (text: string) => Promise<{ unrecognizedMessage?: string | null } | void>;
 }
 
-export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit }) => {
+const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit }) => {
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [unrecognizedInput, setUnrecognizedInput] = useState<string | null>(null);
@@ -23,11 +23,15 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
-  
-  const focusedWidget = workspaces
-    .find((w) => w.id === activeWorkspaceId)
-    ?.widgets.find((w) => w.id === focusedWidgetId);
+  const focusedWidget = useWorkspaceStore((state) => {
+    if (!activeWorkspaceId || !focusedWidgetId) {
+      return null;
+    }
+
+    return state.workspaces
+      .find((workspace) => workspace.id === activeWorkspaceId)
+      ?.widgets.find((widget) => widget.id === focusedWidgetId) ?? null;
+  });
     
   const FocusedIcon = focusedWidget 
     ? WIDGET_CATALOG.find(def => def.type === focusedWidget.type)?.icon || StickyNote
@@ -178,3 +182,5 @@ export const AIInputBar: React.FC<AIInputBarProps> = ({ isSidebarOpen, onSubmit 
     </div>
   );
 };
+
+export const AIInputBar = React.memo(AIInputBarComponent);

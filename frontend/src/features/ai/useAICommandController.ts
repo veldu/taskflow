@@ -12,7 +12,9 @@ type UndoToastState = {
   widgetIds: string[];
 } | null;
 
-export const useAICommandController = (viewportCenter: { x: number; y: number } | null) => {
+export const useAICommandController = (
+  getViewportCenter: () => { x: number; y: number } | null,
+) => {
   const [undoToast, setUndoToast] = useState<UndoToastState>(null);
 
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -39,7 +41,7 @@ export const useAICommandController = (viewportCenter: { x: number; y: number } 
           prompt: text,
           workspace_id: activeWorkspaceId,
           focused_widget_id: focusedWidgetId,
-          viewport_center: viewportCenter,
+          viewport_center: getViewportCenter(),
         },
       });
 
@@ -80,7 +82,7 @@ export const useAICommandController = (viewportCenter: { x: number; y: number } 
       console.error('Failed to connect to AI backend:', error);
       return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
     }
-  }, [activeWorkspaceId, focusedWidgetId, viewportCenter]);
+  }, [activeWorkspaceId, focusedWidgetId, getViewportCenter]);
 
   const undoLastAIDelete = useCallback(async () => {
     if (!undoToast) {

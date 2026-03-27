@@ -9,15 +9,23 @@ import { useTaskStore } from "../../store/useTaskStore";
 import { useTaskTypeStore } from "../../store/useTaskTypeStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
 import { useWorkflowStore } from "../../store/useWorkflowStore";
+import type { WidgetInstance } from "../../types/widget";
 
 interface WorkspaceViewProps {
   onViewportCenterChange?: (center: { x: number; y: number }) => void;
 }
 
-export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ onViewportCenterChange }) => {
-  const activeWorkspace = useWorkspaceStore((state) =>
-    state.workspaces.find((ws) => ws.id === state.activeWorkspaceId)
-  );
+const EMPTY_WIDGETS: WidgetInstance[] = [];
+
+const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenterChange }) => {
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const widgets = useWorkspaceStore((state) => {
+    if (!state.activeWorkspaceId) {
+      return EMPTY_WIDGETS;
+    }
+
+    return state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)?.widgets ?? EMPTY_WIDGETS;
+  });
 
   const moveWidget = useWidgetStore((state) => state.moveWidget);
   const updateWidgetConfig = useWidgetStore((state) => state.updateWidgetConfig);
@@ -26,24 +34,26 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ onViewportCenterCh
   const loadWorkspaceWorkflows = useWorkflowStore((state) => state.loadWorkspaceWorkflows);
 
   useEffect(() => {
-    if (!activeWorkspace) {
+    if (!activeWorkspaceId) {
       return;
     }
-    void loadWorkspaceTasks(activeWorkspace.id);
-    void loadWorkspaceTaskTypes(activeWorkspace.id);
-    void loadWorkspaceWorkflows(activeWorkspace.id);
-  }, [activeWorkspace, loadWorkspaceTaskTypes, loadWorkspaceTasks, loadWorkspaceWorkflows]);
+    void loadWorkspaceTasks(activeWorkspaceId);
+    void loadWorkspaceTaskTypes(activeWorkspaceId);
+    void loadWorkspaceWorkflows(activeWorkspaceId);
+  }, [activeWorkspaceId, loadWorkspaceTaskTypes, loadWorkspaceTasks, loadWorkspaceWorkflows]);
 
-  if (!activeWorkspace) return null;
+  if (!activeWorkspaceId) return null;
 
 
   return (
     <WorkspaceCanvas onViewportCenterChange={onViewportCenterChange}>
       <WorkspaceRenderer 
-        widgets={activeWorkspace.widgets}
+        widgets={widgets}
         onWidgetMove={moveWidget}
         onWidgetConfigUpdate={updateWidgetConfig}
       />
     </WorkspaceCanvas>
   );
 };
+
+export const WorkspaceView = React.memo(WorkspaceViewComponent);

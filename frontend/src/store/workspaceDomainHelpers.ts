@@ -5,10 +5,35 @@ export const updateWidgetInWorkspaces = (
   workspaces: Workspace[],
   widgetId: string,
   updater: (widget: WidgetInstance) => WidgetInstance,
-): Workspace[] => workspaces.map((workspace) => ({
-  ...workspace,
-  widgets: workspace.widgets.map((widget) => (widget.id === widgetId ? updater(widget) : widget)),
-}));
+): Workspace[] => {
+  const workspaceIndex = workspaces.findIndex((workspace) => workspace.widgets.some((widget) => widget.id === widgetId));
+  if (workspaceIndex === -1) {
+    return workspaces;
+  }
+
+  const workspace = workspaces[workspaceIndex];
+  const widgetIndex = workspace.widgets.findIndex((widget) => widget.id === widgetId);
+  if (widgetIndex === -1) {
+    return workspaces;
+  }
+
+  const currentWidget = workspace.widgets[widgetIndex];
+  const nextWidget = updater(currentWidget);
+  if (nextWidget === currentWidget) {
+    return workspaces;
+  }
+
+  const nextWidgets = [...workspace.widgets];
+  nextWidgets[widgetIndex] = nextWidget;
+
+  const nextWorkspaces = [...workspaces];
+  nextWorkspaces[workspaceIndex] = {
+    ...workspace,
+    widgets: nextWidgets,
+  };
+
+  return nextWorkspaces;
+};
 
 export const appendWidgetToWorkspace = (
   workspaces: Workspace[],
@@ -23,7 +48,23 @@ export const appendWidgetToWorkspace = (
 export const removeWidgetFromWorkspaces = (
   workspaces: Workspace[],
   widgetId: string,
-): Workspace[] => workspaces.map((workspace) => ({
-  ...workspace,
-  widgets: workspace.widgets.filter((widget) => widget.id !== widgetId),
-}));
+): Workspace[] => {
+  const workspaceIndex = workspaces.findIndex((workspace) => workspace.widgets.some((widget) => widget.id === widgetId));
+  if (workspaceIndex === -1) {
+    return workspaces;
+  }
+
+  const workspace = workspaces[workspaceIndex];
+  const nextWidgets = workspace.widgets.filter((widget) => widget.id !== widgetId);
+  if (nextWidgets.length === workspace.widgets.length) {
+    return workspaces;
+  }
+
+  const nextWorkspaces = [...workspaces];
+  nextWorkspaces[workspaceIndex] = {
+    ...workspace,
+    widgets: nextWidgets,
+  };
+
+  return nextWorkspaces;
+};

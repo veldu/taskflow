@@ -6,7 +6,11 @@ import type { WorkflowEntity } from '../../types/workflow';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { KanbanBoard } from './KanbanBoard';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
-import { canToggleTaskCompletionForDefinition, isTaskCompletedForDefinition } from '../tasks/taskWorkflowUtils';
+import {
+  canToggleTaskCompletionForDefinition,
+  isTaskCompletedForDefinition,
+  type TaskWorkflowDefinition,
+} from '../tasks/taskWorkflowUtils';
 import { buildKanbanConfigFromWorkflow } from '../workflows/workflowPresentation';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { useTaskStore } from '../../store/useTaskStore';
@@ -51,7 +55,15 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
   const boardConfigRef = useRef(boardConfig);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const workflowBuilderWidget = useWorkspaceStore((state) => {
+    if (!activeWorkspaceId) {
+      return null;
+    }
+
+    return state.workspaces
+      .find((workspace) => workspace.id === activeWorkspaceId)
+      ?.widgets.find((widget) => widget.type === 'workflow_builder') ?? null;
+  });
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
@@ -72,10 +84,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   const boardWorkflowId = useMemo(
     () => getResolvedBoardWorkflowId(widgetId, boardConfig),
     [boardConfig, widgetId],
-  );
-  const activeWorkspace = useMemo(
-    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null,
-    [activeWorkspaceId, workspaces],
   );
   const reusableWorkflows = useMemo(
     () => workspaceWorkflows.filter((workflow) => workflow.mode === 'reusable'),
@@ -128,10 +136,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     [selectedBoardTaskTypeIds, taskTypesById, workspaceTaskTypes],
   );
   const defaultBoardTaskTypeId = selectedBoardTaskTypeIds[0] ?? null;
-  const workflowBuilderWidget = useMemo(
-    () => activeWorkspace?.widgets.find((widget) => widget.type === 'workflow_builder') ?? null,
-    [activeWorkspace],
-  );
   const workflowBuilderTargetId = boardConfig.workflowId ?? reusableWorkflows[0]?.id ?? null;
 
   useEffect(() => {
@@ -299,11 +303,11 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     void updateKanbanTask(taskId, widgetId, { title });
   };
 
-  const taskWorkflowDefinition = {
+  const taskWorkflowDefinition: TaskWorkflowDefinition = {
     columns: boardConfig.columns,
     columnOrder: boardConfig.columnOrder,
-    completionMode: effectiveCompletionMode,
-  } as const;
+    completionMode: effectiveCompletionMode ?? 'manual',
+  };
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
     if (!canToggleTaskCompletionForDefinition(taskWorkflowDefinition)) {
@@ -486,7 +490,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
             <DropdownSelect
               menuTitle="Completion Mode"
               items={COMPLETION_MODE_ITEMS}
-              selectedId={effectiveCompletionMode}
+              selectedId={effectiveCompletionMode ?? 'manual'}
               onSelect={handleChangeCompletionMode}
             />
           </div>

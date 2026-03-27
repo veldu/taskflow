@@ -8,7 +8,8 @@ interface WorkspaceRendererProps {
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
 }
-export const WorkspaceRenderer: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove, onWidgetConfigUpdate }) => {
+
+const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove, onWidgetConfigUpdate }) => {
   return (
     <>
       {widgets.map((widget) => (
@@ -22,3 +23,5 @@ export const WorkspaceRenderer: React.FC<WorkspaceRendererProps> = ({ widgets, o
     </>
   );
 };
+
+export const WorkspaceRenderer = React.memo(WorkspaceRendererComponent);

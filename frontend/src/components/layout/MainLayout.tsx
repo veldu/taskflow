@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/components/layout/MainLayout.tsx
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { TitleBar } from './TitleBar';
@@ -25,8 +25,7 @@ export const MainLayout = () => {
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  // Initial viewport center matches the initial canvas focus in WorkspaceCanvas.
-  const [viewportCenter, setViewportCenter] = useState<{ x: number; y: number } | null>({ x: 500, y: 400 });
+  const viewportCenterRef = useRef<{ x: number; y: number } | null>({ x: 500, y: 400 });
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -41,7 +40,11 @@ export const MainLayout = () => {
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
   const clearError = useWorkspaceStore((state) => state.clearError);
   const addWidget = useWidgetStore((state) => state.addWidget);
-  const { undoToast, dismissUndoToast, submitPrompt, undoLastAIDelete } = useAICommandController(viewportCenter);
+  const getViewportCenter = useCallback(() => viewportCenterRef.current, []);
+  const handleViewportCenterChange = useCallback((center: { x: number; y: number }) => {
+    viewportCenterRef.current = center;
+  }, []);
+  const { undoToast, dismissUndoToast, submitPrompt, undoLastAIDelete } = useAICommandController(getViewportCenter);
 
   // 1. CARGA INICIAL
   useEffect(() => {
@@ -66,7 +69,7 @@ export const MainLayout = () => {
   // 4. FUNCIÓN PARA AÑADIR WIDGETS
   const handleAddWidget = async (widgetType: string) => {
     setIsWidgetSelectorOpen(false);
-    await addWidget(widgetType, viewportCenter ?? undefined);
+    await addWidget(widgetType, getViewportCenter() ?? undefined);
   };
 
   if (isLoading) {
@@ -109,7 +112,7 @@ export const MainLayout = () => {
         </AnimatePresence>
 
         <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
-          <WorkspaceView onViewportCenterChange={setViewportCenter} />
+          <WorkspaceView onViewportCenterChange={handleViewportCenterChange} />
         </main>
 
         <AIInputBar 

@@ -28,6 +28,22 @@ type WidgetStore = {
   flushPendingWidgetSaves: () => Promise<void>;
 };
 
+type WidgetZIndexAssignment = {
+  widgetId: string;
+  zIndex: number;
+};
+
+const DEFAULT_WIDGET_LAYOUT: WidgetLayout = {
+  x: 0,
+  y: 0,
+  w: 400,
+  h: 500,
+};
+
+const Z_INDEX_NORMALIZATION_DEBOUNCE_MS = 1200;
+const Z_INDEX_NORMALIZATION_BASE_THRESHOLD = 48;
+const pendingWorkspaceZIndexNormalizations = new Map<string, ReturnType<typeof setTimeout>>();
+
 const updateWidgetInDomainStore = (
   widgetId: string,
   updater: (widget: WidgetInstance) => WidgetInstance,
@@ -51,6 +67,17 @@ const getWorkspaceWidgets = (workspaceId: string): WidgetInstance[] =>
 
 const getTopZIndex = (widgets: WidgetInstance[]): number =>
   widgets.reduce((maxValue, widget) => Math.max(maxValue, widget.layout?.zIndex ?? 0), 0);
+
+const getTopWidget = (widgets: WidgetInstance[]): WidgetInstance | null =>
+  widgets.reduce<WidgetInstance | null>((currentTopWidget, widget) => {
+    if (!currentTopWidget) {
+      return widget;
+    }
+
+    return (widget.layout?.zIndex ?? 0) > (currentTopWidget.layout?.zIndex ?? 0)
+      ? widget
+      : currentTopWidget;
+  }, null);
 
 const normalizeWorkspaceWidgetZIndexes = (
   widgets: WidgetInstance[],
@@ -81,27 +108,93 @@ const normalizeWorkspaceWidgetZIndexes = (
 
 const applyWidgetZIndexAssignments = (
   workspaces: Workspace[],
-  assignments: Array<{ widgetId: string; zIndex: number }>,
+  assignments: WidgetZIndexAssignment[],
 ): Workspace[] => {
   const zIndexByWidgetId = new Map(assignments.map((assignment) => [assignment.widgetId, assignment.zIndex]));
 
-  return workspaces.map((workspace) => ({
-    ...workspace,
-    widgets: workspace.widgets.map((widget) => {
+  return workspaces.map((workspace) => {
+    let hasChanges = false;
+    const nextWidgets = workspace.widgets.map((widget) => {
       const nextZIndex = zIndexByWidgetId.get(widget.id);
-      if (nextZIndex === undefined) {
+      if (nextZIndex === undefined || (widget.layout?.zIndex ?? 0) === nextZIndex) {
         return widget;
       }
 
+      hasChanges = true;
       return {
         ...widget,
         layout: {
-          ...(widget.layout ?? { x: 0, y: 0, w: 400, h: 500 }),
+          ...(widget.layout ?? DEFAULT_WIDGET_LAYOUT),
           zIndex: nextZIndex,
         },
       };
-    }),
-  }));
+    });
+
+    return hasChanges
+      ? {
+        ...workspace,
+        widgets: nextWidgets,
+      }
+      : workspace;
+  });
+};
+
+const persistZIndexAssignments = async (assignments: WidgetZIndexAssignment[]) => {
+  await Promise.all(assignments.map((assignment) =>
+    apiRequest(`/widgets/${assignment.widgetId}/layout`, {
+      method: 'PATCH',
+      body: { layout: { zIndex: assignment.zIndex } },
+    })));
+};
+
+const clearPendingWorkspaceZIndexNormalization = (workspaceId: string) => {
+  const pendingTimeout = pendingWorkspaceZIndexNormalizations.get(workspaceId);
+  if (!pendingTimeout) {
+    return;
+  }
+
+  clearTimeout(pendingTimeout);
+  pendingWorkspaceZIndexNormalizations.delete(workspaceId);
+};
+
+const shouldNormalizeWorkspaceZIndexes = (widgets: WidgetInstance[], nextTopZIndex: number): boolean =>
+  nextTopZIndex > Math.max(Z_INDEX_NORMALIZATION_BASE_THRESHOLD, widgets.length * 4);
+
+const scheduleWorkspaceZIndexNormalization = (workspaceId: string) => {
+  clearPendingWorkspaceZIndexNormalization(workspaceId);
+
+  const timeout = setTimeout(async () => {
+    pendingWorkspaceZIndexNormalizations.delete(workspaceId);
+
+    const workspaceWidgets = getWorkspaceWidgets(workspaceId);
+    if (workspaceWidgets.length === 0) {
+      return;
+    }
+
+    const normalizedAssignments = normalizeWorkspaceWidgetZIndexes(workspaceWidgets);
+    const changedAssignments = normalizedAssignments.filter((assignment) => {
+      const targetWidget = workspaceWidgets.find((widget) => widget.id === assignment.widgetId);
+      return (targetWidget?.layout?.zIndex ?? 0) !== assignment.zIndex;
+    });
+    if (changedAssignments.length === 0) {
+      return;
+    }
+
+    const previousWorkspaces = useWorkspaceStore.getState().workspaces;
+    useWorkspaceStore.setState((state) => ({
+      workspaces: applyWidgetZIndexAssignments(state.workspaces, normalizedAssignments),
+    }));
+
+    try {
+      await persistZIndexAssignments(changedAssignments);
+    } catch (error) {
+      console.error('Error compactando z-index de widgets', error);
+      useWorkspaceStore.setState({ workspaces: previousWorkspaces });
+      reportWorkspaceError('No se pudo compactar el orden visual de los widgets.');
+    }
+  }, Z_INDEX_NORMALIZATION_DEBOUNCE_MS);
+
+  pendingWorkspaceZIndexNormalizations.set(workspaceId, timeout);
 };
 
 export const useWidgetStore = create<WidgetStore>()(() => ({
@@ -146,11 +239,15 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
   archiveWidget: async (widgetId) => {
     const previousState = useWorkspaceStore.getState().workspaces;
     const wasFocused = useWorkspaceUIStore.getState().focusedWidgetId === widgetId;
+    const widget = getWidgetById(widgetId);
 
     useKanbanStore.getState().removeKanbanBoardCache(widgetId);
     useWorkspaceStore.setState((state) => ({
       workspaces: removeWidgetFromWorkspaces(state.workspaces, widgetId),
     }));
+    if (widget?.workspace_id) {
+      clearPendingWorkspaceZIndexNormalization(widget.workspace_id);
+    }
     if (wasFocused) {
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
     }
@@ -174,33 +271,30 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     }
 
     const workspaceWidgets = getWorkspaceWidgets(widget.workspace_id);
-    const currentTopWidget = [...workspaceWidgets].sort(
-      (left, right) => (right.layout?.zIndex ?? 0) - (left.layout?.zIndex ?? 0),
-    )[0];
+    const currentTopWidget = getTopWidget(workspaceWidgets);
     if (currentTopWidget?.id === widgetId) {
       return;
     }
 
     const previousWorkspaces = useWorkspaceStore.getState().workspaces;
-    const normalizedAssignments = normalizeWorkspaceWidgetZIndexes(workspaceWidgets, widgetId);
-    const changedAssignments = normalizedAssignments.filter((assignment) => {
-      const targetWidget = workspaceWidgets.find((candidate) => candidate.id === assignment.widgetId);
-      return (targetWidget?.layout?.zIndex ?? 0) !== assignment.zIndex;
-    });
-    if (changedAssignments.length === 0) {
-      return;
-    }
+    const nextZIndex = getTopZIndex(workspaceWidgets) + 1;
 
-    useWorkspaceStore.setState((state) => ({
-      workspaces: applyWidgetZIndexAssignments(state.workspaces, normalizedAssignments),
+    updateWidgetInDomainStore(widgetId, (currentWidget) => ({
+      ...currentWidget,
+      layout: {
+        ...(currentWidget.layout ?? DEFAULT_WIDGET_LAYOUT),
+        zIndex: nextZIndex,
+      },
     }));
 
     try {
-      await Promise.all(changedAssignments.map((assignment) =>
-        apiRequest(`/widgets/${assignment.widgetId}/layout`, {
-          method: 'PATCH',
-          body: { layout: { zIndex: assignment.zIndex } },
-        })));
+      await apiRequest(`/widgets/${widgetId}/layout`, {
+        method: 'PATCH',
+        body: { layout: { zIndex: nextZIndex } },
+      });
+      if (shouldNormalizeWorkspaceZIndexes(workspaceWidgets, nextZIndex)) {
+        scheduleWorkspaceZIndexNormalization(widget.workspace_id);
+      }
     } catch (error) {
       console.error('Error trayendo widget al frente', error);
       useWorkspaceStore.setState({ workspaces: previousWorkspaces });
