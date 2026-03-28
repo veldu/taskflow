@@ -60,6 +60,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Config principal: `selectedWorkflowId`
 - Es el editor fuente de workflows reutilizables en UI.
   El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
+- La preview del workflow es read-only y hoy se apoya en un grid lógico derivado de las transiciones.
+  No tratarla como canvas libre ni como fuente de edición directa.
 
 ## Alertas importantes
 

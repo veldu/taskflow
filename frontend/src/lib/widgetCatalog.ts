@@ -64,7 +64,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Workflow Builder',
     description: 'Design reusable workflows and task types for the current workspace.',
     icon: GitBranch,
-    defaultWidth: 860,
-    defaultHeight: 720,
+    defaultWidth: 1280,
+    defaultHeight: 920,
   }
 ];

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Ban, Check, Plus, Trash2 } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
+import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { useWorkflowStore } from '../../store/useWorkflowStore';
 import type { WorkflowEntity, WorkflowStateCategory } from '../../types/workflow';
+import { WorkflowPreviewDiagram } from './WorkflowPreviewDiagram';
 
 const CATEGORY_ITEMS: DropdownSelectItem[] = [
   { id: 'pending', label: 'Pending', description: 'Backlog or waiting state.' },
@@ -11,6 +13,37 @@ const CATEGORY_ITEMS: DropdownSelectItem[] = [
   { id: 'done', label: 'Done', description: 'Terminal completed state.' },
   { id: 'cancelled', label: 'Cancelled', description: 'Terminal discarded state.' },
 ];
+
+const TERMINAL_CATEGORY_COPY: Record<WorkflowStateCategory, string | null> = {
+  pending: null,
+  active: null,
+  done: 'Completes task',
+  cancelled: 'Ends without completion',
+};
+
+const getCategoryAccent = (category: WorkflowStateCategory) => {
+  if (category === 'done') {
+    return {
+      border: 'rgba(34,197,94,0.22)',
+      background: 'rgba(34,197,94,0.08)',
+      label: 'rgba(34,197,94,0.16)',
+    };
+  }
+
+  if (category === 'cancelled') {
+    return {
+      border: 'rgba(239,68,68,0.2)',
+      background: 'rgba(239,68,68,0.07)',
+      label: 'rgba(239,68,68,0.14)',
+    };
+  }
+
+  return {
+    border: 'var(--surface-border)',
+    background: 'var(--surface-2)',
+    label: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
+  };
+};
 
 interface WorkflowBuilderPanelProps {
   workspaceId: string;
@@ -71,6 +104,25 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       description: `${workflow.states.length} states`,
     })),
     [workflows],
+  );
+  const shouldUseTransitionMatrix = orderedStates.length >= 5;
+  const outgoingCountByState = useMemo(
+    () => Object.fromEntries(
+      orderedStates.map((state) => [
+        state.id,
+        orderedStates.filter((candidate) => candidate.id !== state.id && transitionIdByPair.has(`${state.id}:${candidate.id}`)).length,
+      ]),
+    ),
+    [orderedStates, transitionIdByPair],
+  );
+  const incomingCountByState = useMemo(
+    () => Object.fromEntries(
+      orderedStates.map((state) => [
+        state.id,
+        orderedStates.filter((candidate) => candidate.id !== state.id && transitionIdByPair.has(`${candidate.id}:${state.id}`)).length,
+      ]),
+    ),
+    [orderedStates, transitionIdByPair],
   );
 
   useEffect(() => {
@@ -499,69 +551,221 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
           </div>
 
           <div className="space-y-3">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Allowed transitions
-            </p>
-            <div className="space-y-3">
-              {orderedStates.map((fromState) => (
-                <div
-                  key={fromState.id}
-                  className="rounded-[1.25rem] border p-3"
-                  style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                  Allowed transitions
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  {shouldUseTransitionMatrix
+                    ? 'Large workflows switch to a matrix so origin and destination stay readable at a glance.'
+                    : 'Choose which destination states are reachable from each origin state.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
+                  style={{ borderColor: 'rgba(34,197,94,0.25)', background: 'rgba(34,197,94,0.08)', color: 'var(--text-primary)' }}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fromState.color }} />
-                    <p className="text-sm font-black text-[var(--text-primary)]">{fromState.name}</p>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {orderedStates
-                      .filter((toState) => toState.id !== fromState.id)
-                      .map((toState) => {
-                        const active = transitionIdByPair.has(`${fromState.id}:${toState.id}`);
-                        return (
-                          <button
-                            key={`${fromState.id}:${toState.id}`}
-                            type="button"
-                            onClick={() => void handleToggleTransition(fromState.id, toState.id)}
-                            className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] transition"
-                            style={{
-                              borderColor: active ? `${toState.color}cc` : `${toState.color}55`,
-                              background: active ? `${toState.color}22` : 'transparent',
-                              color: 'var(--text-primary)',
-                            }}
-                          >
-                            {toState.name}
-                          </button>
-                        );
-                      })}
+                  <Check size={12} />
+                  Done completes task
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
+                  style={{ borderColor: 'rgba(239,68,68,0.22)', background: 'rgba(239,68,68,0.07)', color: 'var(--text-primary)' }}
+                >
+                  <Ban size={12} />
+                  Cancelled stops flow
+                </span>
+              </div>
+            </div>
+
+            {shouldUseTransitionMatrix ? (
+              <div
+                className="overflow-x-auto rounded-[1.25rem] border"
+                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+              >
+                <div className="min-w-[720px]">
+                  <div
+                    className="grid gap-px p-3"
+                    style={{
+                      gridTemplateColumns: `minmax(220px, 1.4fr) repeat(${orderedStates.length}, minmax(112px, 1fr))`,
+                      background: 'rgba(255,255,255,0.04)',
+                    }}
+                  >
+                    <div
+                      className="rounded-[1rem] px-4 py-3"
+                      style={{ background: 'var(--surface-1)' }}
+                    >
+                      <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                        From / To
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        Toggle each cell to allow that transition.
+                      </p>
+                    </div>
+
+                    {orderedStates.map((toState) => (
+                      <div
+                        key={`header:${toState.id}`}
+                        className="rounded-[1rem] px-3 py-3"
+                        style={{ background: 'var(--surface-1)' }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: toState.color }} />
+                          <p className="min-w-0 truncate text-xs font-black text-[var(--text-primary)]">{toState.name}</p>
+                        </div>
+                        <p className="mt-2 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                          {toState.category}
+                        </p>
+                      </div>
+                    ))}
+
+                    {orderedStates.map((fromState) => (
+                      <React.Fragment key={`row:${fromState.id}`}>
+                        <div
+                          className="rounded-[1rem] px-4 py-3"
+                          style={{ background: 'var(--surface-1)' }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fromState.color }} />
+                            <p className="text-sm font-black text-[var(--text-primary)]">{fromState.name}</p>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
+                              {outgoingCountByState[fromState.id] ?? 0} outgoing
+                            </span>
+                            <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
+                              {incomingCountByState[fromState.id] ?? 0} incoming
+                            </span>
+                            {TERMINAL_CATEGORY_COPY[fromState.category] ? (
+                              <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: getCategoryAccent(fromState.category).border, background: getCategoryAccent(fromState.category).label }}>
+                                {TERMINAL_CATEGORY_COPY[fromState.category]}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {orderedStates.map((toState) => {
+                          const isSameState = fromState.id === toState.id;
+                          const active = transitionIdByPair.has(`${fromState.id}:${toState.id}`);
+                          const activeTextColor = getTagTextColor(toState.color);
+                          const semanticCopy = TERMINAL_CATEGORY_COPY[toState.category];
+
+                          return (
+                            <div
+                              key={`${fromState.id}:${toState.id}`}
+                              className="flex items-center justify-center rounded-[1rem] p-2"
+                              style={{ background: 'var(--surface-1)' }}
+                            >
+                              {isSameState ? (
+                                <div className="flex h-full min-h-[72px] w-full items-center justify-center rounded-[0.9rem] border border-dashed text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}>
+                                  Self
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleTransition(fromState.id, toState.id)}
+                                  aria-pressed={active}
+                                  className="flex min-h-[72px] w-full flex-col items-center justify-center rounded-[0.9rem] border px-2 py-3 text-center shadow-sm transition duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]"
+                                  style={{
+                                    borderColor: active ? toState.color : `${toState.color}80`,
+                                    background: active ? toState.color : 'transparent',
+                                    color: active ? activeTextColor : 'var(--text-primary)',
+                                    boxShadow: active ? `0 10px 24px ${toState.color}33` : 'none',
+                                    opacity: active ? 1 : 0.92,
+                                  }}
+                                  title={semanticCopy ? `${toState.name}: ${semanticCopy}` : toState.name}
+                                >
+                                  <span className="text-[11px] font-black uppercase tracking-[0.12em]">
+                                    {toState.name}
+                                  </span>
+                                  <span className="mt-1 text-[10px] font-semibold opacity-80">
+                                    {semanticCopy ?? toState.category}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </React.Fragment>
+                    ))}
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {orderedStates.map((fromState) => (
+                  <div
+                    key={fromState.id}
+                    className="rounded-[1.25rem] border p-3"
+                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fromState.color }} />
+                        <p className="text-sm font-black text-[var(--text-primary)]">{fromState.name}</p>
+                        <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
+                          {outgoingCountByState[fromState.id] ?? 0} destinations
+                        </span>
+                      </div>
+                      {TERMINAL_CATEGORY_COPY[fromState.category] ? (
+                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                          {TERMINAL_CATEGORY_COPY[fromState.category]}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                          Select destination states
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {orderedStates
+                        .filter((toState) => toState.id !== fromState.id)
+                        .map((toState) => {
+                          const active = transitionIdByPair.has(`${fromState.id}:${toState.id}`);
+                          const activeTextColor = getTagTextColor(toState.color);
+                          const semanticCopy = TERMINAL_CATEGORY_COPY[toState.category];
+                          const semanticIcon = toState.category === 'done'
+                            ? <Check size={12} />
+                            : toState.category === 'cancelled'
+                              ? <Ban size={12} />
+                              : null;
+
+                          return (
+                            <button
+                              key={`${fromState.id}:${toState.id}`}
+                              type="button"
+                              onClick={() => void handleToggleTransition(fromState.id, toState.id)}
+                              aria-pressed={active}
+                              className="rounded-[1rem] border px-3 py-2 text-left shadow-sm transition duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]"
+                              style={{
+                                borderColor: active ? toState.color : `${toState.color}80`,
+                                background: active ? toState.color : 'transparent',
+                                color: active ? activeTextColor : 'var(--text-primary)',
+                                boxShadow: active ? `0 10px 24px ${toState.color}33` : 'none',
+                                opacity: active ? 1 : 0.92,
+                              }}
+                              title={semanticCopy ? `${toState.name}: ${semanticCopy}` : toState.name}
+                            >
+                              <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.12em]">
+                                {semanticIcon}
+                                {toState.name}
+                              </span>
+                              <span className="mt-1 block text-[10px] font-semibold opacity-80">
+                                {semanticCopy ?? 'Intermediate state'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="space-y-3">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Mini preview
-            </p>
-            <div className="flex gap-3 overflow-x-auto pb-1">
-              {orderedStates.map((state) => (
-                <div
-                  key={state.id}
-                  className="min-w-[140px] rounded-[1.25rem] border p-3"
-                  style={{ borderColor: `${state.color}55`, background: `${state.color}16` }}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: state.color }} />
-                    <p className="text-sm font-black text-[var(--text-primary)]">{state.name}</p>
-                  </div>
-                  <p className="mt-2 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                    {state.category}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <WorkflowPreviewDiagram workflow={selectedWorkflow} />
 
           {errorMessage ? (
             <div className="rounded-[1rem] border px-3 py-2 text-sm text-[var(--text-primary)]" style={{ borderColor: 'rgba(239,68,68,0.28)', background: 'rgba(239,68,68,0.08)' }}>

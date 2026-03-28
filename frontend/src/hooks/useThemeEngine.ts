@@ -102,9 +102,14 @@ const getContrastColors = (luminance: number) => {
 
 export const useThemeEngine = () => {
   const [hsva, setHsvaState] = useState<HSVAColor>({ h: 200, s: 50, v: 80, a: 1 });
+  const isSameColor = useCallback((left: HSVAColor, right: HSVAColor) =>
+    left.h === right.h
+    && left.s === right.s
+    && left.v === right.v
+    && left.a === right.a, []);
 
   const setHsva = useCallback((color: HSVAColor) => {
-    setHsvaState(color);
+    setHsvaState((current) => isSameColor(current, color) ? current : color);
     const rgba = hsvaToRgba(color.h, color.s, color.v, color.a);
     const root = document.documentElement.style;
 
@@ -134,7 +139,7 @@ export const useThemeEngine = () => {
     root.setProperty('--accent-b', String(accent.b));
     root.setProperty('--accent-foreground', accentForeground);
     root.setProperty('--accent-soft-bg', `rgba(${accent.r}, ${accent.g}, ${accent.b}, 0.2)`);
-  }, []);
+  }, [isSameColor]);
 
   return { hsva, setHsva };
 };

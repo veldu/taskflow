@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Minus, PanelLeft, Palette, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
@@ -8,12 +8,14 @@ import { GlassIconButton } from "../ui/GlassIconButton";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
+import { useTheme } from "../../context/ThemeContext";
 import {
   clampWorkspaceZoom,
   MAX_WORKSPACE_ZOOM,
   MIN_WORKSPACE_ZOOM,
   WORKSPACE_ZOOM_STEP,
 } from "../../features/workspace/workspaceZoom";
+import type { AppSettings } from "../../types/settings";
 
 interface TitleBarProps {
   isSidebarOpen: boolean;
@@ -27,25 +29,77 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onAddWidget,
 }) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [themeDraft, setThemeDraft] = useState(() => useSettingsStore.getState().settings.appearance.themeColor);
+  const persistThemeTimerRef = useRef<number | null>(null);
+  const latestThemeDraftRef = useRef(themeDraft);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const { setHsva } = useTheme();
   const { showZoomControls, showThemePicker } = settings.interface;
 
   const zoomPercentage = Math.round(workspaceZoom * 100);
   const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
 
-  const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
-    updateSettings({
-      ...settings,
+  const persistThemeColor = (themeColor: typeof settings.appearance.themeColor) => {
+    const currentSettings = useSettingsStore.getState().settings;
+    const currentThemeColor = currentSettings.appearance.themeColor;
+    if (
+      currentThemeColor.h === themeColor.h
+      && currentThemeColor.s === themeColor.s
+      && currentThemeColor.v === themeColor.v
+      && currentThemeColor.a === themeColor.a
+    ) {
+      return;
+    }
+
+    const nextSettings: AppSettings = {
+      ...currentSettings,
       appearance: {
-        ...settings.appearance,
+        ...currentSettings.appearance,
         themeColor,
         themePresetId: getPresetIdForColor(themeColor),
       },
-    });
+    };
+    updateSettings(nextSettings);
+  };
+
+  useEffect(() => {
+    setThemeDraft(settings.appearance.themeColor);
+    latestThemeDraftRef.current = settings.appearance.themeColor;
+  }, [settings.appearance.themeColor]);
+
+  useEffect(() => () => {
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+    }
+  }, []);
+
+  const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
+    latestThemeDraftRef.current = themeColor;
+    setThemeDraft(themeColor);
+    setHsva(themeColor);
+
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+    }
+
+    persistThemeTimerRef.current = window.setTimeout(() => {
+      persistThemeColor(latestThemeDraftRef.current);
+      persistThemeTimerRef.current = null;
+    }, 120);
+  };
+
+  const handleClosePicker = () => {
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+      persistThemeTimerRef.current = null;
+    }
+
+    persistThemeColor(latestThemeDraftRef.current);
+    setIsPickerOpen(false);
   };
 
   return (
@@ -112,7 +166,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           {showThemePicker ? (
             <div className="relative">
               <GlassIconButton
-                onClick={() => setIsPickerOpen(!isPickerOpen)}
+                onClick={() => {
+                  if (isPickerOpen) {
+                    handleClosePicker();
+                    return;
+                  }
+
+                  latestThemeDraftRef.current = settings.appearance.themeColor;
+                  setThemeDraft(settings.appearance.themeColor);
+                  setIsPickerOpen(true);
+                }}
                 isActive={isPickerOpen}
               >
                 <Palette size={14} strokeWidth={2} />
@@ -128,7 +191,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                     className="absolute top-full right-0 mt-3 z-[110] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] backdrop-blur-3xl shadow-2xl rounded-xl overflow-hidden"
                   >
                     <ThemePicker
-                      hsva={settings.appearance.themeColor}
+                      hsva={themeDraft}
                       onChange={handleThemeChange}
                     />
                   </motion.div>
@@ -150,7 +213,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {isPickerOpen && showThemePicker && (
         <div 
           className="fixed inset-0 z-[90] bg-transparent"
-          onClick={() => setIsPickerOpen(false)}
+          onClick={handleClosePicker}
         />
       )}
     </>
