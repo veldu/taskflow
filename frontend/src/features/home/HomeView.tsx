@@ -8,7 +8,6 @@ import {
   MessageSquareText,
   Pin,
   Search,
-  Settings,
 } from 'lucide-react';
 import type { Workspace } from '../../types/workspace';
 
@@ -21,7 +20,6 @@ interface HomeViewProps {
   onCreateBlankWorkspace: () => void;
   onCreateWithAI: () => void;
   onCreateFromTemplate: () => void;
-  onOpenSettings: () => void;
   onBackToWorkspace: (() => void) | null;
 }
 
@@ -34,7 +32,6 @@ export const HomeView = ({
   onCreateBlankWorkspace,
   onCreateWithAI,
   onCreateFromTemplate,
-  onOpenSettings,
   onBackToWorkspace,
 }: HomeViewProps) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,16 +104,15 @@ export const HomeView = ({
           )}
         </header>
 
-        {/* Main Content Grid */}
-        {/* Cambiado a lg:grid-cols-2 para que no se apriete en ventanas medianas */}
-        <div className="mt-10 grid flex-1 grid-cols-1 items-start gap-10 lg:mt-12 lg:grid-cols-[1.1fr_1fr] lg:gap-14 xl:gap-20">
+        {/* Content Section (Stacked Vertically) */}
+        <div className="mt-10 flex flex-col gap-12 lg:mt-12">
 
-          {/* Left Column: Create */}
+          {/* Top Row: Create Workspaces */}
           <section className="flex flex-col gap-4">
             <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-secondary)] pl-1">
               Create Workspace
             </h2>
-            <div className="flex flex-col gap-3 md:gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-5 lg:gap-6">
               <LauncherActionCard
                 icon={FolderPlus}
                 label="Blank Space"
@@ -138,33 +134,34 @@ export const HomeView = ({
             </div>
           </section>
 
-          {/* Right Column: Recent */}
-          {/* Controlamos la altura máxima aquí para no romper la armonía con la izquierda */}
-          <section className="flex flex-col gap-4 h-full max-h-[500px] lg:max-h-[600px]">
-            <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-secondary)] pl-1">
-              Recent Workspaces
-            </h2>
+          {/* Bottom Row: Recent Workspaces */}
+          <section className="flex flex-col gap-5 flex-1 min-h-0">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-secondary)] pl-1">
+                Recent Workspaces
+              </h2>
 
-            <div
-              className="flex h-11 w-full items-center gap-3 rounded-2xl border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
-              style={{
-                background: 'var(--surface-1)',
-                borderColor: 'var(--surface-border)',
-              }}
-            >
-              <Search size={16} className="text-[var(--text-secondary)] shrink-0" />
-              <input
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search workspaces..."
-                className="w-full bg-transparent text-[14px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)/60]"
-              />
+              <div
+                className="flex h-10 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
+                style={{
+                  background: 'var(--surface-1)',
+                  borderColor: 'var(--surface-border)',
+                }}
+              >
+                <Search size={15} className="text-[var(--text-secondary)] shrink-0" />
+                <input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search workspaces..."
+                  className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)/60]"
+                />
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-2 pb-4 space-y-2 settings-scrollbar">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-4">
               {orderedWorkspaces.length === 0 ? (
                 <div
-                  className="rounded-[18px] border px-5 py-6 text-center text-[14px] font-medium text-[var(--text-secondary)]"
+                  className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
                   style={{
                     background: 'var(--surface-1)',
                     borderColor: 'var(--surface-border)',
@@ -185,23 +182,6 @@ export const HomeView = ({
             </div>
           </section>
         </div>
-
-        {/* Footer */}
-        <footer className="mt-8 pt-6">
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)] hover:scale-[1.02]"
-            style={{
-              background: 'var(--surface-1)',
-              borderColor: 'var(--surface-border)',
-              boxShadow: '0 4px 12px -8px rgba(15,23,42,0.1)',
-            }}
-          >
-            <Settings size={15} />
-            Settings
-          </button>
-        </footer>
       </div>
     </div>
   );
@@ -223,7 +203,7 @@ const LauncherActionCard = ({
   <button
     type="button"
     onClick={onClick}
-    className="group flex w-full items-center gap-4 rounded-[20px] border px-5 py-4 text-left transition-all duration-200 hover:-translate-y-[2px] md:py-5"
+    className="group flex w-full flex-col items-start gap-4 rounded-[20px] border p-5 text-left transition-all duration-200 hover:-translate-y-[3px]"
     style={{
       background: 'var(--surface-1)',
       borderColor: 'var(--surface-border)',
@@ -236,11 +216,11 @@ const LauncherActionCard = ({
     >
       <Icon size={20} className="text-[var(--text-primary)]" />
     </div>
-    <div className="min-w-0">
+    <div className="min-w-0 mt-1">
       <div className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
         {label}
       </div>
-      <p className="mt-0.5 text-[13px] leading-snug text-[var(--text-secondary)] line-clamp-2">
+      <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)] line-clamp-3">
         {description}
       </p>
     </div>
@@ -259,7 +239,7 @@ const WorkspacePill = ({
   <button
     type="button"
     onClick={onOpen}
-    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-left transition-all duration-200 hover:bg-[var(--surface-2)]"
+    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all duration-200 hover:bg-[var(--surface-2)]"
     style={{
       background: 'var(--surface-1)',
       borderColor: 'var(--surface-border)',

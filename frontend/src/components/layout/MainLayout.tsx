@@ -191,7 +191,6 @@ export const MainLayout = () => {
               onCreateBlankWorkspace={handleCreateWorkspace}
               onCreateWithAI={() => setCreationNoticeMode('ai')}
               onCreateFromTemplate={() => setCreationNoticeMode('template')}
-              onOpenSettings={() => setIsSettingsOpen(true)}
               onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
             />
           ) : (
