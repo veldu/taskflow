@@ -519,12 +519,31 @@ async def test_create_task_sets_completed_for_terminal_initial_state():
 
 
 @pytest.mark.asyncio
-async def test_create_task_requires_resolvable_workflow():
-    session = _FakeSession()
+async def test_create_task_uses_simple_tasks_workflow_when_no_destination_is_provided(monkeypatch):
+    simple_workflow = Workflow(id="ws-1::simple-tasks", workspace_id="ws-1", name="Simple Tasks")
+    simple_state = WorkflowState(id="todo", workflow_id="ws-1::simple-tasks", name="To Do", position=0)
+    session = _FakeSession(
+        workflows={"ws-1::simple-tasks": simple_workflow},
+        execute_results=[
+            _FakeExecuteResult(items=[simple_state]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
 
-    with pytest.raises(ValueError):
-        await task_service.create_task(
-            session,
-            "ws-1",
-            title="Task without workflow",
-        )
+    async def fake_ensure_simple_tasks_workflow(current_session, workspace_id):
+        assert current_session is session
+        assert workspace_id == "ws-1"
+        return simple_workflow
+
+    monkeypatch.setattr(task_service.workflow_service, "ensure_simple_tasks_workflow", fake_ensure_simple_tasks_workflow)
+
+    result = await task_service.create_task(
+        session,
+        "ws-1",
+        title="Task without explicit workflow",
+    )
+
+    assert result.workflow_id == "ws-1::simple-tasks"
+    assert result.current_state_id == "todo"
+    assert result.position == 1000
+    assert session.commits == 1

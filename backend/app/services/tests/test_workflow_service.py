@@ -194,3 +194,39 @@ async def test_delete_workflow_transition_returns_workflow():
     assert result is workflow
     assert session.deleted == [transition]
     assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_ensure_simple_tasks_workflow_creates_system_workflow_with_default_states():
+    session = _FakeSession()
+
+    workflow = await workflow_service.ensure_simple_tasks_workflow(session, "ws-1")
+
+    assert workflow.id == workflow_service.get_simple_tasks_workflow_id("ws-1")
+    assert workflow.workspace_id == "ws-1"
+    assert workflow.name == workflow_service.SIMPLE_TASKS_WORKFLOW_NAME
+    created_states = [instance for instance in session.added if isinstance(instance, WorkflowState)]
+    created_transitions = [instance for instance in session.added if isinstance(instance, WorkflowTransition)]
+    assert [state.name for state in created_states] == ["To Do", "Done"]
+    assert len(created_transitions) == 2
+
+
+@pytest.mark.asyncio
+async def test_ensure_simple_tasks_workflow_reuses_existing_workflow_with_states():
+    workflow = Workflow(
+        id=workflow_service.get_simple_tasks_workflow_id("ws-1"),
+        workspace_id="ws-1",
+        name="Simple Tasks",
+    )
+    todo = WorkflowState(id="todo", workflow_id=workflow.id, name="Todo", position=0)
+    done = WorkflowState(id="done", workflow_id=workflow.id, name="Done", position=1)
+    session = _FakeSession(
+        workflows={workflow.id: workflow},
+        states={todo.id: todo, done.id: done},
+        execute_results=[_FakeExecuteResult(items=[todo, done])],
+    )
+
+    result = await workflow_service.ensure_simple_tasks_workflow(session, "ws-1")
+
+    assert result is workflow
+    assert session.added == []

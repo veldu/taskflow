@@ -1,5 +1,7 @@
 // Ruta: /frontend/src/types/widget.ts
 
+import type { WorkflowStateCategory } from './workflow';
+
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
 export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder';
 export type RichTextHtml = string;
@@ -101,14 +103,15 @@ export type TaskSortMode = 'updated_desc' | 'due_date_asc';
 export interface TaskFilterConfig {
   workflowIds: string[];
   taskTypeIds: string[];
-  stateIds: string[];
+  stateTypes: WorkflowStateCategory[];
+  stateId: string | null;
   tagIds: string[];
   completion: TaskCompletionFilter;
   date: TaskDateFilter;
 }
 
 export interface TaskListWidgetConfig {
-  version: 3;
+  version: 4;
   filters: TaskFilterConfig;
   sort: TaskSortMode;
 }

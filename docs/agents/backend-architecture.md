@@ -34,6 +34,9 @@ Nota práctica de workflows:
 - Ojo con esa diferencia: el workflow define estados/transiciones; el board define también el subconjunto visible de tareas.
 - La creación global de tareas ya puede resolverse fuera del kanban.
   Si llega `workflow_id`, manda ese valor; si no, backend puede derivarlo desde `TaskType.default_workflow_id`.
+  Si tampoco hay tipo con workflow por defecto, backend garantiza un workflow reutilizable de sistema `Simple Tasks` por workspace y usa ese fallback.
+- Los boards kanban simples siguen teniendo workflow implícito propio (`board.id`).
+  `TaskList` puede crear tareas ahí explícitamente, pero el fallback global para usuarios sin kanban visible no depende de un widget concreto sino de `Simple Tasks`.
 - Al editar una tarea existente, backend también es quien decide si un cambio de `TaskType` debe migrar la tarea:
   si el nuevo tipo trae `default_workflow_id` distinto del workflow actual, la tarea se recoloca en el estado inicial del nuevo workflow.
 - La regla de `completed` también debe salir de backend:
