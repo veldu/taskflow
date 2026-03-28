@@ -11,6 +11,22 @@ import {
 } from 'lucide-react';
 import type { Workspace } from '../../types/workspace';
 
+const homeSurfaceStyles = {
+  panel: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)',
+    boxShadow: '0 10px 28px -18px rgba(15,23,42,0.18)',
+  },
+  panelStrong: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)',
+  },
+  badge: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
+    border: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)',
+  },
+} as const;
+
 interface HomeViewProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
@@ -93,9 +109,7 @@ export const HomeView = ({
               onClick={onBackToWorkspace}
               className="inline-flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)] hover:scale-[1.02]"
               style={{
-                background: 'var(--surface-1)',
-                borderColor: 'var(--surface-border)',
-                boxShadow: '0 4px 12px -8px rgba(15,23,42,0.1)',
+                ...homeSurfaceStyles.panel,
               }}
             >
               <ArrowLeft size={14} />
@@ -144,8 +158,7 @@ export const HomeView = ({
               <div
                 className="flex h-10 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
                 style={{
-                  background: 'var(--surface-1)',
-                  borderColor: 'var(--surface-border)',
+                  ...homeSurfaceStyles.panel,
                 }}
               >
                 <Search size={15} className="text-[var(--text-secondary)] shrink-0" />
@@ -163,8 +176,7 @@ export const HomeView = ({
                 <div
                   className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
                   style={{
-                    background: 'var(--surface-1)',
-                    borderColor: 'var(--surface-border)',
+                    ...homeSurfaceStyles.panel,
                   }}
                 >
                   {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
@@ -203,16 +215,14 @@ const LauncherActionCard = ({
   <button
     type="button"
     onClick={onClick}
-    className="group flex w-full flex-col items-start gap-4 rounded-[20px] border p-5 text-left transition-all duration-200 hover:-translate-y-[3px]"
+    className="group flex w-full flex-col items-start gap-4 rounded-[20px] border p-5 text-left transition-all duration-200 hover:-translate-y-[3px] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
     style={{
-      background: 'var(--surface-1)',
-      borderColor: 'var(--surface-border)',
-      boxShadow: '0 8px 20px -12px rgba(15,23,42,0.08)',
+      ...homeSurfaceStyles.panel,
     }}
   >
     <div
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] transition-transform group-hover:scale-105"
-      style={{ background: 'var(--surface-3)' }}
+      style={homeSurfaceStyles.panelStrong}
     >
       <Icon size={20} className="text-[var(--text-primary)]" />
     </div>
@@ -239,10 +249,9 @@ const WorkspacePill = ({
   <button
     type="button"
     onClick={onOpen}
-    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all duration-200 hover:bg-[var(--surface-2)]"
+    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all duration-200 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
     style={{
-      background: 'var(--surface-1)',
-      borderColor: 'var(--surface-border)',
+      ...homeSurfaceStyles.panel,
     }}
   >
     <span className="truncate text-[14px] font-medium text-[var(--text-primary)]">
@@ -266,7 +275,7 @@ const PillBadge = ({
 }) => (
   <span
     className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--text-primary)]"
-    style={{ background: 'var(--surface-3)' }}
+    style={homeSurfaceStyles.badge}
   >
     {Icon && <Icon size={9} />}
     {label}
