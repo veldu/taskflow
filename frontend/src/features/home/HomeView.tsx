@@ -27,6 +27,20 @@ const homeSurfaceStyles = {
   },
 } as const;
 
+const workspaceModifiedDateFormatter = new Intl.DateTimeFormat('es-ES', {
+  day: 'numeric',
+  month: 'short',
+});
+
+const formatWorkspaceModifiedAt = (value: string) => {
+  const parsedDate = new Date(value);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Sin fecha';
+  }
+
+  return workspaceModifiedDateFormatter.format(parsedDate);
+};
+
 interface HomeViewProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
@@ -186,7 +200,6 @@ export const HomeView = ({
                   <WorkspacePill
                     key={workspace.id}
                     workspace={workspace}
-                    isRecent={recentOrder.has(workspace.id)}
                     onOpen={() => onOpenWorkspace(workspace.id)}
                   />
                 ))
@@ -239,11 +252,9 @@ const LauncherActionCard = ({
 
 const WorkspacePill = ({
   workspace,
-  isRecent,
   onOpen,
 }: {
   workspace: Workspace;
-  isRecent: boolean;
   onOpen: () => void;
 }) => (
   <button
@@ -260,7 +271,7 @@ const WorkspacePill = ({
 
     <div className="flex shrink-0 items-center gap-2">
       {workspace.is_pinned && <PillBadge label="Pinned" icon={Pin} />}
-      {isRecent && <PillBadge label="Recent" />}
+      <PillBadge label={formatWorkspaceModifiedAt(workspace.updated_at)} />
       <ArrowUpRight size={14} className="text-[var(--text-secondary)] opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
   </button>

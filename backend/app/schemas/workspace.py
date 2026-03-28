@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
@@ -34,6 +35,7 @@ class WorkspaceRead(SQLModel):
     name: str
     description: Optional[str] = None
     is_pinned: bool
+    updated_at: datetime
     widgets: List[WidgetRead] = []
 
     model_config = {
