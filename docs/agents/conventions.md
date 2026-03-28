@@ -31,6 +31,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   [`frontend/src/store/workspaceStoreUtils.ts`](../../frontend/src/store/workspaceStoreUtils.ts).
 - Si cambias el contrato de un widget, actualiza también sus tipos en
   [`frontend/src/types/widget.ts`](../../frontend/src/types/widget.ts).
+- El estado de minimizado de un widget pertenece a `layout`, no a `config` ni a `useWorkspaceUIStore`.
+  Tratarlo como preferencia persistente del workspace.
 - Si la operación viene de IA, revisar su aplicación en
   [`frontend/src/store/workspaceAIOperations.ts`](../../frontend/src/store/workspaceAIOperations.ts).
 - En kanban, si `config.workflowId` apunta a un workflow reutilizable, el board pasa a ser consumidor de ese workflow:

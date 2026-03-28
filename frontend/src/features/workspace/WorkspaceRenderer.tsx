@@ -7,17 +7,24 @@ interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+  onWidgetMinimize?: (id: string) => void;
 }
 
-const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove, onWidgetConfigUpdate }) => {
+const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({
+  widgets,
+  onWidgetMove,
+  onWidgetConfigUpdate,
+  onWidgetMinimize,
+}) => {
   return (
     <>
-      {widgets.map((widget) => (
+      {widgets.filter((widget) => !widget.layout?.minimized).map((widget) => (
         <WorkspaceWidgetCard
           key={widget.id}
           widget={widget}
           onWidgetMove={onWidgetMove}
           onWidgetConfigUpdate={onWidgetConfigUpdate}
+          onWidgetMinimize={onWidgetMinimize}
         />
       ))}
     </>

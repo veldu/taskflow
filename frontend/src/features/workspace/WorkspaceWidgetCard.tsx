@@ -18,6 +18,7 @@ interface WorkspaceWidgetCardProps {
   widget: WidgetInstance;
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+  onWidgetMinimize?: (id: string) => void;
 }
 
 const renderWidgetContent = (
@@ -137,6 +138,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   widget,
   onWidgetMove,
   onWidgetConfigUpdate,
+  onWidgetMinimize,
 }) => {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [dragState, setDragState] = useState<{
@@ -245,6 +247,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
           settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate)}
           settingsLabel="Widget settings"
           emptySettingsMessage="No settings available for the current widget mode."
+          onMinimize={() => onWidgetMinimize?.(widget.id)}
           onClose={() => setIsDeleteModalOpen(true)}
           onPointerDownHeader={(event) => {
             event.stopPropagation();

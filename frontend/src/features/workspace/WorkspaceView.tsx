@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useEffect } from "react";
+import { MinimizedWidgetRail } from "./MinimizedWidgetRail";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { WorkspaceRenderer } from "./WorkspaceRenderer";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
@@ -28,6 +29,8 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenter
   });
 
   const moveWidget = useWidgetStore((state) => state.moveWidget);
+  const minimizeWidget = useWidgetStore((state) => state.minimizeWidget);
+  const restoreMinimizedWidget = useWidgetStore((state) => state.restoreMinimizedWidget);
   const updateWidgetConfig = useWidgetStore((state) => state.updateWidgetConfig);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
   const loadWorkspaceTaskTypes = useTaskTypeStore((state) => state.loadWorkspaceTaskTypes);
@@ -46,13 +49,17 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenter
 
 
   return (
-    <WorkspaceCanvas onViewportCenterChange={onViewportCenterChange}>
-      <WorkspaceRenderer 
-        widgets={widgets}
-        onWidgetMove={moveWidget}
-        onWidgetConfigUpdate={updateWidgetConfig}
-      />
-    </WorkspaceCanvas>
+    <div className="relative h-full w-full">
+      <WorkspaceCanvas onViewportCenterChange={onViewportCenterChange}>
+        <WorkspaceRenderer 
+          widgets={widgets}
+          onWidgetMove={moveWidget}
+          onWidgetConfigUpdate={updateWidgetConfig}
+          onWidgetMinimize={minimizeWidget}
+        />
+      </WorkspaceCanvas>
+      <MinimizedWidgetRail widgets={widgets} onRestoreWidget={(widgetId) => void restoreMinimizedWidget(widgetId)} />
+    </div>
   );
 };
 

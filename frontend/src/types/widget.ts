@@ -10,6 +10,8 @@ export interface WidgetLayout {
   w: number;
   h: number;
   zIndex?: number;
+  minimized?: boolean;
+  minimizedAt?: string | null;
 }
 
 export interface NotesWidgetConfig {

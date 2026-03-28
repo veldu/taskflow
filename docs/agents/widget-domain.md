@@ -66,6 +66,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - El catálogo frontend y el schema de tools IA no están completamente alineados: `task_list` existe en frontend, pero no en `backend/app/schemas/tools.py`.
 - No todos los widgets usan el mismo formato de `config`.
 - En notas, el contenido persistido es HTML aunque algunos prompts históricos hablen de Markdown.
+- El estado de minimizado no vive en `config`.
+  Debe persistirse como parte de `layout` (`minimized`, `minimizedAt`) porque pertenece a la disposición del workspace.
 
 ## Regla de implementación
 

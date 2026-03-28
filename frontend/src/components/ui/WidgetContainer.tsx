@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils';
 interface WidgetContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string;
   onClose?: () => void;
+  onMinimize?: () => void;
   onPointerDownHeader?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onTitleChange?: (title: string) => void | Promise<void>;
   hasSettings?: boolean;
@@ -21,6 +22,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
     className,
     style,
     onClose,
+    onMinimize,
     onPointerDownHeader,
     onTitleChange,
     hasSettings = false,
@@ -81,7 +83,16 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
                 onClick={(e) => { e.stopPropagation(); onClose?.(); }} 
                 className="w-3 h-3 rounded-full bg-red-500/80 hover:bg-red-500 transition-colors shadow-sm" 
             />
-            <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onMinimize?.();
+              }}
+              className="w-3 h-3 rounded-full bg-yellow-400/80 opacity-85 shadow-sm transition-colors hover:bg-yellow-400"
+              aria-label="Minimize widget"
+              title="Minimize widget"
+            />
             <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
           </div>
           <div className="flex min-w-0 flex-1 justify-center px-2">

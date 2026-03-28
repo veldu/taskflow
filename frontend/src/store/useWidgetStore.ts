@@ -21,7 +21,9 @@ type WidgetStore = {
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
   archiveWidget: (widgetId: string) => Promise<void>;
   bringWidgetToFront: (widgetId: string) => Promise<void>;
+  minimizeWidget: (widgetId: string) => Promise<void>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
+  restoreMinimizedWidget: (widgetId: string) => Promise<void>;
   updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
   renameWidget: (widgetId: string, name: string) => Promise<void>;
   restoreWidget: (widgetId: string) => Promise<void>;
@@ -55,6 +57,36 @@ const updateWidgetInDomainStore = (
 
 const reportWorkspaceError = (message: string) => {
   useWorkspaceStore.setState({ error: message });
+};
+
+const patchWidgetLayoutOptimistically = async (
+  widgetId: string,
+  layoutPatch: Partial<WidgetLayout>,
+  errorMessage: string,
+) => {
+  const previousWorkspaces = useWorkspaceStore.getState().workspaces;
+
+  updateWidgetInDomainStore(widgetId, (widget) => {
+    return {
+      ...widget,
+      layout: {
+        ...(widget.layout ?? DEFAULT_WIDGET_LAYOUT),
+        ...layoutPatch,
+      },
+    };
+  });
+
+  try {
+    await apiRequest(`/widgets/${widgetId}/layout`, {
+      method: 'PATCH',
+      body: { layout: layoutPatch },
+    });
+  } catch (error) {
+    console.error(errorMessage, error);
+    useWorkspaceStore.setState({ workspaces: previousWorkspaces });
+    reportWorkspaceError(errorMessage);
+    throw error;
+  }
 };
 
 const getWidgetById = (widgetId: string): WidgetInstance | null =>
@@ -302,6 +334,33 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     }
   },
 
+  minimizeWidget: async (widgetId) => {
+    const widget = getWidgetById(widgetId);
+    if (!widget) {
+      return;
+    }
+
+    const wasFocused = useWorkspaceUIStore.getState().focusedWidgetId === widgetId;
+    if (wasFocused) {
+      useWorkspaceUIStore.getState().setFocusedWidgetId(null);
+    }
+
+    try {
+      await patchWidgetLayoutOptimistically(
+        widgetId,
+        {
+          minimized: true,
+          minimizedAt: new Date().toISOString(),
+        },
+        'No se pudo minimizar el widget. Se ha restaurado el estado anterior.',
+      );
+    } catch {
+      if (wasFocused) {
+        useWorkspaceUIStore.getState().setFocusedWidgetId(widgetId);
+      }
+    }
+  },
+
   moveWidget: async (widgetId, layout) => {
     useWorkspaceStore.setState({ error: undefined });
     let previousLayout: WidgetLayout | undefined;
@@ -323,6 +382,23 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
         ...widget,
         layout: previousLayout,
       }));
+    }
+  },
+
+  restoreMinimizedWidget: async (widgetId) => {
+    try {
+      await patchWidgetLayoutOptimistically(
+        widgetId,
+        {
+          minimized: false,
+          minimizedAt: null,
+        },
+        'No se pudo restaurar el widget minimizado. Se ha restaurado el estado anterior.',
+      );
+      await useWidgetStore.getState().bringWidgetToFront(widgetId);
+      useWorkspaceUIStore.getState().setFocusedWidgetId(widgetId);
+    } catch {
+      // Error state already handled in patch helper.
     }
   },
 
