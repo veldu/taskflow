@@ -23,6 +23,7 @@ type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   workspaceZoom: number;
   lastActiveWorkspaceId: string | null;
+  recentWorkspaceIds: string[];
   openedTaskId: string | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
@@ -33,6 +34,8 @@ type WorkspaceUIStore = {
   setFocusedWidgetId: (id: string | null) => void;
   setWorkspaceZoom: (zoom: number) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
+  registerOpenedWorkspace: (workspaceId: string) => void;
+  removeRecentWorkspace: (workspaceId: string) => void;
   openTaskDetails: (taskId: string) => void;
   closeTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
@@ -51,6 +54,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       focusedWidgetId: null,
       workspaceZoom: 1,
       lastActiveWorkspaceId: null,
+      recentWorkspaceIds: [],
       openedTaskId: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
@@ -61,6 +65,14 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
+      registerOpenedWorkspace: (workspaceId) => set((state) => ({
+        lastActiveWorkspaceId: workspaceId,
+        recentWorkspaceIds: [workspaceId, ...state.recentWorkspaceIds.filter((id) => id !== workspaceId)].slice(0, 12),
+      })),
+      removeRecentWorkspace: (workspaceId) => set((state) => ({
+        lastActiveWorkspaceId: state.lastActiveWorkspaceId === workspaceId ? null : state.lastActiveWorkspaceId,
+        recentWorkspaceIds: state.recentWorkspaceIds.filter((id) => id !== workspaceId),
+      })),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
       closeTaskDetails: () => set({ openedTaskId: null }),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
@@ -117,6 +129,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       partialize: (state) => ({
         workspaceZoom: state.workspaceZoom,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
+        recentWorkspaceIds: state.recentWorkspaceIds,
       }),
     },
   ),

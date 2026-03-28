@@ -62,7 +62,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           activeWorkspaceId,
           isLoading: false,
         });
-        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(activeWorkspaceId);
+        if (activeWorkspaceId) {
+          useWorkspaceUIStore.getState().registerOpenedWorkspace(activeWorkspaceId);
+        } else {
+          useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
+        }
         useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
       } catch (error: any) {
         console.error(error);
@@ -86,7 +90,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       useWorkspaceUIStore.getState().closeTaskDetails();
-      useWorkspaceUIStore.getState().setLastActiveWorkspaceId(id);
+      useWorkspaceUIStore.getState().registerOpenedWorkspace(id);
       set({ activeWorkspaceId: id });
 
       void (async () => {
@@ -105,7 +109,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           workspaces: [...state.workspaces, workspace],
           activeWorkspaceId: workspace.id,
         }));
-        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(workspace.id);
+        useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
         return workspace;
       } catch (error) {
         console.error(error);
@@ -133,7 +137,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         workspaces: remainingWorkspaces,
         activeWorkspaceId: nextActiveWorkspaceId,
       });
-      useWorkspaceUIStore.getState().setLastActiveWorkspaceId(nextActiveWorkspaceId);
+      useWorkspaceUIStore.getState().removeRecentWorkspace(workspaceId);
+      if (nextActiveWorkspaceId) {
+        useWorkspaceUIStore.getState().registerOpenedWorkspace(nextActiveWorkspaceId);
+      }
       if (previousActiveWorkspaceId === workspaceId || previousFocusedWidgetId) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       }
@@ -148,7 +155,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           error: 'No se pudo eliminar el espacio. Se ha restaurado el estado anterior.',
         });
         useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
-        useWorkspaceUIStore.getState().setLastActiveWorkspaceId(previousActiveWorkspaceId);
+        if (previousActiveWorkspaceId) {
+          useWorkspaceUIStore.getState().registerOpenedWorkspace(previousActiveWorkspaceId);
+        }
       }
     },
 

@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useState } from "react";
-import { Minus, PanelLeft, Palette, Plus } from "lucide-react";
+import { House, Minus, PanelLeft, Palette, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
@@ -19,12 +19,18 @@ interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   onAddWidget: () => void;
+  onGoHome?: () => void;
+  showWorkspaceActions?: boolean;
+  showThemeControl?: boolean;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
   isSidebarOpen,
   onToggleSidebar,
   onAddWidget,
+  onGoHome,
+  showWorkspaceActions = true,
+  showThemeControl = true,
 }) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
@@ -38,6 +44,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
 
   const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
+    const currentColor = settings.appearance.themeColor;
+    if (
+      currentColor.h === themeColor.h &&
+      currentColor.s === themeColor.s &&
+      currentColor.v === themeColor.v &&
+      currentColor.a === themeColor.a
+    ) {
+      return;
+    }
+
     updateSettings({
       ...settings,
       appearance: {
@@ -69,7 +85,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          {showZoomControls ? (
+          {showWorkspaceActions && showZoomControls ? (
             <div className="flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg">
               <GlassIconButton
                 size="sm"
@@ -103,13 +119,27 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             </div>
           ) : null}
 
-          <GlassIconButton
-            onClick={onAddWidget}
-          >
-            <Plus size={16} strokeWidth={2} />
-          </GlassIconButton>
+          {showWorkspaceActions ? (
+            <>
+              {onGoHome ? (
+                <GlassIconButton
+                  onClick={onGoHome}
+                  aria-label="Open home"
+                  title="Home"
+                >
+                  <House size={15} strokeWidth={2} />
+                </GlassIconButton>
+              ) : null}
 
-          {showThemePicker ? (
+              <GlassIconButton
+                onClick={onAddWidget}
+              >
+                <Plus size={16} strokeWidth={2} />
+              </GlassIconButton>
+            </>
+          ) : null}
+
+          {showThemePicker && showThemeControl ? (
             <div className="relative">
               <GlassIconButton
                 onClick={() => setIsPickerOpen(!isPickerOpen)}
@@ -137,17 +167,19 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             </div>
           ) : null}
 
-          <GlassIconButton
-            onClick={onToggleSidebar}
-            isActive={isSidebarOpen}
-          >
-            <PanelLeft size={14} strokeWidth={2} />
-          </GlassIconButton>
+          {showWorkspaceActions ? (
+            <GlassIconButton
+              onClick={onToggleSidebar}
+              isActive={isSidebarOpen}
+            >
+              <PanelLeft size={14} strokeWidth={2} />
+            </GlassIconButton>
+          ) : null}
         </div>
       </header>
 
       {/* Overlay invisible */}
-      {isPickerOpen && showThemePicker && (
+      {isPickerOpen && showThemePicker && showThemeControl && (
         <div 
           className="fixed inset-0 z-[90] bg-transparent"
           onClick={() => setIsPickerOpen(false)}

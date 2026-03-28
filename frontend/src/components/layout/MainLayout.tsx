@@ -5,9 +5,11 @@ import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
+import { HomeView } from '../../features/home/HomeView';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost';
 import { AlertModal } from '../ui/AlertModal';
+import { CreateWorkspaceModal, type WorkspaceCreationMode } from '../ui/CreateWorkspaceModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
@@ -15,14 +17,19 @@ import { ErrorToast } from '../ui/ErrorToast';
 import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
 export const MainLayout = () => {
+  const [appView, setAppView] = useState<'home' | 'workspace'>('home');
   const sidebarOpenOnLaunch = useSettingsStore((state) => state.settings.interface.sidebarOpenOnLaunch);
   const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
+  const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
+  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank'> | null>(null);
+  const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const viewportCenterRef = useRef<{ x: number; y: number } | null>({ x: 500, y: 400 });
@@ -31,6 +38,7 @@ export const MainLayout = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const isLoading = useWorkspaceStore((state) => state.isLoading);
   const error = useWorkspaceStore((state) => state.error);
+  const recentWorkspaceIds = useWorkspaceUIStore((state) => state.recentWorkspaceIds);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
@@ -55,18 +63,70 @@ export const MainLayout = () => {
     setIsSidebarOpen(sidebarOpenOnLaunch);
   }, [sidebarOpenOnLaunch]);
 
-  // 2. FUNCIÓN PARA EL BOTÓN "NEW SPACE"
+  useEffect(() => {
+    if (!isLoading && !activeWorkspaceId) {
+      setAppView('home');
+    }
+  }, [activeWorkspaceId, isLoading]);
+
+  const homeSourceWorkspace = workspaces.find((workspace) => workspace.id === homeSourceWorkspaceId) ?? null;
+
+  const openWorkspace = useCallback((workspaceId: string) => {
+    setActiveWorkspace(workspaceId);
+    setHomeSourceWorkspaceId(null);
+    setAppView('workspace');
+  }, [setActiveWorkspace]);
+
+  const handleOpenHome = useCallback(() => {
+    if (activeWorkspaceId) {
+      setHomeSourceWorkspaceId(activeWorkspaceId);
+    }
+    setAppView('home');
+  }, [activeWorkspaceId]);
+
+  const handleBackToWorkspace = useCallback(() => {
+    if (!homeSourceWorkspaceId) {
+      return;
+    }
+
+    setActiveWorkspace(homeSourceWorkspaceId);
+    setHomeSourceWorkspaceId(null);
+    setAppView('workspace');
+  }, [homeSourceWorkspaceId, setActiveWorkspace]);
+
   const handleCreateWorkspace = async () => {
-    await createWorkspace(defaultWorkspaceName.trim() || 'Untitled Space');
+    const workspace = await createWorkspace(defaultWorkspaceName.trim() || 'Untitled Space');
+    if (!workspace) {
+      return;
+    }
+
+    setHomeSourceWorkspaceId(null);
+    setAppView('workspace');
   };
 
-  // 3. FUNCIÓN PARA EL BOTÓN DE BORRAR WORKSPACE
+  const handleSelectCreationMode = async (mode: WorkspaceCreationMode) => {
+    setIsCreateWorkspaceOpen(false);
+    if (mode === 'blank') {
+      await handleCreateWorkspace();
+      return;
+    }
+
+    setCreationNoticeMode(mode);
+  };
+
   const handleDeleteWorkspace = async (workspaceId: string) => {
     setWorkspaceToDelete(null);
     await deleteWorkspace(workspaceId);
+
+    if (homeSourceWorkspaceId === workspaceId) {
+      setHomeSourceWorkspaceId(null);
+    }
+
+    if (activeWorkspaceId === workspaceId) {
+      setAppView('home');
+    }
   };
 
-  // 4. FUNCIÓN PARA AÑADIR WIDGETS
   const handleAddWidget = async (widgetType: string) => {
     setIsWidgetSelectorOpen(false);
     await addWidget(widgetType, getViewportCenter() ?? undefined);
@@ -77,18 +137,24 @@ export const MainLayout = () => {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-transparent font-sans">
+    <div
+      className="relative h-screen w-screen overflow-hidden transition-colors duration-300 bg-transparent font-sans"
+      style={{ background: 'transparent' }}
+    >
       <TitleBar
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
         onAddWidget={() => setIsWidgetSelectorOpen(true)}
+        onGoHome={handleOpenHome}
+        showWorkspaceActions={appView === 'workspace'}
+        showThemeControl={appView === 'workspace'}
       />
 
-      <div className="relative w-full h-full pt-0">
+      <div className="relative w-full h-full pt-0" style={{ background: 'transparent' }}>
         <AnimatePresence>
           {error && (
             <ErrorToast
-              isSidebarOpen={isSidebarOpen}
+              isSidebarOpen={appView === 'workspace' && isSidebarOpen}
               message={error}
               onDismiss={clearError}
             />
@@ -96,32 +162,51 @@ export const MainLayout = () => {
         </AnimatePresence>
 
         <AnimatePresence mode="wait">
-          {isSidebarOpen && (
+          {appView === 'workspace' && isSidebarOpen && (
             <Sidebar
               workspaces={workspaces}
               activeWorkspaceId={activeWorkspaceId}
-              onSelectWorkspace={setActiveWorkspace}
-              onCreateWorkspace={handleCreateWorkspace}
+              onSelectWorkspace={openWorkspace}
+              onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
+              onGoHome={handleOpenHome}
               onTogglePin={togglePin}
               onRenameWorkspace={renameWorkspace}
               onOpenSettings={() => setIsSettingsOpen(true)}
-              // Cambiamos el nombre de la prop para indicar que es una "petición" de borrado
               onDeleteRequest={setWorkspaceToDelete}
             />
           )}
         </AnimatePresence>
 
-        <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
-          <WorkspaceView onViewportCenterChange={handleViewportCenterChange} />
+        <main
+          className={`absolute inset-0 w-full h-full z-10 ${appView === 'home' ? 'overflow-y-auto' : 'overflow-hidden'}`}
+          style={{ background: 'transparent' }}
+        >
+          {appView === 'home' ? (
+            <HomeView
+              workspaces={workspaces}
+              activeWorkspaceId={activeWorkspaceId}
+              recentWorkspaceIds={recentWorkspaceIds}
+              homeSourceWorkspaceName={homeSourceWorkspace?.name ?? null}
+              onOpenWorkspace={openWorkspace}
+              onCreateBlankWorkspace={handleCreateWorkspace}
+              onCreateWithAI={() => setCreationNoticeMode('ai')}
+              onCreateFromTemplate={() => setCreationNoticeMode('template')}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
+            />
+          ) : (
+            <WorkspaceView onViewportCenterChange={handleViewportCenterChange} />
+          )}
         </main>
 
-        <AIInputBar 
-          isSidebarOpen={isSidebarOpen} 
-          onSubmit={submitPrompt} 
-        />
+        {appView === 'workspace' ? (
+          <AIInputBar
+            isSidebarOpen={isSidebarOpen}
+            onSubmit={submitPrompt}
+          />
+        ) : null}
       </div>
 
-      {/* --- MODAL GLOBAL DE CONFIRMACIÓN --- */}
       <AlertModal
         isOpen={!!workspaceToDelete}
         onClose={() => setWorkspaceToDelete(null)}
@@ -132,7 +217,24 @@ export const MainLayout = () => {
         variant="danger"
         Icon={Trash2}
       />
-      {/* --- MENÚ DE SELECCIÓN DE WIDGETS --- */}
+
+      <AlertModal
+        isOpen={creationNoticeMode !== null}
+        onClose={() => setCreationNoticeMode(null)}
+        onConfirm={() => setCreationNoticeMode(null)}
+        title={creationNoticeMode === 'ai' ? 'AI workspace creation is coming soon' : 'Templates are coming soon'}
+        description={creationNoticeMode === 'ai'
+          ? 'The conversational setup flow will live here next, but for now the Home and sidebar already reserve its place in the product.'
+          : 'The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again.'}
+        confirmLabel="Close"
+      />
+
+      <CreateWorkspaceModal
+        isOpen={isCreateWorkspaceOpen}
+        onClose={() => setIsCreateWorkspaceOpen(false)}
+        onSelectMode={handleSelectCreationMode}
+      />
+
       <WidgetSelectorModal
         isOpen={isWidgetSelectorOpen}
         onClose={() => setIsWidgetSelectorOpen(false)}
@@ -146,9 +248,8 @@ export const MainLayout = () => {
 
       <TaskDetailsModalHost />
 
-      {/* --- TOAST DE UNDO (SOFT DELETE) --- */}
       <AnimatePresence>
-        {undoToast && (
+        {undoToast && appView === 'workspace' && (
           <UndoToast
             isSidebarOpen={isSidebarOpen}
             message={undoToast.message}

@@ -13,6 +13,21 @@ La UI trabaja con:
 - caches auxiliares para kanban y tareas
 - persistencia optimista hacia el backend
 
+## Shell y navegación
+
+- El shell principal en `MainLayout` ya no vive sólo como "canvas + sidebar".
+  Ahora existen dos vistas top-level:
+  `home` como launcher de arranque
+  y
+  `workspace` como canvas operativo.
+- `home` no es un workspace ni un pseudo-widget:
+  es una vista de shell para abrir, buscar y crear espacios.
+- La navegación a Home no debe borrar por defecto el `activeWorkspaceId`.
+  Home puede actuar como capa de transición y permitir volver al workspace previo sin recomponer estado.
+- El historial de "recientes" usado por Home vive de momento en `useWorkspaceUIStore` como señal local de apertura, no como fuente persistente del dominio backend.
+- La creación de workspace desde Home y desde sidebar debe compartir el mismo flujo de entrada.
+  Cambiar una de esas entradas sin alinear la otra introduce incoherencia de producto.
+
 ## Stores importantes
 
 - Workspace domain store:
@@ -35,6 +50,8 @@ La UI trabaja con:
 ## Reglas prácticas
 
 - El workspace activo sale de `useWorkspaceStore`.
+- La vista activa del shell puede no coincidir con "estoy viendo el canvas".
+  Si la app está en Home, `activeWorkspaceId` puede seguir existiendo como contexto de retorno.
 - Crear workspaces se hace vía `createWorkspace`.
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.
 - Al cambiar de workspace se hace flush de guardados pendientes.
