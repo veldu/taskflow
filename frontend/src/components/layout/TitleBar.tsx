@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useState } from "react";
-import { House, Minus, PanelLeft, Palette, Plus } from "lucide-react";
+import { House, Minus, PanelLeft, Palette, Plus, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
@@ -20,6 +20,8 @@ interface TitleBarProps {
   onToggleSidebar: () => void;
   onAddWidget: () => void;
   onGoHome?: () => void;
+  onOpenSettings?: () => void;
+  isHomeActive?: boolean;
   showWorkspaceActions?: boolean;
   showThemeControl?: boolean;
 }
@@ -29,6 +31,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onToggleSidebar,
   onAddWidget,
   onGoHome,
+  onOpenSettings,
+  isHomeActive = false,
   showWorkspaceActions = true,
   showThemeControl = true,
 }) => {
@@ -66,22 +70,53 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
   return (
     <>
-      <header 
+      <header
         className="fixed top-0 left-0 right-0 h-[52px] flex items-center justify-between px-4 z-[100] select-none"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {/* 1. IZQUIERDA: Espacio Semáforo */}
         <div className="w-[70px] h-full shrink-0" />
-        
+
         {/* 2. CENTRO: Título */}
-        <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <span className="text-[10px] font-bold text-[var(--text-secondary)] tracking-[0.2em] uppercase mix-blend-overlay">
-            TaskFlow
-          </span>
+        <div
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <div
+            className="group flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg transition-all duration-300 ease-out"
+          >
+            {onGoHome ? (
+              <button
+                type="button"
+                onClick={onGoHome}
+                aria-label="Open home"
+                title="Home"
+                className={`flex h-8 w-8 items-center justify-center rounded-full border text-[var(--text-secondary)] transition-all duration-300 ease-out hover:text-[var(--text-primary)] ${
+                  isHomeActive
+                    ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)]'
+                    : 'border-transparent bg-transparent hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)]'
+                }`}
+              >
+                <House size={14} strokeWidth={2.2} />
+              </button>
+            ) : null}
+
+            {onOpenSettings ? (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                aria-label="Open settings"
+                title="Settings"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-all duration-300 ease-out hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] hover:text-[var(--text-primary)]"
+              >
+                <Settings size={14} strokeWidth={2.2} />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {/* 3. DERECHA: Botones */}
-        <div 
+        <div
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
@@ -121,16 +156,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
           {showWorkspaceActions ? (
             <>
-              {onGoHome ? (
-                <GlassIconButton
-                  onClick={onGoHome}
-                  aria-label="Open home"
-                  title="Home"
-                >
-                  <House size={15} strokeWidth={2} />
-                </GlassIconButton>
-              ) : null}
-
               <GlassIconButton
                 onClick={onAddWidget}
               >
@@ -180,7 +205,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
       {/* Overlay invisible */}
       {isPickerOpen && showThemePicker && showThemeControl && (
-        <div 
+        <div
           className="fixed inset-0 z-[90] bg-transparent"
           onClick={() => setIsPickerOpen(false)}
         />

@@ -811,7 +811,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/20 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-black/28 backdrop-blur-[16px]"
+            style={{
+              backdropFilter: 'blur(16px) saturate(1.02)',
+              WebkitBackdropFilter: 'blur(16px) saturate(1.02)',
+            }}
             onClick={onClose}
           />
 
@@ -823,8 +827,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0"
           >
             <LiquidContainer
-              className="h-full min-h-0 rounded-[34px] border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] shadow-[0_40px_120px_-28px_rgba(0,0,0,0.34)] backdrop-blur-3xl"
+              className="h-full min-h-0 rounded-[34px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
               contentClassName="flex h-full min-h-0"
+              style={{
+                borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
+                backdropFilter: 'none',
+                WebkitBackdropFilter: 'none',
+              }}
             >
               <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--surface-border)] px-4 py-4">
                 <div className="mb-4 flex items-start justify-between gap-3 px-2 pt-2">

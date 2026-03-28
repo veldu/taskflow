@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Settings, MoreHorizontal, Pin, Pencil, Trash2, House } from 'lucide-react';
+import { Plus, MoreHorizontal, Pin, Pencil, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion'; // Importamos motion
 import type { Workspace } from '../../types/workspace';
 
@@ -9,8 +9,6 @@ interface SidebarProps {
   activeWorkspaceId: string | null;
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace?: () => void;
-  onOpenSettings?: () => void;
-  onGoHome?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
@@ -21,8 +19,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeWorkspaceId,
   onSelectWorkspace,
   onCreateWorkspace,
-  onOpenSettings,
-  onGoHome,
   onTogglePin,
   onRenameWorkspace,
   onDeleteRequest,
@@ -108,23 +104,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 3. LISTA DE WORKSPACES */}
       <div className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={onGoHome}
-          className="mb-4 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-all duration-300 hover:bg-[var(--surface-1)]"
-        >
-          <div
-            className="flex h-8 w-8 items-center justify-center rounded-xl"
-            style={{ background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)' }}
-          >
-            <House size={14} className="text-[var(--text-primary)]" />
-          </div>
-          <div>
-            <p className="text-[13px] font-semibold text-[var(--text-primary)]">Home</p>
-            <p className="text-[10px] font-medium text-[var(--text-secondary)]">Launcher and recent spaces</p>
-          </div>
-        </button>
-
         <p className="px-4 text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-2 tracking-wider">My Spaces</p>
 
         {workspaces.map((ws) => {
@@ -240,16 +219,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </div>
 
-      {/* 4. FOOTER */}
-      <div className="p-4 mt-auto">
-        <button
-          className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all duration-200 group border border-transparent hover:bg-[var(--surface-1)]"
-          onClick={onOpenSettings}
-        >
-          <Settings size={16} className="group-hover:rotate-45 transition-transform duration-500" />
-          <span className="text-[13px] font-medium">Settings</span>
-        </button>
-      </div>
       <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>
     </motion.aside>
   );

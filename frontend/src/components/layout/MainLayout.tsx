@@ -78,11 +78,23 @@ export const MainLayout = () => {
   }, [setActiveWorkspace]);
 
   const handleOpenHome = useCallback(() => {
+    if (appView === 'home') {
+      const workspaceToRestore = homeSourceWorkspaceId ?? activeWorkspaceId;
+      if (!workspaceToRestore) {
+        return;
+      }
+
+      setActiveWorkspace(workspaceToRestore);
+      setHomeSourceWorkspaceId(null);
+      setAppView('workspace');
+      return;
+    }
+
     if (activeWorkspaceId) {
       setHomeSourceWorkspaceId(activeWorkspaceId);
     }
     setAppView('home');
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, appView, homeSourceWorkspaceId, setActiveWorkspace]);
 
   const handleBackToWorkspace = useCallback(() => {
     if (!homeSourceWorkspaceId) {
@@ -115,6 +127,10 @@ export const MainLayout = () => {
   };
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
+    const remainingWorkspaces = workspaces.filter((workspace) => workspace.id !== workspaceId);
+    const nextWorkspaceId = remainingWorkspaces[0]?.id ?? null;
+    const isDeletingActiveWorkspace = activeWorkspaceId === workspaceId;
+
     setWorkspaceToDelete(null);
     await deleteWorkspace(workspaceId);
 
@@ -122,7 +138,12 @@ export const MainLayout = () => {
       setHomeSourceWorkspaceId(null);
     }
 
-    if (activeWorkspaceId === workspaceId) {
+    if (isDeletingActiveWorkspace && nextWorkspaceId) {
+      setAppView('workspace');
+      return;
+    }
+
+    if (isDeletingActiveWorkspace) {
       setAppView('home');
     }
   };
@@ -146,6 +167,8 @@ export const MainLayout = () => {
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
         onAddWidget={() => setIsWidgetSelectorOpen(true)}
         onGoHome={handleOpenHome}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        isHomeActive={appView === 'home'}
         showWorkspaceActions={appView === 'workspace'}
         showThemeControl={appView === 'workspace'}
       />
@@ -168,10 +191,8 @@ export const MainLayout = () => {
               activeWorkspaceId={activeWorkspaceId}
               onSelectWorkspace={openWorkspace}
               onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
-              onGoHome={handleOpenHome}
               onTogglePin={togglePin}
               onRenameWorkspace={renameWorkspace}
-              onOpenSettings={() => setIsSettingsOpen(true)}
               onDeleteRequest={setWorkspaceToDelete}
             />
           )}
