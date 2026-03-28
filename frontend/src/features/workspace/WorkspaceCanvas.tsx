@@ -3,6 +3,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getWorkspacePatternStyle } from "../../lib/appearance";
 import {
@@ -34,7 +35,17 @@ export const WorkspaceCanvas: React.FC<{
   const scale = useMotionValue(1);
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const viewportTargetWidgetId = useWorkspaceUIStore((state) => state.viewportTargetWidgetId);
+  const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const widgets = useWorkspaceStore((state) => {
+    if (!state.activeWorkspaceId) {
+      return [];
+    }
+
+    return state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)?.widgets ?? [];
+  });
   const appearance = useSettingsStore((state) => state.settings.appearance);
   const workspaceSettings = useSettingsStore((state) => state.settings.workspace);
   const patternStyle = workspaceSettings.showGrid
@@ -218,6 +229,43 @@ export const WorkspaceCanvas: React.FC<{
       container.removeEventListener("wheel", handleWheel);
     };
   }, [scale, x, y]);
+
+  useEffect(() => {
+    if (!viewportTargetWidgetId || !activeWorkspaceId) {
+      return;
+    }
+
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const targetWidget = widgets.find((widget) => widget.id === viewportTargetWidgetId);
+    if (!targetWidget?.layout) {
+      setViewportTargetWidgetId(null);
+      return;
+    }
+
+    const { width, height } = containerSizeRef.current;
+    if (!width || !height) {
+      return;
+    }
+
+    const currentScale = scale.get();
+    const widgetCenterX = targetWidget.layout.x + targetWidget.layout.w / 2;
+    const widgetCenterY = targetWidget.layout.y + targetWidget.layout.h / 2;
+    const nextPosition = clampPosition(
+      (width / 2) - (widgetCenterX * currentScale),
+      (height / 2) - (widgetCenterY * currentScale),
+      currentScale,
+    );
+
+    x.set(nextPosition.x);
+    y.set(nextPosition.y);
+    setConstraints(nextPosition.bounds);
+    reportCenter(nextPosition.x, nextPosition.y);
+    setViewportTargetWidgetId(null);
+  }, [activeWorkspaceId, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
 
   return (
     <div

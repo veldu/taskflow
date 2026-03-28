@@ -7,9 +7,15 @@ interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+  getViewportCenter?: () => { x: number; y: number } | null;
 }
 
-const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({ widgets, onWidgetMove, onWidgetConfigUpdate }) => {
+const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({
+  widgets,
+  onWidgetMove,
+  onWidgetConfigUpdate,
+  getViewportCenter,
+}) => {
   return (
     <>
       {widgets.map((widget) => (
@@ -18,6 +24,7 @@ const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({ widgets,
           widget={widget}
           onWidgetMove={onWidgetMove}
           onWidgetConfigUpdate={onWidgetConfigUpdate}
+          getViewportCenter={getViewportCenter}
         />
       ))}
     </>

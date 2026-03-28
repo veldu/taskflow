@@ -24,8 +24,8 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Kanban',
     description: 'Organize tasks in flexible status columns.',
     icon: KanbanSquare,
-    defaultWidth: 910,
-    defaultHeight: 620
+    defaultWidth: 1100,
+    defaultHeight: 760
   },
   {
     type: 'checklist',

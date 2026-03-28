@@ -21,6 +21,7 @@ export type WorkspaceTaskFocusFilter =
 
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
+  viewportTargetWidgetId: string | null;
   workspaceZoom: number;
   lastActiveWorkspaceId: string | null;
   openedTaskId: string | null;
@@ -31,6 +32,7 @@ type WorkspaceUIStore = {
   trackerStartedAt: string | null;
   trackerAccumulatedMs: number;
   setFocusedWidgetId: (id: string | null) => void;
+  setViewportTargetWidgetId: (id: string | null) => void;
   setWorkspaceZoom: (zoom: number) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
   openTaskDetails: (taskId: string) => void;
@@ -49,6 +51,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
   persist(
     (set) => ({
       focusedWidgetId: null,
+      viewportTargetWidgetId: null,
       workspaceZoom: 1,
       lastActiveWorkspaceId: null,
       openedTaskId: null,
@@ -59,6 +62,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       trackerStartedAt: null,
       trackerAccumulatedMs: 0,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
+      setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
       setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId }),

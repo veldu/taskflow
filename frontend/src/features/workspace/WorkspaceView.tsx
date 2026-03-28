@@ -13,11 +13,12 @@ import type { WidgetInstance } from "../../types/widget";
 
 interface WorkspaceViewProps {
   onViewportCenterChange?: (center: { x: number; y: number }) => void;
+  getViewportCenter?: () => { x: number; y: number } | null;
 }
 
 const EMPTY_WIDGETS: WidgetInstance[] = [];
 
-const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenterChange }) => {
+const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenterChange, getViewportCenter }) => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const widgets = useWorkspaceStore((state) => {
     if (!state.activeWorkspaceId) {
@@ -51,6 +52,7 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenter
         widgets={widgets}
         onWidgetMove={moveWidget}
         onWidgetConfigUpdate={updateWidgetConfig}
+        getViewportCenter={getViewportCenter}
       />
     </WorkspaceCanvas>
   );

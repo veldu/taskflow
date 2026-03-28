@@ -112,7 +112,10 @@ export const MainLayout = () => {
         </AnimatePresence>
 
         <main className="absolute inset-0 w-full h-full overflow-hidden z-10">
-          <WorkspaceView onViewportCenterChange={handleViewportCenterChange} />
+          <WorkspaceView
+            onViewportCenterChange={handleViewportCenterChange}
+            getViewportCenter={getViewportCenter}
+          />
         </main>
 
         <AIInputBar 
