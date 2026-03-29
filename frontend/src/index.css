@@ -87,3 +87,34 @@ body {
     rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.62)
   );
 }
+
+.calendar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.calendar-scrollbar.is-scrolling {
+  scrollbar-color: rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.38) transparent;
+}
+
+.calendar-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+
+.calendar-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.72),
+    rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.28)
+  );
+}

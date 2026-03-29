@@ -9,12 +9,29 @@ export const CALENDAR_VIEW_PRESETS: Record<CalendarView, { w: number; h: number 
 };
 
 const startOfDay = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), value.getDate());
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+export const formatLocalDateKey = (value: Date): string => (
+  `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+);
+
+export const formatLocalDateTime = (value: Date): string => (
+  `${formatLocalDateKey(value)}T${pad(value.getHours())}:${pad(value.getMinutes())}:${pad(value.getSeconds())}`
+);
+
+export const parseLocalDateKey = (value: string): Date => {
+  const [year, month, day] = value.split('-').map(Number);
+  if (!year || !month || !day) {
+    return startOfDay(new Date());
+  }
+  return new Date(year, month - 1, day);
+};
 
 export const getFocusDate = (focusDate: string | null): Date => {
   if (!focusDate) {
     return startOfDay(new Date());
   }
-  const parsed = new Date(focusDate);
+  const parsed = parseLocalDateKey(focusDate);
   if (Number.isNaN(parsed.getTime())) {
     return startOfDay(new Date());
   }
@@ -43,12 +60,36 @@ export const getCalendarRange = (view: CalendarView, focusDate: string | null): 
   }
 
   return {
-    from: rangeStart.toISOString(),
-    to: rangeEnd.toISOString(),
+    from: formatLocalDateTime(rangeStart),
+    to: formatLocalDateTime(rangeEnd),
   };
 };
 
 export const createCalendarDays = (view: CalendarView, focusDate: string | null, showWeekends: boolean): Date[] => {
+  if (view === 'month') {
+    const focus = getFocusDate(focusDate);
+    const firstDay = startOfDay(new Date(focus.getFullYear(), focus.getMonth(), 1));
+    const lastDay = startOfDay(new Date(focus.getFullYear(), focus.getMonth() + 1, 0));
+    const start = startOfDay(new Date(firstDay));
+    const end = startOfDay(new Date(lastDay));
+    const startWeekday = start.getDay();
+    const endWeekday = end.getDay();
+    const diffToMonday = startWeekday === 0 ? -6 : 1 - startWeekday;
+    const diffToSunday = endWeekday === 0 ? 0 : 7 - endWeekday;
+    start.setDate(start.getDate() + diffToMonday);
+    end.setDate(end.getDate() + diffToSunday + 1);
+
+    const monthDays: Date[] = [];
+    const cursor = new Date(start);
+    while (cursor < end) {
+      if (showWeekends || ![0, 6].includes(cursor.getDay())) {
+        monthDays.push(new Date(cursor));
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return monthDays;
+  }
+
   const { from, to } = getCalendarRange(view, focusDate);
   const current = startOfDay(new Date(from));
   const end = startOfDay(new Date(to));
@@ -77,7 +118,7 @@ export const shiftFocusDate = (view: CalendarView, focusDate: string | null, dir
     nextDate.setMonth(nextDate.getMonth() + direction);
   }
 
-  return nextDate.toISOString().slice(0, 10);
+  return formatLocalDateKey(nextDate);
 };
 
 export const getCalendarTitle = (view: CalendarView, focusDate: string | null): string => {
@@ -110,8 +151,8 @@ export const getDefaultCreateRange = (): { startsAt: string; endsAt: string } =>
   const endsAt = new Date(startsAt);
   endsAt.setHours(endsAt.getHours() + 1);
   return {
-    startsAt: startsAt.toISOString(),
-    endsAt: endsAt.toISOString(),
+    startsAt: formatLocalDateTime(startsAt),
+    endsAt: formatLocalDateTime(endsAt),
   };
 };
 

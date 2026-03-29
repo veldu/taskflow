@@ -1,0 +1,207 @@
+import type { TaskEntity, CalendarWidgetConfig } from '../../types/widget';
+import type {
+  EventEntity,
+  TaskScheduleBlockEntity,
+  TaskTimeEntryEntity,
+} from '../../types/temporal';
+import {
+  formatLocalDateKey,
+  formatLocalDateTime,
+  parseLocalDateKey,
+} from './calendarUtils';
+import type {
+  CalendarDragInteractionState,
+  TimedItemLayout,
+  TimedRenderableItem,
+} from './calendarTypes';
+import {
+  HOUR_HEIGHT,
+  MINUTES_STEP,
+  MIN_ITEM_MINUTES,
+} from './calendarConstants';
+
+export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig => {
+  const value = (config ?? {}) as Partial<CalendarWidgetConfig>;
+  return {
+    version: 1,
+    view: value.view ?? 'week',
+    focusDate: value.focusDate ?? null,
+    visibleLayers: value.visibleLayers ?? ['events', 'deadlines', 'planned', 'tracked'],
+    filters: {
+      workflowIds: value.filters?.workflowIds ?? [],
+      taskTypeIds: value.filters?.taskTypeIds ?? [],
+      includeCompletedTasks: value.filters?.includeCompletedTasks ?? false,
+    },
+    showWeekends: value.showWeekends ?? true,
+  };
+};
+
+export const filterTasksForCalendar = (
+  tasks: TaskEntity[],
+  config: CalendarWidgetConfig,
+): TaskEntity[] => tasks.filter((task) => {
+  if (!config.filters.includeCompletedTasks && task.completed) {
+    return false;
+  }
+  if (config.filters.workflowIds.length > 0 && !config.filters.workflowIds.includes(task.workflow_id)) {
+    return false;
+  }
+  if (config.filters.taskTypeIds.length > 0 && !config.filters.taskTypeIds.includes(task.task_type_id ?? '')) {
+    return false;
+  }
+  return true;
+});
+
+export const toDateInput = (value: string | null): string => (value ? value.slice(0, 10) : '');
+
+export const toDateTimeLocal = (value: string): string => {
+  const date = new Date(value);
+  return `${formatLocalDateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+};
+
+export const fromDateTimeLocal = (value: string): string => {
+  const [datePart, timePart = '00:00'] = value.split('T');
+  const baseDate = parseLocalDateKey(datePart);
+  const [hours, minutes] = timePart.split(':').map(Number);
+  baseDate.setHours(hours || 0, minutes || 0, 0, 0);
+  return formatLocalDateTime(baseDate);
+};
+
+export const padHour = (value: number): string => String(value).padStart(2, '0');
+
+export const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+export const roundMinutesToStep = (minutes: number): number =>
+  Math.round(minutes / MINUTES_STEP) * MINUTES_STEP;
+
+export const floorMinutesToStep = (minutes: number): number =>
+  Math.floor(minutes / MINUTES_STEP) * MINUTES_STEP;
+
+export const ceilMinutesToStep = (minutes: number): number =>
+  Math.ceil(minutes / MINUTES_STEP) * MINUTES_STEP;
+
+export const setDateMinutes = (day: Date, totalMinutes: number): Date => {
+  const next = new Date(day);
+  const safeMinutes = clamp(totalMinutes, 0, 24 * 60 - MINUTES_STEP);
+  next.setHours(Math.floor(safeMinutes / 60), safeMinutes % 60, 0, 0);
+  return next;
+};
+
+export const getDateMinutes = (value: Date): number =>
+  value.getHours() * 60 + value.getMinutes();
+
+export const getItemDayKey = (value: string): string =>
+  formatLocalDateKey(new Date(value));
+
+export const getNowMarker = (day: Date): { isToday: boolean; top: number } => {
+  const now = new Date();
+  const isToday = formatLocalDateKey(day) === formatLocalDateKey(now);
+  return {
+    isToday,
+    top: (getDateMinutes(now) / 60) * HOUR_HEIGHT,
+  };
+};
+
+export const getTimedItemRange = (
+  item: EventEntity | TaskScheduleBlockEntity | TaskTimeEntryEntity,
+  kind: TimedRenderableItem['kind'],
+  dragInteraction: CalendarDragInteractionState,
+): { startsAt: string; endsAt: string } => {
+  if (dragInteraction && dragInteraction.itemId === item.id && dragInteraction.itemType === kind) {
+    return {
+      startsAt: dragInteraction.currentStartsAt,
+      endsAt: dragInteraction.currentEndsAt,
+    };
+  }
+
+  if (kind === 'event') {
+    return { startsAt: (item as EventEntity).starts_at, endsAt: (item as EventEntity).ends_at };
+  }
+  if (kind === 'block') {
+    return { startsAt: (item as TaskScheduleBlockEntity).starts_at, endsAt: (item as TaskScheduleBlockEntity).ends_at };
+  }
+  return {
+    startsAt: (item as TaskTimeEntryEntity).started_at,
+    endsAt: (item as TaskTimeEntryEntity).ended_at ?? formatLocalDateTime(new Date()),
+  };
+};
+
+export const buildTimedLayouts = (items: TimedRenderableItem[]): TimedItemLayout[] => {
+  const withPosition = items
+    .map((item) => {
+      const startsAt = new Date(item.startsAt);
+      const endsAt = new Date(item.endsAt);
+      const startMinutes = getDateMinutes(startsAt);
+      const endMinutes = Math.max(startMinutes + MIN_ITEM_MINUTES, getDateMinutes(endsAt));
+      return {
+        ...item,
+        startMinutes,
+        endMinutes,
+        top: (startMinutes / 60) * HOUR_HEIGHT,
+        height: Math.max(30, ((endMinutes - startMinutes) / 60) * HOUR_HEIGHT),
+      };
+    })
+    .sort((left, right) => {
+      if (left.startMinutes !== right.startMinutes) {
+        return left.startMinutes - right.startMinutes;
+      }
+      return left.endMinutes - right.endMinutes;
+    });
+
+  const layouts: TimedItemLayout[] = [];
+  const active: Array<{ endMinutes: number; columnIndex: number }> = [];
+
+  withPosition.forEach((item) => {
+    for (let index = active.length - 1; index >= 0; index -= 1) {
+      if (active[index].endMinutes <= item.startMinutes) {
+        active.splice(index, 1);
+      }
+    }
+
+    let columnIndex = 0;
+    while (active.some((entry) => entry.columnIndex === columnIndex)) {
+      columnIndex += 1;
+    }
+
+    active.push({ endMinutes: item.endMinutes, columnIndex });
+    layouts.push({
+      ...item,
+      columnIndex,
+      columnCount: 1,
+    });
+  });
+
+  return layouts.map((layout) => {
+    const overlapCount = layouts.reduce((count, other) => {
+      const overlaps = other.startMinutes < layout.endMinutes && other.endMinutes > layout.startMinutes;
+      return overlaps ? count + 1 : count;
+    }, 0);
+    return {
+      ...layout,
+      columnCount: Math.max(1, overlapCount),
+    };
+  });
+};
+
+export const getDragPreviewMetrics = (
+  dragInteraction: CalendarDragInteractionState,
+): { dayKey: string; top: number; height: number } | null => {
+  if (!dragInteraction) {
+    return null;
+  }
+
+  const startsAt = new Date(dragInteraction.currentStartsAt);
+  const endsAt = new Date(dragInteraction.currentEndsAt);
+  const startMinutes = getDateMinutes(startsAt);
+  const durationMinutes = Math.max(
+    MIN_ITEM_MINUTES,
+    Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000),
+  );
+
+  return {
+    dayKey: formatLocalDateKey(startsAt),
+    top: (startMinutes / 60) * HOUR_HEIGHT,
+    height: Math.max(30, (durationMinutes / 60) * HOUR_HEIGHT),
+  };
+};
