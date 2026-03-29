@@ -17,7 +17,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Take quick notes and jot down ideas.',
     icon: FileText,
     defaultWidth: 550,
-    defaultHeight: 600
+    defaultHeight: 620
   },
   {
     type: 'kanban',
@@ -57,7 +57,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Focus on one active task, run a timer and log time quickly.',
     icon: Timer,
     defaultWidth: 420,
-    defaultHeight: 670
+    defaultHeight: 725
   },
   {
     type: 'workflow_builder',
