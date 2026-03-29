@@ -13,6 +13,7 @@ interface TaskListRowProps {
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
+  initiativeLabel?: string | null;
   workflowLabel: string;
 }
 
@@ -22,6 +23,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
   onToggleTaskComplete,
   task,
   taskType,
+  initiativeLabel,
   workflowLabel,
 }) => {
   const stateColor = getStateColor(task);
@@ -98,6 +100,12 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                       <TaskTypeIcon iconId={taskType.icon} size={11} strokeWidth={2.4} />
                     </span>
                     <span>{taskType.name}</span>
+                  </span>
+                ) : null}
+
+                {initiativeLabel ? (
+                  <span className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                    {initiativeLabel}
                   </span>
                 ) : null}
               </div>

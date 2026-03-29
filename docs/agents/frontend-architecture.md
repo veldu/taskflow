@@ -42,6 +42,10 @@ La UI trabaja con:
   [`frontend/src/store/useKanbanStore.ts`](../../frontend/src/store/useKanbanStore.ts)
 - Cache de tareas:
   [`frontend/src/store/useTaskStore.ts`](../../frontend/src/store/useTaskStore.ts)
+- Cache temporal/calendario:
+  [`frontend/src/store/useCalendarStore.ts`](../../frontend/src/store/useCalendarStore.ts)
+- Cache de initiatives:
+  [`frontend/src/store/useInitiativeStore.ts`](../../frontend/src/store/useInitiativeStore.ts)
 - Cache/store de tipos de tarea:
   [`frontend/src/store/useTaskTypeStore.ts`](../../frontend/src/store/useTaskTypeStore.ts)
 - Cache/store de workflows reutilizables:
@@ -56,7 +60,13 @@ La UI trabaja con:
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.
 - Al cambiar de workspace se hace flush de guardados pendientes.
 - Al tocar kanban o tareas, revisa también sus caches dedicadas.
+- El tracker ya no debe modelar la sesión real sólo en `useWorkspaceUIStore`.
+  La fuente de verdad es el backend mediante `TaskTimeEntry` abierto.
+  `useWorkspaceUIStore` solo conserva el foco de tarea seleccionado.
 - `TaskType` ya es entidad real de frontend. El modal global de tarea edita `task_type_id` y los kanban pueden usar `config.taskTypeIds` como filtro de vista.
+- `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
+- El calendario nuevo consume snapshot agregado por rango visible.
+  No debe reconstruir por su cuenta eventos, deadlines, bloques planeados y tiempo real desde stores dispersos.
 - En la práctica actual, el kanban se está moviendo hacia "vista de tareas" y no "dueño del dominio":
   puede apuntar a un workflow local o reutilizable y además filtrar qué subconjunto de tareas muestra por tipo.
 - El editor estructurado de workflows ya no debería vivir como solución principal dentro de settings del kanban.
@@ -105,6 +115,8 @@ El foco temporal del workspace no se persiste en `Widget.config`; es estado de s
   [`frontend/src/lib/widgetCatalog.ts`](../../frontend/src/lib/widgetCatalog.ts)
 - Tipos y contratos TS:
   [`frontend/src/types/widget.ts`](../../frontend/src/types/widget.ts)
+- Tipos temporales:
+  [`frontend/src/types/temporal.ts`](../../frontend/src/types/temporal.ts)
 - Render del canvas:
   [`frontend/src/features/workspace/WorkspaceRenderer.tsx`](../../frontend/src/features/workspace/WorkspaceRenderer.tsx)
 - Tarjeta/contenedor visual:
@@ -117,6 +129,11 @@ El foco temporal del workspace no se persiste en `Widget.config`; es estado de s
 3. Conectar render en workspace si aplica.
 4. Alinear defaults de nombre, layout o config con los helpers/store existentes.
 5. Revisar el impacto en IA si el widget puede ser manipulado por spotlight.
+
+Nota de `calendar`:
+
+- `calendar` persiste `view`, `focusDate`, `visibleLayers`, `filters` y `showWeekends`.
+- Al cambiar `view`, aplicar también el preset de layout correspondiente (`day`, `three_day`, `week`, `month`).
 
 ## No asumir
 

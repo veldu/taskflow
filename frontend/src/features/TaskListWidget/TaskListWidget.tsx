@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { TaskListActiveChips } from './TaskListActiveChips';
 import { TaskListFilterPanel } from './TaskListFilterPanel';
 import { TaskListQuickCreate } from './TaskListQuickCreate';
@@ -15,6 +17,11 @@ interface TaskListWidgetProps {
 
 export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widgetId, config, onConfigChange }) => {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const activeWorkspaceIdFromStore = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaceInitiatives = useInitiativeStore((state) =>
+    activeWorkspaceIdFromStore ? (state.initiativesByWorkspace[activeWorkspaceIdFromStore] ?? []) : [],
+  );
+  const initiativeLabelById = new Map(workspaceInitiatives.map((initiative) => [initiative.id, initiative.title]));
   const {
     activeWorkspaceId,
     activeFilterChips,
@@ -143,6 +150,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
               onToggleTaskComplete={handleToggleTaskComplete}
               task={task}
               taskType={task.task_type_id ? taskTypeById.get(task.task_type_id) ?? null : null}
+              initiativeLabel={task.initiative_id ? (initiativeLabelById.get(task.initiative_id) ?? null) : null}
               workflowLabel={workflowLabelById.get(task.workflow_id) ?? 'Workflow'}
             />
           ))

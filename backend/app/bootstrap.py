@@ -54,6 +54,10 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             await conn.execute(text("ALTER TABLE task ADD COLUMN task_type_id TEXT"))
             logger.info("Migración SQLite: añadida columna task.task_type_id.")
 
+        if "initiative_id" not in task_columns:
+            await conn.execute(text("ALTER TABLE task ADD COLUMN initiative_id TEXT"))
+            logger.info("Migración SQLite: añadida columna task.initiative_id.")
+
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
     async_session = sessionmaker(

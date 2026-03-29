@@ -1,9 +1,10 @@
 // Ruta: /frontend/src/types/widget.ts
 
 import type { WorkflowStateCategory } from './workflow';
+import type { CalendarView, CalendarVisibleLayer } from './temporal';
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -50,6 +51,7 @@ export interface TaskEntity {
   current_state_id: string;
   workflow_id: string;
   task_type_id: string | null;
+  initiative_id: string | null;
   allowed_transition_state_ids: string[];
   title: string;
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
@@ -120,6 +122,19 @@ export interface TaskListWidgetConfig {
 
 export interface TrackerWidgetConfig {
   version: 1;
+}
+
+export interface CalendarWidgetConfig {
+  version: 1;
+  view: CalendarView;
+  focusDate: string | null;
+  visibleLayers: CalendarVisibleLayer[];
+  filters: {
+    workflowIds: string[];
+    taskTypeIds: string[];
+    includeCompletedTasks: boolean;
+  };
+  showWeekends: boolean;
 }
 
 export interface WorkflowBuilderWidgetConfig {

@@ -8,8 +8,10 @@ import { useKanbanStore } from './useKanbanStore';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
 import { useWorkflowStore } from './useWorkflowStore';
+import { useInitiativeStore } from './useInitiativeStore';
 import { flushPendingWidgetSaves } from './workspaceWidgetPersistence';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
+import { useCalendarStore } from './useCalendarStore';
 
 export type WorkspaceStore = {
   workspaces: Workspace[];
@@ -30,6 +32,8 @@ const preloadWorkspaceResources = async (workspaceId: string) => {
     useTaskStore.getState().loadWorkspaceTasks(workspaceId),
     useTaskTypeStore.getState().loadWorkspaceTaskTypes(workspaceId),
     useWorkflowStore.getState().loadWorkspaceWorkflows(workspaceId),
+    useInitiativeStore.getState().loadWorkspaceInitiatives(workspaceId),
+    useCalendarStore.getState().ensureTrackerBootstrap(workspaceId),
   ]);
 };
 
@@ -127,6 +131,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
       useTaskTypeStore.getState().removeWorkspaceTaskTypeCache(workspaceId);
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
+      useInitiativeStore.getState().removeWorkspaceInitiativeCache(workspaceId);
+      useCalendarStore.getState().invalidateWorkspaceCalendar(workspaceId);
       const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
       const nextActiveWorkspaceId =
         previousActiveWorkspaceId === workspaceId

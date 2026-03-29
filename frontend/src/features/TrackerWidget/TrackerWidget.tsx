@@ -4,6 +4,8 @@ import type { TaskEntity, TrackerWidgetConfig } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { useCalendarStore } from '../../store/useCalendarStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
@@ -26,25 +28,36 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const updateTask = useTaskStore((state) => state.updateTask);
+  const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? []) : []);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
-  const trackerRunning = useWorkspaceUIStore((state) => state.trackerRunning);
-  const trackerStartedAt = useWorkspaceUIStore((state) => state.trackerStartedAt);
-  const trackerAccumulatedMs = useWorkspaceUIStore((state) => state.trackerAccumulatedMs);
   const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
-  const startTracker = useWorkspaceUIStore((state) => state.startTracker);
-  const pauseTracker = useWorkspaceUIStore((state) => state.pauseTracker);
-  const stopTracker = useWorkspaceUIStore((state) => state.stopTracker);
-  const clearTrackerAccumulated = useWorkspaceUIStore((state) => state.clearTrackerAccumulated);
+  const activeTimeEntry = useCalendarStore((state) => activeWorkspaceId ? (state.activeTimeEntryByWorkspace[activeWorkspaceId] ?? null) : null);
+  const ensureTrackerBootstrap = useCalendarStore((state) => state.ensureTrackerBootstrap);
+  const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
+  const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
 
   const [manualHours, setManualHours] = useState('0');
   const [manualMinutes, setManualMinutes] = useState('15');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!trackerRunning) {
+    if (!activeWorkspaceId) {
+      return;
+    }
+    void ensureTrackerBootstrap(activeWorkspaceId);
+  }, [activeWorkspaceId, ensureTrackerBootstrap]);
+
+  useEffect(() => {
+    if (!activeTimeEntry) {
+      return;
+    }
+    setTrackerActiveTaskId(activeTimeEntry.task_id);
+  }, [activeTimeEntry, setTrackerActiveTaskId]);
+
+  useEffect(() => {
+    if (!activeTimeEntry) {
       return;
     }
 
@@ -53,19 +66,22 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [trackerRunning]);
+  }, [activeTimeEntry]);
 
+  const selectedTaskId = activeTimeEntry?.task_id ?? trackerActiveTaskId;
   const activeTask = useMemo(
-    () => (trackerActiveTaskId ? workspaceTasks.find((task) => task.id === trackerActiveTaskId) ?? null : null),
-    [trackerActiveTaskId, workspaceTasks],
+    () => (selectedTaskId ? workspaceTasks.find((task) => task.id === selectedTaskId) ?? null : null),
+    [selectedTaskId, workspaceTasks],
   );
-  const runningElapsedMs = trackerRunning && trackerStartedAt
-    ? Math.max(0, nowMs - new Date(trackerStartedAt).getTime())
-    : 0;
-  const pendingTrackedMs = trackerAccumulatedMs + runningElapsedMs;
-  const pendingTrackedMinutes = Math.floor(pendingTrackedMs / 60000);
-  const displayDuration = formatTrackerDuration(pendingTrackedMs);
   const activeTaskState = activeTask ? getWorkflowColumnsForTask(activeTask)[activeTask.current_state_id] ?? null : null;
+  const selectedInitiative = useMemo(
+    () => workspaceInitiatives.find((initiative) => initiative.id === activeTask?.initiative_id) ?? null,
+    [activeTask?.initiative_id, workspaceInitiatives],
+  );
+  const runningElapsedMs = activeTimeEntry
+    ? Math.max(0, nowMs - new Date(activeTimeEntry.started_at).getTime())
+    : 0;
+  const displayDuration = formatTrackerDuration(runningElapsedMs);
   const taskOptions = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
@@ -80,39 +96,51 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     })),
   ]), [tasksLoaded, tasksLoading, workspaceTasks]);
 
-  const persistTrackedMinutes = async (minutesToAdd: number) => {
-    if (!activeWorkspaceId || !activeTask || minutesToAdd <= 0) {
+  const handleStart = async () => {
+    if (!activeWorkspaceId || !activeTask) {
       return;
     }
 
-    await updateTask(activeWorkspaceId, activeTask.id, {
-      tracked_minutes: activeTask.tracked_minutes + minutesToAdd,
+    await createTimeEntry(activeWorkspaceId, {
+      taskId: activeTask.id,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      source: 'tracker',
+      notes: '',
+      metadata: {},
     });
   };
 
-  const handlePause = async () => {
-    pauseTracker();
-    if (pendingTrackedMinutes > 0) {
-      await persistTrackedMinutes(pendingTrackedMinutes);
-      clearTrackerAccumulated();
+  const handlePauseOrStop = async () => {
+    if (!activeWorkspaceId || !activeTimeEntry) {
+      return;
     }
-  };
 
-  const handleStop = async () => {
-    stopTracker();
-    if (pendingTrackedMinutes > 0) {
-      await persistTrackedMinutes(pendingTrackedMinutes);
-    }
-    clearTrackerAccumulated();
+    await updateTimeEntry(activeWorkspaceId, activeTimeEntry.id, {
+      ended_at: new Date().toISOString(),
+    });
   };
 
   const handleManualLog = async () => {
+    if (!activeWorkspaceId || !activeTask) {
+      return;
+    }
+
     const parsedMinutes = parseHoursMinutesToMinutes(manualHours, manualMinutes);
     if (parsedMinutes === null || parsedMinutes <= 0) {
       return;
     }
 
-    await persistTrackedMinutes(parsedMinutes);
+    const endsAt = new Date();
+    const startsAt = new Date(endsAt.getTime() - parsedMinutes * 60_000);
+    await createTimeEntry(activeWorkspaceId, {
+      taskId: activeTask.id,
+      started_at: startsAt.toISOString(),
+      ended_at: endsAt.toISOString(),
+      source: 'manual',
+      notes: '',
+      metadata: {},
+    });
     const resetInputs = splitMinutesForInputs(15);
     setManualHours(resetInputs.hours);
     setManualMinutes(resetInputs.minutes);
@@ -127,7 +155,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
         <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
           Active Task
         </p>
-        <div className={trackerRunning ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
+        <div className={activeTimeEntry ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
           <DropdownSelect
             menuTitle="Active Task"
             items={taskOptions}
@@ -142,17 +170,32 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
         className="rounded-[1.75rem] border p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
         style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
       >
-        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-          Session Timer
-        </p>
-        <div className="mt-3 text-4xl font-black tracking-[-0.04em] text-[var(--text-primary)]">
-          {displayDuration}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              Session Timer
+            </p>
+            <div className="mt-3 text-4xl font-black tracking-[-0.04em] text-[var(--text-primary)]">
+              {displayDuration}
+            </div>
+          </div>
+          {selectedInitiative ? (
+            <span
+              className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
+              style={{
+                borderColor: `${selectedInitiative.color ?? '#94a3b8'}66`,
+                color: 'var(--text-primary)',
+              }}
+            >
+              {selectedInitiative.title}
+            </span>
+          ) : null}
         </div>
         <div className="mt-4 flex gap-2">
           <button
             type="button"
-            onClick={() => startTracker()}
-            disabled={!activeTask || trackerRunning}
+            onClick={() => void handleStart()}
+            disabled={!activeTask || Boolean(activeTimeEntry)}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
           >
@@ -161,8 +204,8 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
           </button>
           <button
             type="button"
-            onClick={() => void handlePause()}
-            disabled={!activeTask || !trackerRunning}
+            onClick={() => void handlePauseOrStop()}
+            disabled={!activeTimeEntry}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
           >
@@ -171,8 +214,8 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
           </button>
           <button
             type="button"
-            onClick={() => void handleStop()}
-            disabled={!activeTask || (!trackerRunning && trackerAccumulatedMs <= 0)}
+            onClick={() => void handlePauseOrStop()}
+            disabled={!activeTimeEntry}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
           >
@@ -236,6 +279,14 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
         className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
         style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
       >
+        <div className="mb-3">
+          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+            Manual Log
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            Creates a real time entry using an explicit start and end range.
+          </p>
+        </div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
           <label className="space-y-2">
             <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">

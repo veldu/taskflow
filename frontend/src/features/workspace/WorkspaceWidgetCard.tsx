@@ -7,6 +7,7 @@ import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import type { WidgetInstance, WidgetLayout } from '../../types/widget';
 import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
+import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
 import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
@@ -84,6 +85,16 @@ const renderWidgetContent = (
         widgetId={widget.id}
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'calendar') {
+    return (
+      <CalendarWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(nextConfig) => onWidgetConfigUpdate?.(widget.id, nextConfig)}
       />
     );
   }

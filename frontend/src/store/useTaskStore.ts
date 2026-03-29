@@ -29,6 +29,7 @@ type TaskStore = {
       tags?: TaskEntity['tags'];
       workflow_id?: string | null;
       task_type_id?: string | null;
+      initiative_id?: string | null;
       estimate_minutes?: number | null;
     },
   ) => Promise<TaskEntity>;
@@ -44,6 +45,7 @@ type TaskStore = {
       workflow_id?: string;
       current_state_id?: string;
       task_type_id?: string | null;
+      initiative_id?: string | null;
       estimate_minutes?: number | null;
       tracked_minutes?: number;
     },
@@ -185,6 +187,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       column_id: patch.current_state_id ?? targetTask.column_id,
       current_state_id: patch.current_state_id ?? targetTask.current_state_id,
       task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
+      initiative_id: patch.initiative_id === undefined ? targetTask.initiative_id : patch.initiative_id,
       updated_at: new Date().toISOString(),
     };
 

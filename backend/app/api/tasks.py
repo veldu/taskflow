@@ -38,6 +38,7 @@ async def to_task_read(session: AsyncSession, task, workflow_cache: Optional[dic
             "workflow_id": task.workflow_id,
             "current_state_id": task.current_state_id,
             "task_type_id": task.task_type_id,
+            "initiative_id": task.initiative_id,
             "allowed_transition_state_ids": allowed_transition_state_ids,
             "title": task.title,
             "description": task.description,
@@ -80,6 +81,7 @@ async def create_task_for_workspace(
             tags=[tag.model_dump() for tag in data.tags],
             workflow_id=data.workflow_id,
             task_type_id=data.task_type_id,
+            initiative_id=data.initiative_id,
             estimate_minutes=data.estimate_minutes,
         )
         return await to_task_read(session, task)
@@ -120,6 +122,8 @@ async def update_task(
             current_state_id=data.current_state_id,
             task_type_id=data.task_type_id,
             task_type_id_provided="task_type_id" in data.model_fields_set,
+            initiative_id=data.initiative_id,
+            initiative_id_provided="initiative_id" in data.model_fields_set,
             estimate_minutes=data.estimate_minutes,
             tracked_minutes=data.tracked_minutes,
         )

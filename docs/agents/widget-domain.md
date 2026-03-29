@@ -59,6 +59,24 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
 - No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
 
+### `tracker`
+
+- Nombre visual: `Tracker`
+- Uso: seleccionar una tarea activa, iniciar/parar seguimiento real y registrar tiempo manual
+- Estado persistente real: `TaskTimeEntry` abierto en backend
+- `Widget.config` no guarda la sesión viva; el foco de tarea seleccionado puede seguir en `useWorkspaceUIStore`
+- La tarjeta muestra `tracked_minutes` de la tarea como agregado derivado
+
+### `calendar`
+
+- Nombre visual: `Calendar`
+- Uso: ver `events`, `deadlines`, `planned` y `tracked` en un mismo widget temporal
+- Config principal: `view`, `focusDate`, `visibleLayers`, `filters`, `showWeekends`
+- Vistas soportadas: `day`, `three_day`, `week`, `month`
+- `deadlines` se muestran como marcadores/chips de día, nunca como bloque horario
+- `events`, `TaskScheduleBlock` y `TaskTimeEntry` se consumen desde el snapshot agregado backend
+- La creación/edición manual vive en frontend; soporte IA para este widget queda fuera de esta iteración
+
 ### `workflow_builder`
 
 - Nombre visual: `Workflow Builder`
@@ -76,6 +94,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - En notas, el contenido persistido es HTML aunque algunos prompts históricos hablen de Markdown.
 - El estado de minimizado no vive en `config`.
   Debe persistirse como parte de `layout` (`minimized`, `minimizedAt`) porque pertenece a la disposición del workspace.
+- En temporal domain, `due_date` sigue en el wire shape de tareas pero debe leerse como `Deadline` en UI.
 
 ## Regla de implementación
 

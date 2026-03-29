@@ -1,4 +1,4 @@
-import { Clock3, FileText, GitBranch, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
+import { CalendarRange, Clock3, FileText, GitBranch, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -58,6 +58,14 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: Timer,
     defaultWidth: 420,
     defaultHeight: 725
+  },
+  {
+    type: 'calendar',
+    title: 'Calendar',
+    description: 'Plan events, deadlines and tracked work in one temporal view.',
+    icon: CalendarRange,
+    defaultWidth: 1180,
+    defaultHeight: 820,
   },
   {
     type: 'workflow_builder',

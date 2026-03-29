@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState
+from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState
 from app.services.service_errors import ServiceNotFoundError
 from app.services import task_service
 
@@ -27,10 +27,11 @@ class _FakeExecuteResult:
 
 
 class _FakeSession:
-    def __init__(self, *, tasks=None, states=None, task_types=None, workflows=None, widgets=None, execute_results=None):
+    def __init__(self, *, tasks=None, states=None, task_types=None, initiatives=None, workflows=None, widgets=None, execute_results=None):
         self.tasks = tasks or {}
         self.states = states or {}
         self.task_types = task_types or {}
+        self.initiatives = initiatives or {}
         self.workflows = workflows or {}
         self.widgets = widgets or {}
         self.execute_results = list(execute_results or [])
@@ -47,6 +48,8 @@ class _FakeSession:
             return self.task_types.get(entity_id)
         if model is Workflow:
             return self.workflows.get(entity_id)
+        if model is Initiative:
+            return self.initiatives.get(entity_id)
         if model is Widget:
             return self.widgets.get(entity_id)
         return None
@@ -516,6 +519,56 @@ async def test_create_task_sets_completed_for_terminal_initial_state():
     assert result.current_state_id == "done"
     assert result.completed is True
     assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_create_task_can_assign_initiative():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Development")
+    state = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", position=0)
+    initiative = Initiative(id="init-1", workspace_id="ws-1", title="Launch")
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        initiatives={"init-1": initiative},
+        execute_results=[
+            _FakeExecuteResult(items=[state]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    result = await task_service.create_task(
+        session,
+        "ws-1",
+        title="Prepare release",
+        workflow_id="wf-1",
+        initiative_id="init-1",
+    )
+
+    assert result.initiative_id == "init-1"
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_update_task_can_assign_initiative():
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        initiative_id=None,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    initiative = Initiative(id="init-1", workspace_id="ws-1", title="Launch")
+    session = _FakeSession(tasks={"task-1": task}, initiatives={"init-1": initiative})
+
+    result = await task_service.update_task(
+        session,
+        "task-1",
+        initiative_id="init-1",
+        initiative_id_provided=True,
+    )
+
+    assert result.initiative_id == "init-1"
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
 
 
 @pytest.mark.asyncio

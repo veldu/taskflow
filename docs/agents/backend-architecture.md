@@ -21,6 +21,10 @@ Entidades relevantes hoy:
 - `WorkflowTransition`
 - `TaskType`
 - `Task`
+- `Initiative`
+- `Event`
+- `TaskTimeEntry`
+- `TaskScheduleBlock`
 - `KanbanTask`
 
 Nota práctica de workflows:
@@ -30,6 +34,16 @@ Nota práctica de workflows:
 - El CRUD dedicado de workflows debe tratar esos implícitos como read-only para no desalinear board config y persistencia relacional.
 - Los workflows reutilizables nuevos nacen ya con estados base para que puedan editarse o conectarse después sin quedar vacíos.
 - `TaskType` ya existe como entidad propia con `default_workflow_id`.
+- `Task.due_date` se mantiene en DB/API por compatibilidad, pero en producto significa `deadline` puro.
+  No ocupa slot horario en el calendario.
+- `Task.initiative_id` vincula la tarea con una única `Initiative` opcional.
+- `tracked_minutes` sigue persistido en `Task`, pero ahora debe tratarse como cache derivada de `TaskTimeEntry`.
+- `TaskTimeEntry` representa trabajo real.
+  Regla cerrada: solo puede haber una entrada abierta por workspace y no se permiten solapes entre entradas del mismo workspace.
+- `TaskScheduleBlock` representa tiempo planificado.
+  Puede solaparse con otros bloques y con eventos.
+- `Event` representa un evento del calendario que no se completa.
+- `Initiative` es el dominio estratégico 1:N sobre tareas; en UI puede etiquetarse como `Epic`.
 - Un board kanban puede seguir siendo local/implícito o apuntar a un workflow reutilizable explícito, y además filtrar la vista por `config.taskTypeIds`.
 - Ojo con esa diferencia: el workflow define estados/transiciones; el board define también el subconjunto visible de tareas.
 - La creación global de tareas ya puede resolverse fuera del kanban.
@@ -66,6 +80,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
   [`backend/app/api/kanban.py`](../../backend/app/api/kanban.py)
 - Tasks:
   [`backend/app/api/tasks.py`](../../backend/app/api/tasks.py)
+- Temporal/calendar:
+  [`backend/app/api/temporal.py`](../../backend/app/api/temporal.py)
 - Workflows:
   [`backend/app/api/workflows.py`](../../backend/app/api/workflows.py)
 - Task Types:
@@ -95,6 +111,8 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/services/widget_lifecycle.py`](../../backend/app/services/widget_lifecycle.py)
 - Kanban:
   [`backend/app/services/kanban_service.py`](../../backend/app/services/kanban_service.py)
+- Temporal/calendar:
+  [`backend/app/services/temporal_service.py`](../../backend/app/services/temporal_service.py)
 - Orquestación IA:
   [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
 
@@ -104,3 +122,4 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
 - No inventar nuevos contratos si ya existe schema o servicio.
 - Si cambias una respuesta API consumida por frontend, revisa el store o el consumidor correspondiente.
 - Si cambias modelo persistido, revisa bootstrap, tests y compatibilidad con datos existentes.
+- Para el dominio temporal, priorizar mutaciones atómicas por recurso y recalcular `tracked_minutes` dentro de la misma transacción lógica.

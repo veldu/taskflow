@@ -57,6 +57,7 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
             _FakeResult(),
             _FakeResult(),
             _FakeResult(),
+            _FakeResult(),
         ]
     )
 
@@ -70,6 +71,7 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     assert executed_sql[4] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
     assert executed_sql[5] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
     assert executed_sql[6] == "ALTER TABLE task ADD COLUMN task_type_id TEXT"
+    assert executed_sql[7] == "ALTER TABLE task ADD COLUMN initiative_id TEXT"
 
 
 @pytest.mark.asyncio

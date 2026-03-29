@@ -35,8 +35,8 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
   const sortOptions = [
     {
       id: 'due_date_asc',
-      label: 'Due date',
-      description: 'Tasks with sooner due dates first',
+      label: 'Deadline',
+      description: 'Tasks with sooner deadlines first',
     },
     {
       id: 'updated_desc',

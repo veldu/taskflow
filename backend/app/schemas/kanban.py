@@ -35,6 +35,7 @@ class KanbanTaskRead(BaseModel):
     current_state_id: str
     workflow_id: str
     task_type_id: Optional[str] = None
+    initiative_id: Optional[str] = None
     allowed_transition_state_ids: List[str]
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")

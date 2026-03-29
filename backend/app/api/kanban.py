@@ -51,6 +51,7 @@ async def to_kanban_task_read(session: AsyncSession, task, workflow_cache: Optio
             "current_state_id": task.current_state_id,
             "workflow_id": task.workflow_id,
             "task_type_id": task.task_type_id,
+            "initiative_id": task.initiative_id,
             "allowed_transition_state_ids": allowed_transition_state_ids,
             "title": task.title,
             "description": task.description,

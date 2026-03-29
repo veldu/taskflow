@@ -13,6 +13,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - La fuente de verdad persiste en SQLite a través de FastAPI y SQLModel.
 - Las mutaciones deben ser atómicas y específicas del recurso.
+- En dominio temporal, no parchear `tracked_minutes` desde frontend como fuente de verdad.
+  Si una operación cambia tiempo real, debe persistir `TaskTimeEntry` y dejar que backend derive el agregado.
 - Compatibilidad mínima efectiva del backend: Python 3.9. Evitar sintaxis de tipos no soportada ahí en runtime, especialmente `A | B`; usar `Optional[...]` o `Union[...]`.
 - Cuando se modifica un `Widget`, normalmente también se actualiza `updated_at` mediante `touch_widget()` en
   [`backend/app/services/widget_service.py`](../../backend/app/services/widget_service.py).
@@ -24,6 +26,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - El estado cliente principal vive en Zustand.
 - Los cambios optimistas deben pasar por los stores y helpers existentes.
+- Si una vista depende de snapshot temporal (`calendar`, tracker persistente, timeline de tarea), reutilizar `useCalendarStore` como caché por `workspace + rango`.
 - El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
 - No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
   Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.
@@ -60,6 +63,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   3. persistencia/backend
   4. soporte IA si aplica
 - No asumir que `config` es libre: cada widget tiene una estructura implícita que ya consume la UI.
+- Para `calendar`, recordar que un cambio de `view` también implica cambiar el preset de `layout`.
 - Para notas, `config.content` debe tratarse como HTML persistido.
 
 ## Convenciones para IA
@@ -89,6 +93,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Revisar serialización y schemas.
 - Revisar consumers frontend.
 - Revisar bootstrap o compatibilidad con datos existentes.
+- Si el cambio afecta al dominio temporal, revisar además unicidad/solapes de `TaskTimeEntry` y el recálculo de `tracked_minutes`.
 
 ### Si añades o cambias un widget
 

@@ -104,6 +104,7 @@ class Task(SQLModel, table=True):
     workflow_id: str = Field(foreign_key="workflow.id", index=True)
     current_state_id: str = Field(foreign_key="workflowstate.id", index=True)
     task_type_id: Optional[str] = Field(default=None, foreign_key="tasktype.id", index=True)
+    initiative_id: Optional[str] = Field(default=None, foreign_key="initiative.id", index=True)
     title: str = Field(default="Nueva tarea")
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)
@@ -122,6 +123,63 @@ class Task(SQLModel, table=True):
     @property
     def column_id(self) -> str:
         return self.current_state_id
+
+
+class Event(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    title: str = Field(default="New event")
+    description: str = Field(default="")
+    starts_at: datetime = Field(index=True)
+    ends_at: datetime = Field(index=True)
+    all_day: bool = Field(default=False, index=True)
+    timezone: str = Field(default="UTC")
+    color: Optional[str] = Field(default=None)
+    location: Optional[str] = Field(default=None)
+    status: str = Field(default="confirmed", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class TaskTimeEntry(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    task_id: str = Field(foreign_key="task.id", index=True)
+    started_at: datetime = Field(index=True)
+    ended_at: Optional[datetime] = Field(default=None, index=True)
+    source: str = Field(default="tracker", index=True)
+    notes: str = Field(default="")
+    metadata_payload: Dict[str, Any] = Field(
+        default_factory=dict,
+        sa_column=Column("metadata", JSON),
+    )
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class TaskScheduleBlock(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    task_id: str = Field(foreign_key="task.id", index=True)
+    starts_at: datetime = Field(index=True)
+    ends_at: datetime = Field(index=True)
+    all_day: bool = Field(default=False, index=True)
+    status: str = Field(default="planned", index=True)
+    source: str = Field(default="manual", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class Initiative(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    title: str = Field(default="New initiative")
+    description: str = Field(default="")
+    color: Optional[str] = Field(default=None)
+    status: str = Field(default="active", index=True)
+    target_date: Optional[date] = Field(default=None, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
 class KanbanTask(SQLModel, table=True):

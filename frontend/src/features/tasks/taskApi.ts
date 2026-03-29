@@ -17,6 +17,7 @@ export const createTaskRequest = async (
     tags?: TaskEntity['tags'];
     workflow_id?: string | null;
     task_type_id?: string | null;
+    initiative_id?: string | null;
     estimate_minutes?: number | null;
   },
 ): Promise<TaskEntity> =>
@@ -39,6 +40,7 @@ export const updateTaskRequest = async (
     workflow_id?: string;
     current_state_id?: string;
     task_type_id?: string | null;
+    initiative_id?: string | null;
     estimate_minutes?: number | null;
     tracked_minutes?: number;
   },

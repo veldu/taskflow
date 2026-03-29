@@ -3,6 +3,7 @@ import { createDefaultClockConfig } from '../features/ClockWidget/clockUtils';
 import { createDefaultKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
 import { createDefaultTaskFilters } from '../features/tasks/taskFilterUtils';
 import { createDefaultTrackerConfig } from '../features/TrackerWidget/trackerUtils';
+import type { CalendarWidgetConfig } from '../types/widget';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
@@ -39,6 +40,22 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
     return createDefaultTrackerConfig();
   }
 
+  if (type === 'calendar') {
+    const defaultCalendarConfig: CalendarWidgetConfig = {
+      version: 1,
+      view: 'week',
+      focusDate: null,
+      visibleLayers: ['events', 'deadlines', 'planned', 'tracked'],
+      filters: {
+        workflowIds: [],
+        taskTypeIds: [],
+        includeCompletedTasks: false,
+      },
+      showWeekends: true,
+    };
+    return defaultCalendarConfig;
+  }
+
   if (type === 'workflow_builder') {
     return {
       version: 1,
@@ -68,6 +85,10 @@ export const getDefaultWidgetName = (type: string): string => {
 
   if (type === 'tracker') {
     return 'Tracker';
+  }
+
+  if (type === 'calendar') {
+    return 'Calendar';
   }
 
   if (type === 'workflow_builder') {

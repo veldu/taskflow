@@ -9,6 +9,7 @@ from app.api import task_types
 from app.api import widgets
 from app.api import workflows
 from app.api import workspaces
+from app.api import temporal
 from app.bootstrap import run_startup_tasks
 from app.db.database import engine
 from app.db import models
@@ -38,6 +39,7 @@ app.include_router(task_types.router, prefix="/api/task-types")
 app.include_router(workflows.router, prefix="/api/workflows")
 app.include_router(workspaces.router, prefix="/api/workspaces")
 app.include_router(ai_input.router, prefix="/api/ai_input")
+app.include_router(temporal.router, prefix="/api")
 
 @app.get("/")
 async def root():
