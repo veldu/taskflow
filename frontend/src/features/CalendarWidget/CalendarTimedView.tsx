@@ -1,4 +1,5 @@
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { Dispatch, PointerEvent as ReactPointerEvent, RefObject, SetStateAction } from 'react';
+import { useDraggable } from '@dnd-kit/core';
 import type {
   CalendarRangeSnapshot,
   EventEntity,
@@ -24,6 +25,8 @@ import {
 import type {
   CalendarDragInteractionState,
   CalendarEditorState,
+  CalendarMovePointerDownPayload,
+  TimedItemLayout,
 } from './calendarTypes';
 
 type CalendarTimedViewProps = {
@@ -41,6 +44,160 @@ type CalendarTimedViewProps = {
   onOpenCreateEditor: (itemType: 'event' | 'block', startsAt?: string, endsAt?: string, allDay?: boolean) => void;
   onEditorStateChange: Dispatch<SetStateAction<CalendarEditorState>>;
   onDragInteractionChange: Dispatch<SetStateAction<CalendarDragInteractionState>>;
+  onMovePointerDown: (payload: CalendarMovePointerDownPayload) => void;
+};
+
+type CalendarTimedItemCardProps = {
+  layout: TimedItemLayout;
+  startsAt: Date;
+  endsAt: Date;
+  onEditorStateChange: Dispatch<SetStateAction<CalendarEditorState>>;
+  onDragInteractionChange: Dispatch<SetStateAction<CalendarDragInteractionState>>;
+  onMovePointerDown: (payload: CalendarMovePointerDownPayload) => void;
+};
+
+const CalendarTimedItemCard = ({
+  layout,
+  startsAt,
+  endsAt,
+  onEditorStateChange,
+  onDragInteractionChange,
+  onMovePointerDown,
+}: CalendarTimedItemCardProps) => {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `calendar-${layout.kind}-${layout.id}`,
+    disabled: layout.kind === 'time_entry',
+    data: {
+      itemId: layout.id,
+      itemType: layout.kind,
+      title: layout.title,
+      startsAt: layout.startsAt,
+      endsAt: layout.endsAt,
+    },
+  });
+
+  const handleMovePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (layout.kind === 'time_entry') {
+      return;
+    }
+
+    const cardRect = event.currentTarget.getBoundingClientRect();
+    const pointerOffsetMinutes = ((event.clientY - cardRect.top) / HOUR_HEIGHT) * 60;
+
+    onMovePointerDown({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      itemId: layout.id,
+      itemType: layout.kind,
+      pointerOffsetMinutes,
+    });
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      className="group relative h-full rounded-[1rem] border shadow-[0_12px_30px_rgba(0,0,0,0.22)]"
+      style={{
+        borderColor: `${layout.color.replace('0.82', '0.95')}`,
+        background: `linear-gradient(180deg, ${layout.color.replace('0.82', '0.28')}, rgba(15,23,42,0.92))`,
+        opacity: isDragging ? 0.24 : 1,
+        boxShadow: '0 12px 30px rgba(0,0,0,0.22)',
+      }}
+    >
+      {layout.kind !== 'time_entry' ? (
+        <button
+          type="button"
+          onPointerDownCapture={handleMovePointerDown}
+          onClick={() => {
+            if (layout.kind === 'event') {
+              onEditorStateChange({ mode: 'edit', itemType: 'event', event: layout.item as EventEntity });
+            } else {
+              onEditorStateChange({ mode: 'edit', itemType: 'block', block: layout.item as TaskScheduleBlockEntity });
+            }
+          }}
+          className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
+          style={{ cursor: 'grab' }}
+          {...listeners}
+          {...attributes}
+        >
+          <div className="mb-1 flex items-center justify-end gap-2 text-white/75">
+            <span className="text-[10px] font-black uppercase tracking-[0.12em]">
+              {layout.kind === 'event' ? 'Event' : 'Task'}
+            </span>
+          </div>
+          <div className="line-clamp-2 text-[12px] font-bold text-white">
+            {layout.title}
+          </div>
+          <div className="mt-auto text-[10px] font-semibold text-white/80">
+            {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {' - '}
+            {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onEditorStateChange({ mode: 'edit', itemType: 'time_entry', entry: layout.item as TaskTimeEntryEntity })}
+          className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
+        >
+          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-white/75">Tracked</div>
+          <div className="mt-1 line-clamp-2 text-[12px] font-bold text-white">{layout.title}</div>
+          <div className="mt-auto text-[10px] font-semibold text-white/80">
+            {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {' - '}
+            {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </button>
+      )}
+
+      {layout.kind !== 'time_entry' ? (
+        <>
+          <button
+            type="button"
+            aria-label="Resize start"
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              onDragInteractionChange({
+                pointerId: event.pointerId,
+                itemType: layout.kind,
+                itemId: layout.id,
+                mode: 'resize_start',
+                title: layout.title,
+                originalStartsAt: layout.startsAt,
+                originalEndsAt: layout.endsAt,
+                currentStartsAt: layout.startsAt,
+                currentEndsAt: layout.endsAt,
+                pointerOffsetMinutes: 0,
+              });
+            }}
+            className="absolute left-0 right-0 top-0 h-3 opacity-0"
+            style={{ cursor: 'ns-resize' }}
+          />
+          <button
+            type="button"
+            aria-label="Resize end"
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              onDragInteractionChange({
+                pointerId: event.pointerId,
+                itemType: layout.kind,
+                itemId: layout.id,
+                mode: 'resize_end',
+                title: layout.title,
+                originalStartsAt: layout.startsAt,
+                originalEndsAt: layout.endsAt,
+                currentStartsAt: layout.startsAt,
+                currentEndsAt: layout.endsAt,
+                pointerOffsetMinutes: 0,
+              });
+            }}
+            className="absolute bottom-0 left-0 right-0 h-3 opacity-0"
+            style={{ cursor: 'ns-resize' }}
+          />
+        </>
+      ) : null}
+    </div>
+  );
 };
 
 export const CalendarTimedView = ({
@@ -58,6 +215,7 @@ export const CalendarTimedView = ({
   onOpenCreateEditor,
   onEditorStateChange,
   onDragInteractionChange,
+  onMovePointerDown,
 }: CalendarTimedViewProps) => {
   return (
     <>
@@ -389,112 +547,14 @@ export const CalendarTimedView = ({
                             boxShadow: '0 12px 30px rgba(0,0,0,0.22)',
                           }}
                         >
-                          {layout.kind !== 'time_entry' ? (
-                            <button
-                              type="button"
-                              onPointerDown={(event) => {
-                                event.stopPropagation();
-                                const cardRect = event.currentTarget.getBoundingClientRect();
-                                const pointerOffsetMinutes = ((event.clientY - cardRect.top) / HOUR_HEIGHT) * 60;
-                                onDragInteractionChange({
-                                  pointerId: event.pointerId,
-                                  itemType: layout.kind,
-                                  itemId: layout.id,
-                                  mode: 'move',
-                                  title: layout.title,
-                                  originalStartsAt: layout.startsAt,
-                                  originalEndsAt: layout.endsAt,
-                                  currentStartsAt: layout.startsAt,
-                                  currentEndsAt: layout.endsAt,
-                                  pointerOffsetMinutes,
-                                });
-                              }}
-                              onClick={() => {
-                                if (layout.kind === 'event') {
-                                  onEditorStateChange({ mode: 'edit', itemType: 'event', event: layout.item as EventEntity });
-                                } else {
-                                  onEditorStateChange({ mode: 'edit', itemType: 'block', block: layout.item as TaskScheduleBlockEntity });
-                                }
-                              }}
-                              className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
-                              style={{ cursor: 'grab' }}
-                            >
-                              <div className="mb-1 flex items-center justify-end gap-2 text-white/75">
-                                <span className="text-[10px] font-black uppercase tracking-[0.12em]">
-                                  {layout.kind === 'event' ? 'Event' : 'Task'}
-                                </span>
-                              </div>
-                              <div className="line-clamp-2 text-[12px] font-bold text-white">
-                                {layout.title}
-                              </div>
-                              <div className="mt-auto text-[10px] font-semibold text-white/80">
-                                {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                {' - '}
-                                {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onEditorStateChange({ mode: 'edit', itemType: 'time_entry', entry: layout.item as TaskTimeEntryEntity })}
-                              className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
-                            >
-                              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-white/75">Tracked</div>
-                              <div className="mt-1 line-clamp-2 text-[12px] font-bold text-white">{layout.title}</div>
-                              <div className="mt-auto text-[10px] font-semibold text-white/80">
-                                {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                {' - '}
-                                {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                            </button>
-                          )}
-
-                          {layout.kind !== 'time_entry' ? (
-                            <>
-                              <button
-                                type="button"
-                                aria-label="Resize start"
-                                onPointerDown={(event) => {
-                                  event.stopPropagation();
-                                  onDragInteractionChange({
-                                    pointerId: event.pointerId,
-                                    itemType: layout.kind,
-                                    itemId: layout.id,
-                                    mode: 'resize_start',
-                                    title: layout.title,
-                                    originalStartsAt: layout.startsAt,
-                                    originalEndsAt: layout.endsAt,
-                                    currentStartsAt: layout.startsAt,
-                                    currentEndsAt: layout.endsAt,
-                                    pointerOffsetMinutes: 0,
-                                  });
-                                }}
-                                className="absolute left-0 right-0 top-0 h-3 opacity-0"
-                                style={{ cursor: 'ns-resize' }}
-                              />
-                              <button
-                                type="button"
-                                aria-label="Resize end"
-                                onPointerDown={(event) => {
-                                  event.stopPropagation();
-                                  onDragInteractionChange({
-                                    pointerId: event.pointerId,
-                                    itemType: layout.kind,
-                                    itemId: layout.id,
-                                    mode: 'resize_end',
-                                    title: layout.title,
-                                    originalStartsAt: layout.startsAt,
-                                    originalEndsAt: layout.endsAt,
-                                    currentStartsAt: layout.startsAt,
-                                    currentEndsAt: layout.endsAt,
-                                    pointerOffsetMinutes: 0,
-                                  });
-                                }}
-                                className="absolute bottom-0 left-0 right-0 h-3 opacity-0"
-                                style={{ cursor: 'ns-resize' }}
-                              />
-                            </>
-                          ) : null}
+                          <CalendarTimedItemCard
+                            layout={layout}
+                            startsAt={startsAt}
+                            endsAt={endsAt}
+                            onEditorStateChange={onEditorStateChange}
+                            onDragInteractionChange={onDragInteractionChange}
+                            onMovePointerDown={onMovePointerDown}
+                          />
                         </div>
                       </div>
                     );

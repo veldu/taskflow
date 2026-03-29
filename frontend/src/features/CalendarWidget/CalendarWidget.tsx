@@ -1,4 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragMoveEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { CalendarRangeSnapshot, CalendarView } from '../../types/temporal';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
@@ -36,6 +44,7 @@ import {
 import type {
   CalendarDragInteractionState,
   CalendarEditorState,
+  CalendarMovePointerDownPayload,
 } from './calendarTypes';
 
 interface CalendarWidgetProps {
@@ -67,6 +76,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const timedScrollViewportRef = useRef<HTMLDivElement | null>(null);
   const lastAutoScrollKeyRef = useRef<string | null>(null);
   const scrollHideTimerRef = useRef<number | null>(null);
+  const movePointerDownRef = useRef<CalendarMovePointerDownPayload | null>(null);
 
   const [snapshot, setSnapshot] = useState<CalendarRangeSnapshot>({
     events: [],
@@ -81,6 +91,11 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollbarCompensation, setScrollbarCompensation] = useState(0);
   const [, setNowMarkerTick] = useState(() => Date.now());
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 4 },
+    }),
+  );
 
   const visibleTasks = useMemo(
     () => filterTasksForCalendar(workspaceTasks, calendarConfig),
@@ -185,76 +200,83 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     return () => window.removeEventListener('resize', updateScrollbarCompensation);
   }, [calendarConfig.view, days.length, isScrolling]);
 
-  useEffect(() => {
-    if (!dragInteraction || !activeWorkspaceId || !timedGridRef.current) {
-      return;
+  const getDraggedRangeFromCoordinates = useCallback((
+    clientX: number,
+    clientY: number,
+    interaction: NonNullable<CalendarDragInteractionState>,
+  ): { startsAt: string; endsAt: string } | null => {
+    const gridRect = timedGridRef.current?.getBoundingClientRect();
+    if (!gridRect || days.length === 0) {
+      return null;
     }
 
-    const getDraggedRange = (event: PointerEvent): { startsAt: string; endsAt: string } | null => {
-      const gridRect = timedGridRef.current?.getBoundingClientRect();
-      if (!gridRect || days.length === 0) {
-        return null;
-      }
+    const timelineWidth = Math.max(1, gridRect.width - TIMELINE_GUTTER_WIDTH);
+    const dayWidth = timelineWidth / days.length;
+    const relativeX = clamp(clientX - gridRect.left - TIMELINE_GUTTER_WIDTH, 0, timelineWidth - 1);
+    const dayIndex = clamp(Math.floor(relativeX / dayWidth), 0, days.length - 1);
+    const relativeY = clamp(clientY - gridRect.top, 0, 24 * HOUR_HEIGHT - 1);
+    const rawPointerMinutes = (relativeY / HOUR_HEIGHT) * 60;
+    const pointerMinutes = floorMinutesToStep(rawPointerMinutes);
+    const baseDay = days[dayIndex];
+    const originalStartsAt = new Date(interaction.originalStartsAt);
+    const originalEndsAt = new Date(interaction.originalEndsAt);
+    const durationMinutes = Math.max(15, Math.round((originalEndsAt.getTime() - originalStartsAt.getTime()) / 60_000));
+    const originalStartMinutes = getDateMinutes(originalStartsAt);
 
-      const timelineWidth = Math.max(1, gridRect.width - TIMELINE_GUTTER_WIDTH);
-      const dayWidth = timelineWidth / days.length;
-      const relativeX = clamp(event.clientX - gridRect.left - TIMELINE_GUTTER_WIDTH, 0, timelineWidth - 1);
-      const dayIndex = clamp(Math.floor(relativeX / dayWidth), 0, days.length - 1);
-      const relativeY = clamp(event.clientY - gridRect.top, 0, 24 * HOUR_HEIGHT - 1);
-      const rawPointerMinutes = (relativeY / HOUR_HEIGHT) * 60;
-      const pointerMinutes = floorMinutesToStep(rawPointerMinutes);
-      const baseDay = days[dayIndex];
-      const originalStartsAt = new Date(dragInteraction.originalStartsAt);
-      const originalEndsAt = new Date(dragInteraction.originalEndsAt);
-      const durationMinutes = Math.max(15, Math.round((originalEndsAt.getTime() - originalStartsAt.getTime()) / 60_000));
-      const originalStartMinutes = getDateMinutes(originalStartsAt);
-
-      if (dragInteraction.mode === 'move') {
-        const exactStartMinutes = rawPointerMinutes - dragInteraction.pointerOffsetMinutes;
-        const nextStartMinutes = clamp(
-          roundMinutesToStep(exactStartMinutes),
-          0,
-          24 * 60 - durationMinutes,
-        );
-        const nextStart = setDateMinutes(baseDay, nextStartMinutes);
-        const nextEnd = new Date(nextStart);
-        nextEnd.setMinutes(nextEnd.getMinutes() + durationMinutes);
-        return {
-          startsAt: formatLocalDateTime(nextStart),
-          endsAt: formatLocalDateTime(nextEnd),
-        };
-      }
-
-      if (dragInteraction.mode === 'resize_start') {
-        const nextStartMinutes = clamp(
-          roundMinutesToStep(pointerMinutes),
-          0,
-          getDateMinutes(originalEndsAt) - 15,
-        );
-        const nextStart = setDateMinutes(baseDay, nextStartMinutes);
-        const nextEnd = setDateMinutes(baseDay, getDateMinutes(originalEndsAt));
-        return {
-          startsAt: formatLocalDateTime(nextStart),
-          endsAt: formatLocalDateTime(nextEnd),
-        };
-      }
-
-      const nextEndMinutes = clamp(
-        roundMinutesToStep(pointerMinutes),
-        originalStartMinutes + 15,
-        24 * 60,
+    if (interaction.mode === 'move') {
+      const exactStartMinutes = rawPointerMinutes - interaction.pointerOffsetMinutes;
+      const nextStartMinutes = clamp(
+        roundMinutesToStep(exactStartMinutes),
+        0,
+        24 * 60 - durationMinutes,
       );
-      const nextStart = setDateMinutes(baseDay, originalStartMinutes);
-      const safeEndMinutes = nextEndMinutes === 24 * 60 ? 24 * 60 - 15 : nextEndMinutes;
-      const nextEnd = setDateMinutes(baseDay, safeEndMinutes);
+      const nextStart = setDateMinutes(baseDay, nextStartMinutes);
+      const nextEnd = new Date(nextStart);
+      nextEnd.setMinutes(nextEnd.getMinutes() + durationMinutes);
       return {
         startsAt: formatLocalDateTime(nextStart),
         endsAt: formatLocalDateTime(nextEnd),
       };
+    }
+
+    if (interaction.mode === 'resize_start') {
+      const nextStartMinutes = clamp(
+        roundMinutesToStep(pointerMinutes),
+        0,
+        getDateMinutes(originalEndsAt) - 15,
+      );
+      const nextStart = setDateMinutes(baseDay, nextStartMinutes);
+      const nextEnd = setDateMinutes(baseDay, getDateMinutes(originalEndsAt));
+      return {
+        startsAt: formatLocalDateTime(nextStart),
+        endsAt: formatLocalDateTime(nextEnd),
+      };
+    }
+
+    const nextEndMinutes = clamp(
+      roundMinutesToStep(pointerMinutes),
+      originalStartMinutes + 15,
+      24 * 60,
+    );
+    const nextStart = setDateMinutes(baseDay, originalStartMinutes);
+    const safeEndMinutes = nextEndMinutes === 24 * 60 ? 24 * 60 - 15 : nextEndMinutes;
+    const nextEnd = setDateMinutes(baseDay, safeEndMinutes);
+    return {
+      startsAt: formatLocalDateTime(nextStart),
+      endsAt: formatLocalDateTime(nextEnd),
     };
+  }, [days]);
+
+  useEffect(() => {
+    if (!dragInteraction || dragInteraction.mode === 'move' || !activeWorkspaceId || !timedGridRef.current) {
+      return;
+    }
+
+    const getDraggedRange = (event: PointerEvent): { startsAt: string; endsAt: string } | null =>
+      getDraggedRangeFromCoordinates(event.clientX, event.clientY, dragInteraction);
 
     const handlePointerMove = (event: PointerEvent) => {
-      if (!dragInteraction || event.pointerId !== dragInteraction.pointerId) {
+      if (event.pointerId !== dragInteraction.pointerId) {
         return;
       }
 
@@ -333,7 +355,121 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeWorkspaceId, days, dragInteraction, refreshVisibleRange, updateEvent, updateScheduleBlock]);
+  }, [activeWorkspaceId, dragInteraction, getDraggedRangeFromCoordinates, refreshVisibleRange, updateEvent, updateScheduleBlock]);
+
+  const handleMovePointerDown = useCallback((payload: CalendarMovePointerDownPayload) => {
+    movePointerDownRef.current = payload;
+  }, []);
+
+  const handleMoveDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as {
+      itemId?: string;
+      itemType?: 'event' | 'block' | 'time_entry';
+      title?: string;
+      startsAt?: string;
+      endsAt?: string;
+    } | undefined;
+    const pointerDown = movePointerDownRef.current;
+
+    if (!data?.itemId || !data.itemType || data.itemType === 'time_entry' || !data.startsAt || !data.endsAt || !pointerDown) {
+      return;
+    }
+
+    if (pointerDown.itemId !== data.itemId || pointerDown.itemType !== data.itemType) {
+      return;
+    }
+
+    setDragInteraction({
+      pointerId: 0,
+      itemType: data.itemType,
+      itemId: data.itemId,
+      mode: 'move',
+      title: data.title ?? '',
+      originalStartsAt: data.startsAt,
+      originalEndsAt: data.endsAt,
+      currentStartsAt: data.startsAt,
+      currentEndsAt: data.endsAt,
+      pointerOffsetMinutes: pointerDown.pointerOffsetMinutes,
+    });
+  }, []);
+
+  const handleMoveDragMove = useCallback((event: DragMoveEvent) => {
+    const pointerDown = movePointerDownRef.current;
+    if (!pointerDown) {
+      return;
+    }
+
+    setDragInteraction((current) => {
+      if (!current || current.mode !== 'move') {
+        return current;
+      }
+
+      const nextRange = getDraggedRangeFromCoordinates(
+        pointerDown.clientX + event.delta.x,
+        pointerDown.clientY + event.delta.y,
+        current,
+      );
+
+      if (!nextRange) {
+        return current;
+      }
+
+      if (
+        current.currentStartsAt === nextRange.startsAt &&
+        current.currentEndsAt === nextRange.endsAt
+      ) {
+        return current;
+      }
+
+      return {
+        ...current,
+        currentStartsAt: nextRange.startsAt,
+        currentEndsAt: nextRange.endsAt,
+      };
+    });
+  }, [getDraggedRangeFromCoordinates]);
+
+  const commitMoveDrag = useCallback(async () => {
+    if (!dragInteraction || dragInteraction.mode !== 'move') {
+      movePointerDownRef.current = null;
+      return;
+    }
+
+    const changed = (
+      dragInteraction.currentStartsAt !== dragInteraction.originalStartsAt ||
+      dragInteraction.currentEndsAt !== dragInteraction.originalEndsAt
+    );
+
+    try {
+      if (activeWorkspaceId && changed) {
+        if (dragInteraction.itemType === 'event') {
+          await updateEvent(activeWorkspaceId, dragInteraction.itemId, {
+            starts_at: dragInteraction.currentStartsAt,
+            ends_at: dragInteraction.currentEndsAt,
+          });
+        } else {
+          await updateScheduleBlock(activeWorkspaceId, dragInteraction.itemId, {
+            starts_at: dragInteraction.currentStartsAt,
+            ends_at: dragInteraction.currentEndsAt,
+            source: 'drag_drop',
+          });
+        }
+        await refreshVisibleRange();
+      }
+    } finally {
+      setDragInteraction((current) => current?.mode === 'move' ? null : current);
+      movePointerDownRef.current = null;
+    }
+  }, [activeWorkspaceId, dragInteraction, refreshVisibleRange, updateEvent, updateScheduleBlock]);
+
+  const handleMoveDragEnd = useCallback(async () => {
+    await commitMoveDrag();
+  }, [commitMoveDrag]);
+
+  const handleMoveDragCancel = useCallback(() => {
+    setDragInteraction((current) => current?.mode === 'move' ? null : current);
+    movePointerDownRef.current = null;
+  }, []);
 
   const applyView = async (view: CalendarView) => {
     const nextConfig: CalendarWidgetConfig = { ...calendarConfig, view };
@@ -536,22 +672,31 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
           onOpenDay={(dayKey) => void applyView('day').then(() => setFocusDate(dayKey))}
         />
       ) : (
-        <CalendarTimedView
-          days={days}
-          isScrolling={isScrolling}
-          scrollbarCompensation={scrollbarCompensation}
-          dragInteraction={dragInteraction}
-          visibleEvents={visibleEvents}
-          visibleDeadlines={visibleDeadlines}
-          visibleScheduleBlocks={visibleScheduleBlocks}
-          visibleTimeEntries={visibleTimeEntries}
-          timedGridRef={timedGridRef}
-          timedScrollViewportRef={timedScrollViewportRef}
-          onScroll={handleCalendarScroll}
-          onOpenCreateEditor={openCreateEditor}
-          onEditorStateChange={setEditorState}
-          onDragInteractionChange={setDragInteraction}
-        />
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleMoveDragStart}
+          onDragMove={handleMoveDragMove}
+          onDragEnd={handleMoveDragEnd}
+          onDragCancel={handleMoveDragCancel}
+        >
+          <CalendarTimedView
+            days={days}
+            isScrolling={isScrolling}
+            scrollbarCompensation={scrollbarCompensation}
+            dragInteraction={dragInteraction}
+            visibleEvents={visibleEvents}
+            visibleDeadlines={visibleDeadlines}
+            visibleScheduleBlocks={visibleScheduleBlocks}
+            visibleTimeEntries={visibleTimeEntries}
+            timedGridRef={timedGridRef}
+            timedScrollViewportRef={timedScrollViewportRef}
+            onScroll={handleCalendarScroll}
+            onOpenCreateEditor={openCreateEditor}
+            onEditorStateChange={setEditorState}
+            onDragInteractionChange={setDragInteraction}
+            onMovePointerDown={handleMovePointerDown}
+          />
+        </DndContext>
       )}
 
       <CalendarEditorModal

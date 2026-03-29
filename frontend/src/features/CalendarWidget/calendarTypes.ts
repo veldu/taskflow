@@ -39,6 +39,14 @@ export type CalendarDragInteractionState =
     pointerOffsetMinutes: number;
   };
 
+export type CalendarMovePointerDownPayload = {
+  clientX: number;
+  clientY: number;
+  itemId: string;
+  itemType: 'event' | 'block';
+  pointerOffsetMinutes: number;
+};
+
 export type TimedRenderableItem = {
   id: string;
   kind: 'event' | 'block' | 'time_entry';
