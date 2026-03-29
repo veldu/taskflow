@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
 import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
@@ -9,6 +9,8 @@ export interface DropdownSelectItem {
   label: string;
   description?: string;
   color?: string;
+  icon?: React.ReactNode;
+  keywords?: string[];
 }
 
 interface DropdownSelectProps {
@@ -19,6 +21,8 @@ interface DropdownSelectProps {
   onSelect: (id: string) => void;
   emptyLabel?: string;
   overlayScale?: number;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 export const DropdownSelect: React.FC<DropdownSelectProps> = ({
@@ -29,10 +33,14 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   onSelect,
   emptyLabel = 'No options',
   overlayScale,
+  searchable = false,
+  searchPlaceholder = 'Search...',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [panelRect, setPanelRect] = useState<{ top: number; left: number; width: number } | null>(null);
   const inheritedOverlayScale = useWorkspaceOverlayScale();
   const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
@@ -41,6 +49,21 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
   );
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) {
+      return items;
+    }
+
+    return items.filter((item) => {
+      const haystack = [
+        item.label,
+        item.description ?? '',
+        ...(item.keywords ?? []),
+      ].join(' ').toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [items, searchQuery]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -99,6 +122,24 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
     };
   }, [effectiveOverlayScale, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      setSearchQuery('');
+      return;
+    }
+
+    if (!searchable) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }, 10);
+
+    return () => window.clearTimeout(timer);
+  }, [isOpen, searchable]);
+
   return (
     <div className="relative">
       <button
@@ -119,7 +160,11 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
             </p>
           ) : null}
           <div className="flex items-center gap-2">
-            {selectedItem?.color ? (
+            {selectedItem?.icon ? (
+              <span className="inline-flex shrink-0 items-center justify-center text-[var(--text-primary)]">
+                {selectedItem.icon}
+              </span>
+            ) : selectedItem?.color ? (
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
             ) : null}
             <span className="truncate text-sm font-bold">
@@ -172,12 +217,39 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                 </span>
               </div>
 
+              {searchable ? (
+                <div
+                  className="border-b px-3 py-3"
+                  style={{
+                    borderColor: 'rgba(255,255,255,0.08)',
+                    background: 'rgba(255,255,255,0.04)',
+                  }}
+                >
+                  <label
+                    className="flex items-center gap-2 rounded-2xl border px-3 py-2.5"
+                    style={{
+                      borderColor: 'rgba(255,255,255,0.08)',
+                      background: 'rgba(0,0,0,0.12)',
+                    }}
+                  >
+                    <Search size={14} className="shrink-0 text-[var(--text-secondary)]" />
+                    <input
+                      ref={searchInputRef}
+                      value={searchQuery}
+                      onChange={(event) => setSearchQuery(event.target.value)}
+                      placeholder={searchPlaceholder}
+                      className="w-full bg-transparent text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                    />
+                  </label>
+                </div>
+              ) : null}
+
               <div
                 className="custom-scrollbar flex flex-col overflow-y-auto p-2"
                 style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
               >
-                {items.length > 0 ? (
-                  items.map((item) => {
+                {filteredItems.length > 0 ? (
+                  filteredItems.map((item) => {
                     const isSelected = item.id === selectedId;
                     return (
                       <button
@@ -200,7 +272,20 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                           isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-88 hover:bg-[rgba(255,255,255,0.08)]',
                         )}
                       >
-                        {item.color ? (
+                        {item.icon ? (
+                          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[var(--text-primary)]"
+                            style={{
+                              borderColor: isSelected
+                                ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.42)'
+                                : 'rgba(255,255,255,0.08)',
+                              background: isSelected
+                                ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)'
+                                : 'rgba(255,255,255,0.03)',
+                            }}
+                          >
+                            {item.icon}
+                          </span>
+                        ) : item.color ? (
                           <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                         ) : (
                           <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-transparent" />
@@ -210,17 +295,18 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                             {item.label}
                           </span>
                           {item.description ? (
-                            <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">
+                            <span className="mt-0.5 block whitespace-normal text-[12px] leading-5 text-[var(--text-secondary)]">
                               {item.description}
                             </span>
                           ) : null}
                         </span>
+                        {isSelected ? <Check size={14} className="mt-1 shrink-0 text-[var(--text-primary)]" /> : null}
                       </button>
                     );
                   })
                 ) : (
                   <div className="p-3 text-center text-[11px] italic text-[var(--text-secondary)]">
-                    {emptyLabel}
+                    {searchable && searchQuery.trim() ? 'No matching options' : emptyLabel}
                   </div>
                 )}
               </div>

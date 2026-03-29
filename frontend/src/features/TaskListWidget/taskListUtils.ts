@@ -243,38 +243,6 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
   };
 };
 
-const getInitials = (label: string): string => {
-  const trimmedLabel = label.trim();
-  if (!trimmedLabel) {
-    return 'TL';
-  }
-
-  const parts = trimmedLabel.split(/\s+/).filter(Boolean);
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-
-  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
-};
-
-export const getTaskTypeVisualToken = (label: string, icon: string): string => {
-  const trimmedIcon = icon.trim();
-  if (!trimmedIcon) {
-    return getInitials(label);
-  }
-
-  const looksSymbolic = /[^a-z0-9]/i.test(trimmedIcon);
-  if (trimmedIcon.length <= 2 && looksSymbolic) {
-    return trimmedIcon;
-  }
-
-  if (trimmedIcon.length === 1) {
-    return trimmedIcon.toUpperCase();
-  }
-
-  return getInitials(label);
-};
-
 export const getCreateWorkflowSourceLabel = (source: CreateWorkflowResolutionSource): string => {
   if (source === 'manual_board') {
     return 'Manual board';
