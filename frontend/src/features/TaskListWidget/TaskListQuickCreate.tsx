@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import { FacetDropdown } from '../../components/ui/FacetDropdown';
+import { getTaskTypeIconOption } from '../../lib/taskTypeIcons';
 import { getCreateWorkflowSourceLabel } from './taskListUtils';
 import type { CreateDestinationOption, CreateWorkflowContext, TaskTypeOption } from './taskListUtils';
 
@@ -39,7 +40,7 @@ export const TaskListQuickCreate: React.FC<TaskListQuickCreateProps> = ({
     id: taskType.id,
     label: taskType.label,
     color: taskType.color,
-    description: taskType.icon.trim() ? `Icon: ${taskType.icon}` : undefined,
+    description: taskType.icon.trim() ? `Icon: ${getTaskTypeIconOption(taskType.icon).label}` : undefined,
   }));
 
   const createDestinationItems = createDestinationOptions.map((option) => ({

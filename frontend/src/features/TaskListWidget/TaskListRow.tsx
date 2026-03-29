@@ -1,10 +1,11 @@
 import React from 'react';
 import { Check, Circle } from 'lucide-react';
+import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkspaceTaskFocusFilter } from '../../store/useWorkspaceUIStore';
 import { canToggleTaskCompletion, isTaskCompleted } from '../tasks/taskWorkflowUtils';
-import { getDueDateMeta, getStateColor, getStateLabel, getTaskTypeVisualToken, stripHtml } from './taskListUtils';
+import { getDueDateMeta, getStateColor, getStateLabel, stripHtml } from './taskListUtils';
 
 interface TaskListRowProps {
   onOpenTaskDetails: (taskId: string) => void;
@@ -91,10 +92,10 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                     style={{ borderColor: `${taskType.color}66`, color: 'var(--text-primary)' }}
                   >
                     <span
-                      className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px]"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full"
                       style={{ background: `${taskType.color}22`, color: taskType.color }}
                     >
-                      {getTaskTypeVisualToken(taskType.name, taskType.icon)}
+                      <TaskTypeIcon iconId={taskType.icon} size={11} strokeWidth={2.4} />
                     </span>
                     <span>{taskType.name}</span>
                   </span>

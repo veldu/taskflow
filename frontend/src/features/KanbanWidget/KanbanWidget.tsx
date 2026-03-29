@@ -4,6 +4,7 @@ import type { KanbanTaskEntity, KanbanWidgetConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
+import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import { KanbanBoard } from './KanbanBoard';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
 import {
@@ -508,14 +509,15 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
                     key={taskType.id}
                     type="button"
                     onClick={() => handleToggleTaskTypeFilter(taskType.id)}
-                    className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] transition"
+                    className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] transition"
                     style={{
                       borderColor: active ? `${taskType.color}cc` : `${taskType.color}55`,
                       background: active ? `${taskType.color}22` : 'transparent',
                       color: 'var(--text-primary)',
                     }}
                   >
-                    {taskType.icon.slice(0, 2)} {taskType.name}
+                    <TaskTypeIcon iconId={taskType.icon} size={13} />
+                    <span>{taskType.name}</span>
                   </button>
                 );
               })}
@@ -572,14 +574,15 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
         {boardTaskTypes.map((taskType) => (
           <span
             key={taskType.id}
-            className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
+            className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
             style={{
               borderColor: `${taskType.color}99`,
               background: `${taskType.color}22`,
               color: 'var(--text-primary)',
             }}
           >
-            {taskType.icon.slice(0, 2)} {taskType.name}
+            <TaskTypeIcon iconId={taskType.icon} size={13} />
+            <span>{taskType.name}</span>
           </span>
         ))}
       </div>

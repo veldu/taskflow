@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
+import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import { getTagTextColor } from './kanbanUtils';
@@ -211,7 +212,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
               color: 'var(--text-primary)',
             }}
           >
-            <span>{taskType.icon.slice(0, 2)}</span>
+            <TaskTypeIcon iconId={taskType.icon} size={13} />
             <span>{taskType.name}</span>
           </span>
         </div>
