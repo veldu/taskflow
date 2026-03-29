@@ -1,7 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { colord } from 'colord';
+import { createPortal } from 'react-dom';
 import { ThemePicker } from './ThemePicker';
-import { useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
+import {
+  useWorkspaceOverlayScale,
+  useWorkspaceOverlayZIndex,
+} from '../../features/workspace/WorkspaceOverlayScaleContext';
 
 interface ColorPickerPopoverProps {
   color: string;
@@ -9,6 +13,7 @@ interface ColorPickerPopoverProps {
   title?: string;
   className?: string;
   size?: 'sm' | 'md';
+  overlayScale?: number;
 }
 
 export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
@@ -17,9 +22,15 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
   title = 'Select color',
   className = '',
   size = 'md',
+  overlayScale,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [panelRect, setPanelRect] = useState<{ top: number; left: number } | null>(null);
+  const inheritedOverlayScale = useWorkspaceOverlayScale();
   const overlayZIndex = useWorkspaceOverlayZIndex();
+  const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
   const hsva = useMemo(() => {
     const hsv = colord(color).toHsv();
     return {
@@ -30,9 +41,61 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
     };
   }, [color]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) {
+        return;
+      }
+
+      const scale = effectiveOverlayScale > 0 ? effectiveOverlayScale : 1;
+      const visualWidth = 224 * scale;
+      const visualHeight = 196 * scale;
+      const desiredLeft = rect.left;
+      const desiredTop = rect.bottom + 8;
+      const left = Math.max(16, Math.min(desiredLeft, window.innerWidth - visualWidth - 16));
+      const top = Math.max(16, Math.min(desiredTop, window.innerHeight - visualHeight - 16));
+
+      setPanelRect({ top, left });
+    };
+
+    updatePosition();
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) {
+        return;
+      }
+      setIsOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [effectiveOverlayScale, isOpen]);
+
   return (
-    <div className={`relative ${className}`}>
+    <div className={className}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((current) => !current)}
         className={[
@@ -44,13 +107,24 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
         aria-label={title}
       />
 
-      {isOpen ? (
+      {isOpen && typeof document !== 'undefined' && panelRect ? createPortal(
         <>
-          <div className="fixed inset-0" style={{ zIndex: overlayZIndex }} onClick={() => setIsOpen(false)} />
+          <button
+            type="button"
+            aria-label="Close color picker"
+            className="fixed inset-0 cursor-default bg-transparent"
+            style={{ zIndex: overlayZIndex }}
+            onClick={() => setIsOpen(false)}
+          />
           <div
-            className="absolute left-0 top-[calc(100%+0.5rem)] overflow-hidden rounded-2xl border shadow-2xl"
+            ref={panelRef}
+            className="fixed overflow-hidden rounded-2xl border shadow-2xl"
             style={{
               zIndex: overlayZIndex + 1,
+              top: panelRect.top,
+              left: panelRect.left,
+              transform: effectiveOverlayScale !== 1 ? `scale(${effectiveOverlayScale})` : undefined,
+              transformOrigin: 'top left',
               borderColor: 'var(--surface-border)',
               background: 'var(--surface-3)',
             }}
@@ -61,7 +135,8 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
               onChange={(nextHsva) => onChange(colord(nextHsva).toHex())}
             />
           </div>
-        </>
+        </>,
+        document.body,
       ) : null}
     </div>
   );
