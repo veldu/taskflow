@@ -56,6 +56,7 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
             _FakeResult(),
             _FakeResult(),
             _FakeResult(),
+            _FakeResult(),
         ]
     )
 
@@ -68,6 +69,7 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     assert executed_sql[3] == "ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0"
     assert executed_sql[4] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
     assert executed_sql[5] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
+    assert executed_sql[6] == "ALTER TABLE task ADD COLUMN task_type_id TEXT"
 
 
 @pytest.mark.asyncio
@@ -115,3 +117,73 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
         ("purge", "db", 7),
         ("warmup", "llm"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_ensure_task_domain_compatibility_ensures_simple_tasks_for_existing_workspaces(monkeypatch):
+    ensured_workspace_ids = []
+    synced_boards = []
+
+    class _FakeScalarResult:
+        def __init__(self, items):
+            self._items = items
+
+        def all(self):
+            return self._items
+
+    class _FakeExecuteResultCompat:
+        def __init__(self, items):
+            self._scalars = _FakeScalarResult(items)
+
+        def scalars(self):
+            return self._scalars
+
+    class _FakeSessionCompat:
+        def __init__(self):
+            self.commits = 0
+            self.added = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def execute(self, statement):
+            sql = str(statement)
+            if "FROM workspace" in sql:
+                return _FakeExecuteResultCompat([type("WorkspaceRow", (), {"id": "ws-1"})()])
+            if "FROM widget" in sql:
+                return _FakeExecuteResultCompat([])
+            if "FROM kanbantask" in sql:
+                return _FakeExecuteResultCompat([])
+            return _FakeExecuteResultCompat([])
+
+        async def get(self, model, entity_id):
+            return None
+
+        def add(self, instance):
+            self.added.append(instance)
+
+        async def commit(self):
+            self.commits += 1
+
+    class _FakeSessionFactory:
+        def __call__(self, *args, **kwargs):
+            return _FakeSessionCompat()
+
+    async def fake_ensure_simple_tasks_workflow(session, workspace_id):
+        ensured_workspace_ids.append(workspace_id)
+
+    async def fake_sync_board_workflow(session, board):
+        synced_boards.append(board)
+        return {"columns": {}, "columnOrder": []}
+
+    monkeypatch.setattr(bootstrap, "sessionmaker", lambda *args, **kwargs: _FakeSessionFactory())
+    monkeypatch.setattr(bootstrap.workflow_service, "ensure_simple_tasks_workflow", fake_ensure_simple_tasks_workflow)
+    monkeypatch.setattr(bootstrap.kanban_service, "sync_board_workflow", fake_sync_board_workflow)
+
+    await bootstrap.ensure_task_domain_compatibility("db")
+
+    assert ensured_workspace_ids == ["ws-1"]
+    assert synced_boards == []

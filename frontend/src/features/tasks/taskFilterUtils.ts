@@ -4,7 +4,8 @@ import { isTaskCompleted } from './taskWorkflowUtils';
 export const createDefaultTaskFilters = (): TaskFilterConfig => ({
   workflowIds: [],
   taskTypeIds: [],
-  stateIds: [],
+  stateTypes: [],
+  stateId: null,
   tagIds: [],
   completion: 'all',
   date: 'all',
@@ -22,6 +23,9 @@ const parseTaskDate = (value: string | null): Date | null => {
 
   return new Date(year, month - 1, day);
 };
+
+const stripHtml = (value: string): string =>
+  value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 const getTodayBounds = () => {
   const now = new Date();
@@ -74,7 +78,13 @@ export const applyTaskFilters = (
     return false;
   }
 
-  if (filters.stateIds.length > 0 && !filters.stateIds.includes(task.current_state_id)) {
+  const currentState = task.workflow.columns[task.current_state_id] ?? task.workflow.columns[task.column_id];
+
+  if (filters.stateTypes.length > 0 && (!currentState || !filters.stateTypes.includes(currentState.kind))) {
+    return false;
+  }
+
+  if (filters.stateId && task.current_state_id !== filters.stateId) {
     return false;
   }
 
@@ -110,7 +120,7 @@ export const searchTasks = (
       return true;
     }
 
-    if (task.description.toLowerCase().includes(query)) {
+    if (stripHtml(task.description).toLowerCase().includes(query)) {
       return true;
     }
 

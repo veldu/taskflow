@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { House, Minus, PanelLeft, Palette, Plus, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
@@ -8,12 +8,14 @@ import { GlassIconButton } from "../ui/GlassIconButton";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
+import { useTheme } from "../../context/ThemeContext";
 import {
   clampWorkspaceZoom,
   MAX_WORKSPACE_ZOOM,
   MIN_WORKSPACE_ZOOM,
   WORKSPACE_ZOOM_STEP,
 } from "../../features/workspace/workspaceZoom";
+import type { AppSettings } from "../../types/settings";
 
 interface TitleBarProps {
   isSidebarOpen: boolean;
@@ -37,35 +39,77 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   showThemeControl = true,
 }) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [themeDraft, setThemeDraft] = useState(() => useSettingsStore.getState().settings.appearance.themeColor);
+  const persistThemeTimerRef = useRef<number | null>(null);
+  const latestThemeDraftRef = useRef(themeDraft);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
+  const { setHsva } = useTheme();
   const { showZoomControls, showThemePicker } = settings.interface;
 
   const zoomPercentage = Math.round(workspaceZoom * 100);
   const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
 
-  const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
-    const currentColor = settings.appearance.themeColor;
+  const persistThemeColor = (themeColor: typeof settings.appearance.themeColor) => {
+    const currentSettings = useSettingsStore.getState().settings;
+    const currentThemeColor = currentSettings.appearance.themeColor;
     if (
-      currentColor.h === themeColor.h &&
-      currentColor.s === themeColor.s &&
-      currentColor.v === themeColor.v &&
-      currentColor.a === themeColor.a
+      currentThemeColor.h === themeColor.h
+      && currentThemeColor.s === themeColor.s
+      && currentThemeColor.v === themeColor.v
+      && currentThemeColor.a === themeColor.a
     ) {
       return;
     }
 
-    updateSettings({
-      ...settings,
+    const nextSettings: AppSettings = {
+      ...currentSettings,
       appearance: {
-        ...settings.appearance,
+        ...currentSettings.appearance,
         themeColor,
         themePresetId: getPresetIdForColor(themeColor),
       },
-    });
+    };
+    updateSettings(nextSettings);
+  };
+
+  useEffect(() => {
+    setThemeDraft(settings.appearance.themeColor);
+    latestThemeDraftRef.current = settings.appearance.themeColor;
+  }, [settings.appearance.themeColor]);
+
+  useEffect(() => () => {
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+    }
+  }, []);
+
+  const handleThemeChange = (themeColor: typeof settings.appearance.themeColor) => {
+    latestThemeDraftRef.current = themeColor;
+    setThemeDraft(themeColor);
+    setHsva(themeColor);
+
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+    }
+
+    persistThemeTimerRef.current = window.setTimeout(() => {
+      persistThemeColor(latestThemeDraftRef.current);
+      persistThemeTimerRef.current = null;
+    }, 120);
+  };
+
+  const handleClosePicker = () => {
+    if (persistThemeTimerRef.current !== null) {
+      window.clearTimeout(persistThemeTimerRef.current);
+      persistThemeTimerRef.current = null;
+    }
+
+    persistThemeColor(latestThemeDraftRef.current);
+    setIsPickerOpen(false);
   };
 
   return (
@@ -74,17 +118,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         className="fixed top-0 left-0 right-0 h-[52px] flex items-center justify-between px-4 z-[100] select-none"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
-        {/* 1. IZQUIERDA: Espacio Semáforo */}
         <div className="w-[70px] h-full shrink-0" />
 
-        {/* 2. CENTRO: Título */}
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <div
-            className="group flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg transition-all duration-300 ease-out"
-          >
+          <div className="group flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg transition-all duration-300 ease-out">
             {onGoHome ? (
               <button
                 type="button"
@@ -115,7 +155,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </div>
         </div>
 
-        {/* 3. DERECHA: Botones */}
         <div
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -155,19 +194,24 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           ) : null}
 
           {showWorkspaceActions ? (
-            <>
-              <GlassIconButton
-                onClick={onAddWidget}
-              >
-                <Plus size={16} strokeWidth={2} />
-              </GlassIconButton>
-            </>
+            <GlassIconButton onClick={onAddWidget}>
+              <Plus size={16} strokeWidth={2} />
+            </GlassIconButton>
           ) : null}
 
           {showThemePicker && showThemeControl ? (
             <div className="relative">
               <GlassIconButton
-                onClick={() => setIsPickerOpen(!isPickerOpen)}
+                onClick={() => {
+                  if (isPickerOpen) {
+                    handleClosePicker();
+                    return;
+                  }
+
+                  latestThemeDraftRef.current = settings.appearance.themeColor;
+                  setThemeDraft(settings.appearance.themeColor);
+                  setIsPickerOpen(true);
+                }}
                 isActive={isPickerOpen}
               >
                 <Palette size={14} strokeWidth={2} />
@@ -183,7 +227,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                     className="absolute top-full right-0 mt-3 z-[110] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.8)] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] backdrop-blur-3xl shadow-2xl rounded-xl overflow-hidden"
                   >
                     <ThemePicker
-                      hsva={settings.appearance.themeColor}
+                      hsva={themeDraft}
                       onChange={handleThemeChange}
                     />
                   </motion.div>
@@ -203,11 +247,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         </div>
       </header>
 
-      {/* Overlay invisible */}
       {isPickerOpen && showThemePicker && showThemeControl && (
         <div
           className="fixed inset-0 z-[90] bg-transparent"
-          onClick={() => setIsPickerOpen(false)}
+          onClick={handleClosePicker}
         />
       )}
     </>

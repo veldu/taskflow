@@ -26,12 +26,121 @@ DEFAULT_REUSABLE_WORKFLOW_STATES = (
     },
 )
 
+SIMPLE_TASKS_WORKFLOW_NAME = "Simple Tasks"
+SIMPLE_TASKS_WORKFLOW_SUFFIX = "::simple-tasks"
+SIMPLE_TASKS_DEFAULT_STATES = (
+    {
+        "id_suffix": "todo",
+        "name": "To Do",
+        "color": "#64748b",
+        "category": "pending",
+    },
+    {
+        "id_suffix": "done",
+        "name": "Done",
+        "color": "#22c55e",
+        "category": "done",
+    },
+)
+
 
 def _clean_name(raw_name: str) -> str:
     name = raw_name.strip()
     if not name:
         raise ValueError("El nombre no puede estar vacío.")
     return name
+
+
+def get_simple_tasks_workflow_id(workspace_id: str) -> str:
+    return f"{workspace_id}{SIMPLE_TASKS_WORKFLOW_SUFFIX}"
+
+
+def get_simple_tasks_state_id(workspace_id: str, state_suffix: str) -> str:
+    return f"{get_simple_tasks_workflow_id(workspace_id)}::{state_suffix}"
+
+
+async def ensure_simple_tasks_workflow(session: AsyncSession, workspace_id: str) -> Workflow:
+    workflow_id = get_simple_tasks_workflow_id(workspace_id)
+    workflow = await session.get(Workflow, workflow_id)
+    now = _utcnow()
+
+    if workflow is None:
+        workflow = Workflow(
+            id=workflow_id,
+            workspace_id=workspace_id,
+            name=SIMPLE_TASKS_WORKFLOW_NAME,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(workflow)
+
+        created_states = []
+        for position, state_definition in enumerate(SIMPLE_TASKS_DEFAULT_STATES):
+            state = WorkflowState(
+                id=get_simple_tasks_state_id(workspace_id, state_definition["id_suffix"]),
+                workflow_id=workflow_id,
+                name=state_definition["name"],
+                color=state_definition["color"],
+                position=position,
+                category=state_definition["category"],
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(state)
+            created_states.append(state)
+
+        for from_state in created_states:
+            for to_state in created_states:
+                if from_state.id == to_state.id:
+                    continue
+                session.add(
+                    WorkflowTransition(
+                        workflow_id=workflow_id,
+                        from_state_id=from_state.id,
+                        to_state_id=to_state.id,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+
+        return workflow
+
+    states = await list_workflow_states(session, workflow_id)
+    if states:
+        return workflow
+
+    workflow.updated_at = now
+    session.add(workflow)
+    created_states = []
+    for position, state_definition in enumerate(SIMPLE_TASKS_DEFAULT_STATES):
+        state = WorkflowState(
+            id=get_simple_tasks_state_id(workspace_id, state_definition["id_suffix"]),
+            workflow_id=workflow_id,
+            name=state_definition["name"],
+            color=state_definition["color"],
+            position=position,
+            category=state_definition["category"],
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(state)
+        created_states.append(state)
+
+    for from_state in created_states:
+        for to_state in created_states:
+            if from_state.id == to_state.id:
+                continue
+            session.add(
+                WorkflowTransition(
+                    workflow_id=workflow_id,
+                    from_state_id=from_state.id,
+                    to_state_id=to_state.id,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+
+    return workflow
 
 
 async def get_workflow_or_raise(session: AsyncSession, workflow_id: str) -> Workflow:

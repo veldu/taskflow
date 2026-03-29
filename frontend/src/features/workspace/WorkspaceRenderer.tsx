@@ -8,6 +8,7 @@ interface WorkspaceRendererProps {
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
   onWidgetMinimize?: (id: string) => void;
+  getViewportCenter?: () => { x: number; y: number } | null;
 }
 
 const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({
@@ -15,6 +16,7 @@ const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({
   onWidgetMove,
   onWidgetConfigUpdate,
   onWidgetMinimize,
+  getViewportCenter,
 }) => {
   return (
     <>
@@ -25,6 +27,7 @@ const WorkspaceRendererComponent: React.FC<WorkspaceRendererProps> = ({
           onWidgetMove={onWidgetMove}
           onWidgetConfigUpdate={onWidgetConfigUpdate}
           onWidgetMinimize={onWidgetMinimize}
+          getViewportCenter={getViewportCenter}
         />
       ))}
     </>

@@ -5,8 +5,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
-from app.db.models import KanbanTask, Task, Widget
-from app.services import kanban_service
+from app.db.models import KanbanTask, Task, Widget, Workspace
+from app.services import kanban_service, workflow_service
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,12 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
     )
 
     async with async_session() as session:
+        workspaces_result = await session.execute(select(Workspace))
+        workspaces = list(workspaces_result.scalars().all())
+
+        for workspace in workspaces:
+            await workflow_service.ensure_simple_tasks_workflow(session, workspace.id)
+
         widgets_result = await session.execute(
             select(Widget).where(Widget.type == "kanban")
         )

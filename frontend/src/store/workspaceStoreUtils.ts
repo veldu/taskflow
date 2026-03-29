@@ -29,7 +29,7 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
 
   if (type === 'task_list') {
     return {
-      version: 3,
+      version: 4,
       filters: createDefaultTaskFilters(),
       sort: 'due_date_asc',
     };

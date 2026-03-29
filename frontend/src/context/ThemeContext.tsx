@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useThemeEngine } from '../hooks/useThemeEngine';
 import { useSettingsStore } from '../store/useSettingsStore';
 import type { HSVAColor } from '../types/settings';
@@ -12,19 +12,25 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const themeEngine = useThemeEngine();
+  const { hsva, setHsva } = themeEngine;
   const themeColor = useSettingsStore((state) => state.settings.appearance.themeColor);
   const glassBlur = useSettingsStore((state) => state.settings.appearance.glassBlur);
 
   useEffect(() => {
-    themeEngine.setHsva(themeColor);
-  }, [themeColor, themeEngine]);
+    setHsva(themeColor);
+  }, [setHsva, themeColor]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--app-glass-blur', `${glassBlur}px`);
   }, [glassBlur]);
 
+  const contextValue = useMemo(
+    () => ({ hsva, setHsva }),
+    [hsva, setHsva],
+  );
+
   return (
-    <ThemeContext.Provider value={themeEngine}>
+    <ThemeContext.Provider value={contextValue}>
       {children}
     </ThemeContext.Provider>
   );

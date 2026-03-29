@@ -25,24 +25,12 @@ interface KanbanWidgetProps {
   config?: unknown;
   onConfigChange: (config: KanbanWidgetConfig) => void;
   renderSettings?: boolean;
+  getViewportCenter?: () => { x: number; y: number } | null;
 }
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
-const COMPLETION_MODE_ITEMS: DropdownSelectItem[] = [
-  {
-    id: 'manual',
-    label: 'Manual',
-    description: 'The check marks the task as done without moving it to another column.',
-  },
-  {
-    id: 'workflow_terminal',
-    label: 'Workflow Terminal',
-    description: 'A task is considered completed when it enters a done-type column.',
-  },
-];
-
 const getResolvedBoardWorkflowId = (widgetId: string, boardConfig: KanbanWidgetConfig): string =>
   boardConfig.workflowId?.trim() || widgetId;
 
@@ -51,7 +39,13 @@ const getReusableWorkflowCompletionMode = (
 ): KanbanWidgetConfig['completionMode'] =>
   workflow?.states.some((state) => state.category === 'done') ? 'workflow_terminal' : 'manual';
 
-export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, onConfigChange, renderSettings = false }) => {
+export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
+  widgetId,
+  config,
+  onConfigChange,
+  renderSettings = false,
+  getViewportCenter,
+}) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
   const boardConfigRef = useRef(boardConfig);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -66,6 +60,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   });
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
@@ -125,8 +120,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
   const workflowSourceItems = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
-      label: 'Board-local workflow',
-      description: 'Columns are owned by this kanban and edited directly here.',
+      label: 'Simple board',
+      description: 'Edit columns freely in this board without linking a reusable workflow.',
     },
     ...reusableWorkflows.map((workflow) => ({
       id: workflow.id,
@@ -334,33 +329,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     void updateKanbanTask(task.id, widgetId, { completed: !displayedCompleted });
   };
 
-  const handleChangeCompletionMode = (nextModeId: string) => {
-    const nextMode = nextModeId === 'workflow_terminal' ? 'workflow_terminal' : 'manual';
-    const previousDefinition = taskWorkflowDefinition;
-
-    commitConfig((prevConfig) => {
-      if ((prevConfig.completionMode ?? 'manual') === nextMode) {
-        return prevConfig;
-      }
-
-      return {
-        ...prevConfig,
-        completionMode: nextMode,
-      };
-    });
-
-    if (previousDefinition.completionMode === 'workflow_terminal' && nextMode === 'manual') {
-      for (const task of kanbanTasks) {
-        const derivedCompleted = isTaskCompletedForDefinition(task, previousDefinition);
-        if (task.completed === derivedCompleted) {
-          continue;
-        }
-
-        void updateKanbanTask(task.id, widgetId, { completed: derivedCompleted });
-      }
-    }
-  };
-
   const handleDeleteTask = (taskId: string) => {
     void deleteKanbanTask(taskId, widgetId);
   };
@@ -370,6 +338,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
       commitConfig((prevConfig) => ({
         ...prevConfig,
         workflowId: null,
+        completionMode: 'manual',
       }));
       return;
     }
@@ -387,7 +356,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
     let targetWidgetId = workflowBuilderWidget?.id ?? null;
 
     if (!targetWidgetId) {
-      const createdWidget = await addWidget('workflow_builder');
+      const createdWidget = await addWidget('workflow_builder', getViewportCenter?.() ?? undefined);
       targetWidgetId = createdWidget?.id ?? null;
     }
 
@@ -399,6 +368,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
       selectedWorkflowId: preferredWorkflowId,
     });
     setFocusedWidgetId(targetWidgetId);
+    setViewportTargetWidgetId(targetWidgetId);
     await bringWidgetToFront(targetWidgetId);
   };
 
@@ -479,61 +449,41 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
       <div className="space-y-4">
         <div className="relative z-20">
           <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Workflow source
+            Board mode
           </p>
           <DropdownSelect
-            menuTitle="Workflow Source"
+            menuTitle="Board Mode"
             items={workflowSourceItems}
             selectedId={boardConfig.workflowId ?? ''}
             onSelect={handleChangeWorkflowSource}
           />
         </div>
-        {isReusableWorkflowLinked ? (
-          <div
-            className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
-            style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-          >
-            Completion for shared workflows is derived from workflow states.
-            {effectiveCompletionMode === 'workflow_terminal'
-              ? ' Tasks become completed when they enter a done state.'
-              : ' This workflow has no done state yet, so completion stays manual.'}
-          </div>
-        ) : (
-          <div className="max-w-[17rem]">
-            <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Completion
+        <div
+          className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+        >
+          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+            Help
+          </p>
+          <div className="mt-3 space-y-3">
+            <p>
+              {isReusableWorkflowLinked
+                ? 'Shared workflow mode links this board to a reusable workflow. Columns are read-only here and stay synced with that workflow.'
+                : 'Simple board mode keeps this board independent. You can create, rename, reorder and edit columns freely here.'}
             </p>
-            <DropdownSelect
-              menuTitle="Completion Mode"
-              items={COMPLETION_MODE_ITEMS}
-              selectedId={effectiveCompletionMode ?? 'manual'}
-              onSelect={handleChangeCompletionMode}
-            />
+            <p>
+              {boardTaskTypes.length > 0
+                ? `This board is currently filtered to ${boardTaskTypes.length} task type${boardTaskTypes.length === 1 ? '' : 's'}. New tasks use the first selected type so they remain visible in this board.`
+                : 'No task type filter is applied, so this board shows all tasks from its current workflow.'}
+            </p>
+            <p>
+              {isReusableWorkflowLinked
+                ? effectiveCompletionMode === 'workflow_terminal'
+                  ? 'In this shared workflow, task completion is automatic when a task reaches a Done column.'
+                  : 'This shared workflow does not have a Done column yet, so task completion remains manual.'
+                : 'In simple board mode, task completion is always manual.'}
+            </p>
           </div>
-        )}
-        <div
-          className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-        >
-          {isReusableWorkflowLinked
-            ? 'This board mirrors a reusable workflow. Column structure is read-only here and stays aligned with the shared workflow.'
-            : 'This board uses its own implicit workflow. You can edit columns directly on the board.'}
-        </div>
-        <div
-          className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-        >
-          {boardTaskTypes.length > 0
-            ? `This board is scoped to ${boardTaskTypes.length} task type${boardTaskTypes.length === 1 ? '' : 's'}. New tasks inherit the first selected type so they stay visible here.`
-            : 'This board shows every task in the workflow, regardless of task type.'}
-        </div>
-        <div
-          className="rounded-[1.25rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-        >
-          {effectiveCompletionMode === 'workflow_terminal'
-            ? 'The check becomes read-only and a task is considered completed when it is in a done column.'
-            : 'The check works as a Trello-style manual shortcut and does not depend on the workflow.'}
         </div>
         {workspaceTaskTypes.length > 0 ? (
           <div className="space-y-3 rounded-[1.5rem] border p-4" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}>
@@ -617,7 +567,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({ widgetId, config, on
             color: 'var(--text-primary)',
           }}
         >
-          {isReusableWorkflowLinked ? 'Shared workflow' : 'Local workflow'}
+          {isReusableWorkflowLinked ? 'Shared workflow' : 'Simple board'}
         </span>
         {boardTaskTypes.map((taskType) => (
           <span

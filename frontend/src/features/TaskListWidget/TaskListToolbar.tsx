@@ -1,0 +1,133 @@
+import React from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { FacetDropdown } from '../../components/ui/FacetDropdown';
+import type { TaskListWidgetConfig } from '../../types/widget';
+import { cn } from '../../lib/utils';
+
+const CONTROL_LABEL_SPACER = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] opacity-0 select-none';
+const CONTROL_LABEL_VISIBLE = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
+
+interface TaskListToolbarProps {
+  activeWidgetFilterCount: number;
+  hasAnyActiveFilters: boolean;
+  isFilterPanelOpen: boolean;
+  onClearFilters: () => void;
+  onSearchChange: (value: string) => void;
+  onSortChange: (value: TaskListWidgetConfig['sort']) => void;
+  onToggleFilters: () => void;
+  sort: TaskListWidgetConfig['sort'];
+  taskCount: number;
+  taskSearchQuery: string;
+}
+
+export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
+  activeWidgetFilterCount,
+  hasAnyActiveFilters,
+  isFilterPanelOpen,
+  onClearFilters,
+  onSearchChange,
+  onSortChange,
+  onToggleFilters,
+  sort,
+  taskCount,
+  taskSearchQuery,
+}) => {
+  const sortOptions = [
+    {
+      id: 'due_date_asc',
+      label: 'Due date',
+      description: 'Tasks with sooner due dates first',
+    },
+    {
+      id: 'updated_desc',
+      label: 'Recently updated',
+      description: 'Most recently changed tasks first',
+    },
+  ] satisfies Array<{ id: TaskListWidgetConfig['sort']; label: string; description: string }>;
+
+  return (
+    <div
+      className="rounded-[1.35rem] border px-3 py-3"
+      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[240px] flex-1">
+          <span className={CONTROL_LABEL_VISIBLE}>Sort</span>
+          <label className="relative block">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              type="search"
+              value={taskSearchQuery}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search tasks in workspace"
+              className="w-full rounded-xl border py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+              style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)' }}
+            />
+          </label>
+        </div>
+
+        <FacetDropdown
+          className="w-[190px] shrink-0"
+          label=""
+          emptyLabel="Sort tasks"
+          items={sortOptions}
+          selectedId={sort}
+          onSelect={(value) => {
+            if (!value) {
+              return;
+            }
+            onSortChange(value as TaskListWidgetConfig['sort']);
+          }}
+        />
+
+        <div>
+          <span className={CONTROL_LABEL_SPACER}>Filters</span>
+          <button
+            type="button"
+            onClick={onToggleFilters}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold text-[var(--text-primary)] transition',
+              isFilterPanelOpen ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]' : '',
+            )}
+            style={{
+              borderColor: isFilterPanelOpen || activeWidgetFilterCount > 0
+                ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.48)'
+                : 'rgba(255,255,255,0.12)',
+              background: isFilterPanelOpen || activeWidgetFilterCount > 0
+                ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)'
+                : 'rgba(255,255,255,0.04)',
+            }}
+          >
+            <SlidersHorizontal size={14} />
+            Filters
+            {activeWidgetFilterCount > 0 ? (
+              <span className="rounded-full bg-[rgba(255,255,255,0.1)] px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em]">
+                {activeWidgetFilterCount}
+              </span>
+            ) : null}
+          </button>
+        </div>
+
+        {hasAnyActiveFilters ? (
+          <div>
+            <span className={CONTROL_LABEL_SPACER}>Clear</span>
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="rounded-xl border border-[rgba(255,255,255,0.12)] px-3 py-2 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : null}
+
+        <div className="ml-auto">
+          <span className={CONTROL_LABEL_SPACER}>Count</span>
+          <span className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+            {taskCount} tasks
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -215,7 +215,10 @@ export const MainLayout = () => {
               onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
             />
           ) : (
-            <WorkspaceView onViewportCenterChange={handleViewportCenterChange} />
+            <WorkspaceView
+              onViewportCenterChange={handleViewportCenterChange}
+              getViewportCenter={getViewportCenter}
+            />
           )}
         </main>
 

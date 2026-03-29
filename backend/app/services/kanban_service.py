@@ -269,8 +269,8 @@ async def sync_board_workflow(
 
         return synced_config
 
-    if board_config["workflowId"] != workflow_id:
-        board_config["workflowId"] = workflow_id
+    if board_config["workflowId"] is not None:
+        board_config["workflowId"] = None
         board.config = board_config
         session.add(board)
 

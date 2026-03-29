@@ -135,6 +135,38 @@ async def test_sync_board_workflow_hydrates_columns_from_reusable_workflow():
 
 
 @pytest.mark.asyncio
+async def test_sync_board_workflow_keeps_simple_board_workflow_id_null():
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": None,
+            "completionMode": "manual",
+            "columnOrder": ["todo", "doing"],
+            "columns": {
+                "todo": {"title": "Todo", "color": "#64748b", "kind": "pending"},
+                "doing": {"title": "Doing", "color": "#0ea5e9", "kind": "active"},
+            },
+            "tagCatalog": [],
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    config = await kanban_service.sync_board_workflow(session, board)
+
+    assert config["workflowId"] is None
+    assert board.config["workflowId"] is None
+
+
+@pytest.mark.asyncio
 async def test_delete_task_allows_deletion_when_board_cannot_be_resolved(monkeypatch):
     task = kanban_service.Task(
         id="task-1",

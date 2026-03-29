@@ -6,6 +6,7 @@ from sqlmodel import select
 
 from app.db.models import Task, TaskType, Workflow, WorkflowState
 from app.services import kanban_service
+from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 
 
@@ -119,7 +120,8 @@ async def create_task(
 
     resolved_workflow_id = workflow_id or (task_type.default_workflow_id if task_type else None)
     if resolved_workflow_id is None:
-        raise ValueError("Hace falta indicar un workflow o usar un tipo de tarea con workflow por defecto.")
+        simple_tasks_workflow = await workflow_service.ensure_simple_tasks_workflow(session, workspace_id)
+        resolved_workflow_id = simple_tasks_workflow.id
 
     await _get_workflow_for_workspace(session, workspace_id, resolved_workflow_id)
     initial_state = await _get_initial_state_for_workflow(session, resolved_workflow_id)

@@ -7,6 +7,7 @@ from sqlmodel import select
 
 from app.db.models import Workspace
 from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
+from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 
 
@@ -54,6 +55,7 @@ async def list_workspaces(session: AsyncSession) -> List[Workspace]:
 async def create_workspace(session: AsyncSession, data: WorkspaceCreate) -> Workspace:
     workspace = Workspace(name=data.name, description=data.description)
     session.add(workspace)
+    await workflow_service.ensure_simple_tasks_workflow(session, workspace.id)
     await session.commit()
     return await get_workspace_or_raise(session, workspace.id, include_widgets=True)
 

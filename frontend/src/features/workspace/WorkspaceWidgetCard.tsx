@@ -19,11 +19,13 @@ interface WorkspaceWidgetCardProps {
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
   onWidgetMinimize?: (id: string) => void;
+  getViewportCenter?: () => { x: number; y: number } | null;
 }
 
 const renderWidgetContent = (
   widget: WidgetInstance,
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+  getViewportCenter?: () => { x: number; y: number } | null,
 ) => {
   if (widget.type === 'notes') {
     return (
@@ -41,6 +43,7 @@ const renderWidgetContent = (
         widgetId={widget.id}
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+        getViewportCenter={getViewportCenter}
       />
     );
   }
@@ -101,6 +104,7 @@ const renderWidgetContent = (
 const renderWidgetSettings = (
   widget: WidgetInstance,
   onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+  getViewportCenter?: () => { x: number; y: number } | null,
 ) => {
   if (widget.type === 'kanban') {
     return (
@@ -109,6 +113,7 @@ const renderWidgetSettings = (
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
         renderSettings
+        getViewportCenter={getViewportCenter}
       />
     );
   }
@@ -139,6 +144,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   onWidgetMove,
   onWidgetConfigUpdate,
   onWidgetMinimize,
+  getViewportCenter,
 }) => {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [dragState, setDragState] = useState<{
@@ -244,7 +250,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
           title={widget.name}
           onTitleChange={(name) => renameWidget(widget.id, name)}
           hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist'}
-          settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate)}
+          settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate, getViewportCenter)}
           settingsLabel="Widget settings"
           emptySettingsMessage="No settings available for the current widget mode."
           onMinimize={() => onWidgetMinimize?.(widget.id)}
@@ -262,7 +268,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
             });
           }}
         >
-          {renderWidgetContent(widget, onWidgetConfigUpdate)}
+          {renderWidgetContent(widget, onWidgetConfigUpdate, getViewportCenter)}
         </WidgetContainer>
       </motion.div>
 
@@ -290,5 +296,7 @@ export const WorkspaceWidgetCard = React.memo(
     prevProps.widget === nextProps.widget
     && prevProps.onWidgetMove === nextProps.onWidgetMove
     && prevProps.onWidgetConfigUpdate === nextProps.onWidgetConfigUpdate
+    && prevProps.onWidgetMinimize === nextProps.onWidgetMinimize
+    && prevProps.getViewportCenter === nextProps.getViewportCenter
   ),
 );

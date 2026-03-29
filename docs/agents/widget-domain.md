@@ -49,7 +49,13 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 
 - Nombre visual: `Task List`
 - Config principal: `filters`, `sort`
-- Hoy ya puede filtrar por workflow, task type, estado, tags y fecha, y además actuar como punto de creación global de tareas.
+- Hoy ya puede filtrar por workflow, task type, state type, exact state, tags y fecha, y además actuar como punto de creación global de tareas.
+- Regla UX importante: `state type` es filtro global (`pending | active | done | cancelled`), pero `exact state` pertenece a un workflow concreto.
+  No tratar nombres como `To Do` o `Review` como facetas globales entre workflows distintos.
+  En `TaskList`, `exact state` solo debe ofrecerse cuando hay exactamente un workflow seleccionado.
+- El create global ya no depende sólo de elegir un workflow explícito:
+  puede resolver destino por `TaskType.default_workflow_id`, por foco/filtro único activo, por kanban simple único o por el workflow reutilizable de sistema `Simple Tasks`.
+- Los kanban simples (`workflowId == null`) pueden aparecer como destinos explícitos de creación desde `TaskList`, usando su workflow implícito (`board.id`).
 - Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
 - No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
 
@@ -60,6 +66,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Config principal: `selectedWorkflowId`
 - Es el editor fuente de workflows reutilizables en UI.
   El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
+- La preview del workflow es read-only y hoy se apoya en un grid lógico derivado de las transiciones.
+  No tratarla como canvas libre ni como fuente de edición directa.
 
 ## Alertas importantes
 
