@@ -7,7 +7,6 @@ import {
   removeWidgetFromWorkspaces,
   updateWidgetInWorkspaces,
 } from './workspaceDomainHelpers';
-import { useKanbanStore } from './useKanbanStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
 import { getDefaultWidgetConfig } from './workspaceStoreUtils';
@@ -273,7 +272,6 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     const wasFocused = useWorkspaceUIStore.getState().focusedWidgetId === widgetId;
     const widget = getWidgetById(widgetId);
 
-    useKanbanStore.getState().removeKanbanBoardCache(widgetId);
     useWorkspaceStore.setState((state) => ({
       workspaces: removeWidgetFromWorkspaces(state.workspaces, widgetId),
     }));

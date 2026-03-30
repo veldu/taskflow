@@ -16,7 +16,7 @@ import { useWidgetStore } from '../../store/useWidgetStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
 import {
   CALENDAR_VIEW_PRESETS,
-  countVisibleItems,
+  countVisibleCalendarItems,
   createCalendarDays,
   formatLocalDateKey,
   formatLocalDateTime,
@@ -32,6 +32,7 @@ import { CalendarEditorModal } from './CalendarEditorModal';
 import { CalendarMonthView } from './CalendarMonthView';
 import { CalendarTimedView } from './CalendarTimedView';
 import {
+  buildCalendarDeadlinesFromTasks,
   clamp,
   filterTasksForCalendar,
   floorMinutesToStep,
@@ -39,6 +40,8 @@ import {
   normalizeCalendarConfig,
   roundMinutesToStep,
   setDateMinutes,
+  syncScheduleBlocksWithTasks,
+  syncTimeEntriesWithTasks,
   toDateInput,
 } from './calendarHelpers';
 import type {
@@ -102,6 +105,10 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     [calendarConfig, workspaceTasks],
   );
   const visibleTaskIds = useMemo(() => new Set(visibleTasks.map((task) => task.id)), [visibleTasks]);
+  const visibleTaskById = useMemo(
+    () => new Map(visibleTasks.map((task) => [task.id, task])),
+    [visibleTasks],
+  );
   const calendarTitle = useMemo(
     () => getCalendarTitle(calendarConfig.view, calendarConfig.focusDate),
     [calendarConfig.focusDate, calendarConfig.view],
@@ -115,8 +122,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const currentView = VIEW_OPTIONS[currentViewIndex] ?? VIEW_OPTIONS[0];
   const monthFocusDate = calendarConfig.focusDate ? parseLocalDateKey(calendarConfig.focusDate) : new Date();
   const monthColumnCount = calendarConfig.view === 'month' ? (calendarConfig.showWeekends ? 7 : 5) : days.length;
+  const visibleRange = useMemo(
+    () => getCalendarRange(calendarConfig.view, calendarConfig.focusDate),
+    [calendarConfig.focusDate, calendarConfig.view],
+  );
 
-  const refreshVisibleRange = useCallback(async (range = getCalendarRange(calendarConfig.view, calendarConfig.focusDate)) => {
+  const refreshVisibleRange = useCallback(async (range = visibleRange) => {
     if (!activeWorkspaceId) {
       return;
     }
@@ -125,7 +136,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     await loadCalendarRange(activeWorkspaceId, range.from, range.to, true)
       .then((nextSnapshot) => setSnapshot(nextSnapshot))
       .finally(() => setIsLoading(false));
-  }, [activeWorkspaceId, calendarConfig.focusDate, calendarConfig.view, loadCalendarRange]);
+  }, [activeWorkspaceId, loadCalendarRange, visibleRange]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -542,13 +553,19 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
 
   const visibleEvents = snapshotHasLayer(calendarConfig, 'events') ? snapshot.events : [];
   const visibleDeadlines = snapshotHasLayer(calendarConfig, 'deadlines')
-    ? snapshot.deadlines.filter((deadline) => visibleTaskIds.has(deadline.task_id))
+    ? buildCalendarDeadlinesFromTasks(visibleTasks, visibleRange.from, visibleRange.to)
     : [];
   const visibleScheduleBlocks = snapshotHasLayer(calendarConfig, 'planned')
-    ? snapshot.schedule_blocks.filter((block) => visibleTaskIds.has(block.task_id))
+    ? syncScheduleBlocksWithTasks(
+      snapshot.schedule_blocks.filter((block) => visibleTaskIds.has(block.task_id)),
+      visibleTaskById,
+    )
     : [];
   const visibleTimeEntries = snapshotHasLayer(calendarConfig, 'tracked')
-    ? snapshot.time_entries.filter((entry) => visibleTaskIds.has(entry.task_id))
+    ? syncTimeEntriesWithTasks(
+      snapshot.time_entries.filter((entry) => visibleTaskIds.has(entry.task_id)),
+      visibleTaskById,
+    )
     : [];
 
   if (!activeWorkspaceId) {
@@ -659,7 +676,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             {calendarConfig.showWeekends ? 'Hide weekends' : 'Show weekends'}
           </button>
           <span className="ml-auto text-xs text-[var(--text-secondary)]">
-            {isLoading ? 'Loading…' : `${countVisibleItems(snapshot, calendarConfig)} visible items`}
+            {isLoading ? 'Loading…' : `${countVisibleCalendarItems(calendarConfig, {
+              events: visibleEvents,
+              deadlines: visibleDeadlines,
+              scheduleBlocks: visibleScheduleBlocks,
+              timeEntries: visibleTimeEntries,
+            })} visible items`}
           </span>
         </div>
       </section>

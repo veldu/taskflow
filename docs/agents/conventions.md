@@ -27,6 +27,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - El estado cliente principal vive en Zustand.
 - Los cambios optimistas deben pasar por los stores y helpers existentes.
 - Si una vista depende de snapshot temporal (`calendar`, tracker persistente, timeline de tarea), reutilizar `useCalendarStore` como caché por `workspace + rango`.
+- En vistas temporales, distinguir entre datos temporales canónicos y metadatos vivos de tarea.
+  `events`, `schedule_blocks` y `time_entries` salen del snapshot temporal; pero si la UI muestra `task_title`, `initiative` o deadlines de tareas, reconciliarlos con `useTaskStore` antes de renderizar para que las ediciones de tarea se reflejen sin recargar el rango.
 - El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
 - No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
   Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.
@@ -43,6 +45,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - En esa situación, `config.columns` y `config.columnOrder` deben tratarse como mirror de compatibilidad y persistencia,
   no como fuente primaria para render o filtros.
   La fuente de verdad reactiva es el workflow canónico en `useWorkflowStore`.
+- `useKanbanStore` no debe reintroducir una segunda copia canónica de tareas por board.
+  Usarlo para operaciones del kanban y fallback de mutaciones, mientras el render sale de `useTaskStore`.
 - En kanban compartido, pensar el board como una vista: workflow = ciclo de vida, task type = clasificación, board = subconjunto visible.
   Si se usa `config.taskTypeIds`, las creaciones desde ese board deberían heredar un tipo válido por defecto para no generar tareas invisibles en su propia vista.
 - Si hay edición estructural de workflows reutilizables en frontend, preferir el widget `workflow_builder` como fuente de edición.

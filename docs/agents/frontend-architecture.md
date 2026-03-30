@@ -38,7 +38,7 @@ La UI trabaja con:
   [`frontend/src/store/workspaceAIOperations.ts`](../../frontend/src/store/workspaceAIOperations.ts)
 - Estado UI de foco:
   [`frontend/src/store/useWorkspaceUIStore.ts`](../../frontend/src/store/useWorkspaceUIStore.ts)
-- Cache kanban:
+- Operaciones de kanban:
   [`frontend/src/store/useKanbanStore.ts`](../../frontend/src/store/useKanbanStore.ts)
 - Cache de tareas:
   [`frontend/src/store/useTaskStore.ts`](../../frontend/src/store/useTaskStore.ts)
@@ -67,11 +67,16 @@ La UI trabaja con:
 - `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
 - El calendario nuevo consume snapshot agregado por rango visible.
   No debe reconstruir por su cuenta eventos, deadlines, bloques planeados y tiempo real desde stores dispersos.
+- Matiz importante del patrón reactivo:
+  el snapshot temporal sigue siendo la base para `events`, `schedule_blocks` y `time_entries`,
+  pero los metadatos vivos de tarea que se muestran encima de ese snapshot (`title`, `initiative`, deadlines visibles) deben reconciliarse con `useTaskStore` para reflejar ediciones al instante.
 - En la práctica actual, el kanban se está moviendo hacia "vista de tareas" y no "dueño del dominio":
   puede apuntar a un workflow local o reutilizable y además filtrar qué subconjunto de tareas muestra por tipo.
 - Fase 1 del patrón reactivo canónico ya está en marcha:
   `useTaskStore` y `useWorkflowStore` son la base reactiva para tareas/workflows,
   mientras `useKanbanStore` debe tratarse sobre todo como capa de operaciones del board y compatibilidad, no como fuente paralela de verdad para renderizar tareas.
+- Fase 2 ya elimina el cache por board en `useKanbanStore` para render normal.
+  Si un kanban necesita tareas, debe derivarlas desde `useTaskStore` + definición visible del workflow.
 - El editor estructurado de workflows ya no debería vivir como solución principal dentro de settings del kanban.
   La dirección correcta es `workflow_builder` como widget propio que edita workflows reutilizables y task types del workspace.
 - `TaskList` ya puede actuar también como punto de creación global:

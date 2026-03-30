@@ -1,5 +1,6 @@
 import type { TaskEntity, CalendarWidgetConfig } from '../../types/widget';
 import type {
+  DeadlineEntity,
   EventEntity,
   TaskScheduleBlockEntity,
   TaskTimeEntryEntity,
@@ -50,6 +51,75 @@ export const filterTasksForCalendar = (
     return false;
   }
   return true;
+});
+
+export const buildCalendarDeadlinesFromTasks = (
+  tasks: TaskEntity[],
+  rangeFrom: string,
+  rangeTo: string,
+): DeadlineEntity[] => {
+  const rangeFromDate = new Date(rangeFrom);
+  const rangeToDate = new Date(rangeTo);
+  const rangeFromKey = formatLocalDateKey(rangeFromDate);
+  const rangeToKey = formatLocalDateKey(new Date(rangeToDate.getTime() - 1));
+
+  return tasks
+    .filter((task) => task.due_date && task.due_date >= rangeFromKey && task.due_date <= rangeToKey)
+    .map((task) => ({
+      id: `deadline:${task.id}:${task.due_date}`,
+      workspace_id: task.workspace_id,
+      task_id: task.id,
+      task_title: task.title,
+      initiative_id: task.initiative_id,
+      due_date: task.due_date as string,
+      completed: task.completed,
+    }))
+    .sort((left, right) => {
+      if (left.due_date !== right.due_date) {
+        return left.due_date.localeCompare(right.due_date);
+      }
+      return left.task_title.localeCompare(right.task_title);
+    });
+};
+
+export const syncScheduleBlocksWithTasks = (
+  blocks: TaskScheduleBlockEntity[],
+  taskById: ReadonlyMap<string, TaskEntity>,
+): TaskScheduleBlockEntity[] => blocks.map((block) => {
+  const task = taskById.get(block.task_id);
+  if (!task) {
+    return block;
+  }
+
+  if (block.task_title === task.title && block.initiative_id === task.initiative_id) {
+    return block;
+  }
+
+  return {
+    ...block,
+    task_title: task.title,
+    initiative_id: task.initiative_id,
+  };
+});
+
+export const syncTimeEntriesWithTasks = (
+  entries: TaskTimeEntryEntity[],
+  taskById: ReadonlyMap<string, TaskEntity>,
+): TaskTimeEntryEntity[] => entries.map((entry) => {
+  const task = taskById.get(entry.task_id);
+  if (!task) {
+    return entry;
+  }
+
+  if (entry.task_title === task.title && entry.initiative_id === task.initiative_id) {
+    return entry;
+  }
+
+  return {
+    ...entry,
+    task_title: task.title,
+    initiative_id: task.initiative_id,
+  };
 });
 
 export const toDateInput = (value: string | null): string => (value ? value.slice(0, 10) : '');

@@ -1,4 +1,4 @@
-import type { CalendarRangeSnapshot, CalendarView } from '../../types/temporal';
+import type { CalendarRangeSnapshot, CalendarView, DeadlineEntity, EventEntity, TaskScheduleBlockEntity, TaskTimeEntryEntity } from '../../types/temporal';
 import type { CalendarWidgetConfig } from '../../types/widget';
 
 export const CALENDAR_VIEW_PRESETS: Record<CalendarView, { w: number; h: number }> = {
@@ -172,6 +172,31 @@ export const countVisibleItems = (snapshot: CalendarRangeSnapshot, config: Calen
   }
   if (snapshotHasLayer(config, 'tracked')) {
     count += snapshot.time_entries.length;
+  }
+  return count;
+};
+
+export const countVisibleCalendarItems = (
+  config: CalendarWidgetConfig,
+  visibleItems: {
+    events: EventEntity[];
+    deadlines: DeadlineEntity[];
+    scheduleBlocks: TaskScheduleBlockEntity[];
+    timeEntries: TaskTimeEntryEntity[];
+  },
+): number => {
+  let count = 0;
+  if (snapshotHasLayer(config, 'events')) {
+    count += visibleItems.events.length;
+  }
+  if (snapshotHasLayer(config, 'deadlines')) {
+    count += visibleItems.deadlines.length;
+  }
+  if (snapshotHasLayer(config, 'planned')) {
+    count += visibleItems.scheduleBlocks.length;
+  }
+  if (snapshotHasLayer(config, 'tracked')) {
+    count += visibleItems.timeEntries.length;
   }
   return count;
 };

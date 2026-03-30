@@ -4,7 +4,6 @@ import type { Workspace } from '../types/workspace';
 import {
   createWorkspacePatch,
 } from './workspaceStoreUtils';
-import { useKanbanStore } from './useKanbanStore';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
 import { useWorkflowStore } from './useWorkflowStore';
@@ -71,7 +70,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         } else {
           useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         }
-        useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
       } catch (error: any) {
         console.error(error);
         set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
@@ -127,7 +125,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       const previousFocusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
 
       set({ error: undefined });
-      useKanbanStore.getState().clearKanbanCache();
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
       useTaskTypeStore.getState().removeWorkspaceTaskTypeCache(workspaceId);
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
