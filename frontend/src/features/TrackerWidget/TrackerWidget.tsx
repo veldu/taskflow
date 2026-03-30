@@ -18,13 +18,14 @@ interface TrackerWidgetProps {
 }
 
 const EMPTY_TASKS: TaskEntity[] = [];
+const EMPTY_INITIATIVES: Array<{ id: string; title: string; color: string | null }> = [];
 
 export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? []) : []);
+  const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
@@ -44,11 +45,11 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   }, [activeWorkspaceId, ensureTrackerBootstrap]);
 
   useEffect(() => {
-    if (!activeTimeEntry) {
+    if (!activeTimeEntry || trackerActiveTaskId === activeTimeEntry.task_id) {
       return;
     }
     setTrackerActiveTaskId(activeTimeEntry.task_id);
-  }, [activeTimeEntry, setTrackerActiveTaskId]);
+  }, [activeTimeEntry, setTrackerActiveTaskId, trackerActiveTaskId]);
 
   useEffect(() => {
     if (!activeTimeEntry) {
