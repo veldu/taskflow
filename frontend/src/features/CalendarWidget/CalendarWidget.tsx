@@ -506,12 +506,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     movePointerDownRef.current = null;
   }, []);
 
-  const applyView = async (view: CalendarView) => {
+  const applyView = async (view: CalendarView, options?: { preserveLayout?: boolean }) => {
     const nextConfig: CalendarWidgetConfig = { ...calendarConfig, view };
     onConfigChange(nextConfig);
 
     const widget = workspaces.flatMap((workspace) => workspace.widgets).find((item) => item.id === widgetId);
-    if (!widget?.layout) {
+    if (!widget?.layout || options?.preserveLayout) {
       return;
     }
 
@@ -761,7 +761,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
           visibleDeadlines={visibleDeadlines}
           visibleScheduleBlocks={visibleScheduleBlocks}
           visibleTimeEntries={visibleTimeEntries}
-          onOpenDay={(dayKey) => void applyView('three_day').then(() => setFocusDate(dayKey))}
+          onOpenDay={(dayKey) => void applyView('three_day', { preserveLayout: true }).then(() => setFocusDate(dayKey))}
         />
       ) : (
         <DndContext
