@@ -28,7 +28,7 @@ export type CalendarDragInteractionState =
   | null
   | {
     pointerId: number;
-    itemType: 'event' | 'block';
+    itemType: 'event' | 'block' | 'time_entry';
     itemId: string;
     mode: 'move' | 'resize_start' | 'resize_end';
     title: string;
@@ -43,7 +43,7 @@ export type CalendarMovePointerDownPayload = {
   clientX: number;
   clientY: number;
   itemId: string;
-  itemType: 'event' | 'block';
+  itemType: 'event' | 'block' | 'time_entry';
   pointerOffsetMinutes: number;
 };
 

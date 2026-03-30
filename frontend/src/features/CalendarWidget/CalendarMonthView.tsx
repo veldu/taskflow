@@ -43,16 +43,44 @@ export const CalendarMonthView = ({
       const dayItems = [
         ...visibleEvents
           .filter((item) => getItemDayKey(item.starts_at) === dayKey)
-          .map((item) => ({ key: `event-${item.id}`, label: item.title, tone: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)' })),
+          .map((item) => ({
+            key: `event-${item.id}`,
+            label: `Event · ${item.title}`,
+            background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
+            borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
+            borderStyle: 'solid' as const,
+            color: 'var(--text-primary)',
+          })),
         ...visibleScheduleBlocks
           .filter((item) => getItemDayKey(item.starts_at) === dayKey)
-          .map((item) => ({ key: `block-${item.id}`, label: item.task_title, tone: 'rgba(245,158,11,0.12)' })),
+          .map((item) => ({
+            key: `block-${item.id}`,
+            label: `Planned · ${item.task_title}`,
+            background: 'rgba(245,158,11,0.08)',
+            borderColor: 'rgba(245,158,11,0.3)',
+            borderStyle: 'dashed' as const,
+            color: 'rgba(255,237,213,0.95)',
+          })),
         ...visibleTimeEntries
           .filter((item) => getItemDayKey(item.started_at) === dayKey)
-          .map((item) => ({ key: `time-${item.id}`, label: item.task_title, tone: 'rgba(16,185,129,0.12)' })),
+          .map((item) => ({
+            key: `time-${item.id}`,
+            label: `Tracked · ${item.task_title}`,
+            background: 'rgba(16,185,129,0.12)',
+            borderColor: 'rgba(16,185,129,0.24)',
+            borderStyle: 'solid' as const,
+            color: 'var(--text-primary)',
+          })),
         ...visibleDeadlines
           .filter((item) => item.due_date === dayKey)
-          .map((item) => ({ key: `deadline-${item.id}`, label: `Deadline · ${item.task_title}`, tone: 'rgba(239,68,68,0.14)' })),
+          .map((item) => ({
+            key: `deadline-${item.id}`,
+            label: `${item.completed ? 'Done' : 'Due'} · ${item.task_title}`,
+            background: item.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
+            borderColor: item.completed ? 'rgba(16,185,129,0.24)' : 'rgba(239,68,68,0.32)',
+            borderStyle: 'solid' as const,
+            color: item.completed ? 'var(--text-primary)' : 'rgb(254,202,202)',
+          })),
       ];
       const isToday = dayKey === formatLocalDateKey(new Date());
       const isCurrentMonth = day.getMonth() === monthFocusDate.getMonth() && day.getFullYear() === monthFocusDate.getFullYear();
@@ -88,7 +116,12 @@ export const CalendarMonthView = ({
               <div
                 key={item.key}
                 className="truncate rounded-lg border px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
-                style={{ borderColor: 'rgba(255,255,255,0.06)', background: item.tone }}
+                style={{
+                  borderColor: item.borderColor,
+                  borderStyle: item.borderStyle,
+                  background: item.background,
+                  color: item.color,
+                }}
               >
                 {item.label}
               </div>

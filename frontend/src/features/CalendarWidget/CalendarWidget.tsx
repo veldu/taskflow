@@ -343,11 +343,16 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               starts_at: nextRange.startsAt,
               ends_at: nextRange.endsAt,
             });
-          } else {
+          } else if (dragInteraction.itemType === 'block') {
             await updateScheduleBlock(activeWorkspaceId, dragInteraction.itemId, {
               starts_at: nextRange.startsAt,
               ends_at: nextRange.endsAt,
               source: 'drag_drop',
+            });
+          } else {
+            await updateTimeEntry(activeWorkspaceId, dragInteraction.itemId, {
+              started_at: nextRange.startsAt,
+              ended_at: nextRange.endsAt,
             });
           }
           await refreshVisibleRange();
@@ -372,7 +377,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeWorkspaceId, dragInteraction, getDraggedRangeFromCoordinates, refreshVisibleRange, updateEvent, updateScheduleBlock]);
+  }, [activeWorkspaceId, dragInteraction, getDraggedRangeFromCoordinates, refreshVisibleRange, updateEvent, updateScheduleBlock, updateTimeEntry]);
 
   const handleMovePointerDown = useCallback((payload: CalendarMovePointerDownPayload) => {
     movePointerDownRef.current = payload;
@@ -388,7 +393,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     } | undefined;
     const pointerDown = movePointerDownRef.current;
 
-    if (!data?.itemId || !data.itemType || data.itemType === 'time_entry' || !data.startsAt || !data.endsAt || !pointerDown) {
+    if (!data?.itemId || !data.itemType || !data.startsAt || !data.endsAt || !pointerDown) {
       return;
     }
 
@@ -464,11 +469,16 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             starts_at: dragInteraction.currentStartsAt,
             ends_at: dragInteraction.currentEndsAt,
           });
-        } else {
+        } else if (dragInteraction.itemType === 'block') {
           await updateScheduleBlock(activeWorkspaceId, dragInteraction.itemId, {
             starts_at: dragInteraction.currentStartsAt,
             ends_at: dragInteraction.currentEndsAt,
             source: 'drag_drop',
+          });
+        } else {
+          await updateTimeEntry(activeWorkspaceId, dragInteraction.itemId, {
+            started_at: dragInteraction.currentStartsAt,
+            ended_at: dragInteraction.currentEndsAt,
           });
         }
         await refreshVisibleRange();
@@ -477,7 +487,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       setDragInteraction((current) => current?.mode === 'move' ? null : current);
       movePointerDownRef.current = null;
     }
-  }, [activeWorkspaceId, dragInteraction, refreshVisibleRange, updateEvent, updateScheduleBlock]);
+  }, [activeWorkspaceId, dragInteraction, refreshVisibleRange, updateEvent, updateScheduleBlock, updateTimeEntry]);
 
   const handleMoveDragEnd = useCallback(async () => {
     await commitMoveDrag();
