@@ -75,20 +75,28 @@ const CalendarTimedItemCard = ({
       endsAt: layout.endsAt,
     },
   });
+  const draggableItemType = layout.kind === 'event' ? 'event' : layout.kind === 'block' ? 'block' : null;
 
   const handleMovePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (layout.kind === 'time_entry') {
+    if (!draggableItemType) {
       return;
     }
 
     const cardRect = event.currentTarget.getBoundingClientRect();
-    const pointerOffsetMinutes = ((event.clientY - cardRect.top) / HOUR_HEIGHT) * 60;
+    const durationMinutes = Math.max(
+      15,
+      Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000),
+    );
+    const pointerOffsetY = Math.min(Math.max(event.clientY - cardRect.top, 0), cardRect.height);
+    const pointerOffsetMinutes = cardRect.height > 0
+      ? (pointerOffsetY / cardRect.height) * durationMinutes
+      : 0;
 
     onMovePointerDown({
       clientX: event.clientX,
       clientY: event.clientY,
       itemId: layout.id,
-      itemType: layout.kind,
+      itemType: draggableItemType,
       pointerOffsetMinutes,
     });
   };
@@ -156,10 +164,13 @@ const CalendarTimedItemCard = ({
             type="button"
             aria-label="Resize start"
             onPointerDown={(event) => {
+              if (!draggableItemType) {
+                return;
+              }
               event.stopPropagation();
               onDragInteractionChange({
                 pointerId: event.pointerId,
-                itemType: layout.kind,
+                itemType: draggableItemType,
                 itemId: layout.id,
                 mode: 'resize_start',
                 title: layout.title,
@@ -177,10 +188,13 @@ const CalendarTimedItemCard = ({
             type="button"
             aria-label="Resize end"
             onPointerDown={(event) => {
+              if (!draggableItemType) {
+                return;
+              }
               event.stopPropagation();
               onDragInteractionChange({
                 pointerId: event.pointerId,
-                itemType: layout.kind,
+                itemType: draggableItemType,
                 itemId: layout.id,
                 mode: 'resize_end',
                 title: layout.title,

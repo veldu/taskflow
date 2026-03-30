@@ -210,11 +210,16 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       return null;
     }
 
-    const timelineWidth = Math.max(1, gridRect.width - TIMELINE_GUTTER_WIDTH);
+    const gridScale = gridRect.height > 0
+      ? gridRect.height / (24 * HOUR_HEIGHT)
+      : 1;
+    const safeGridScale = gridScale > 0 ? gridScale : 1;
+    const scaledTimelineGutterWidth = TIMELINE_GUTTER_WIDTH * safeGridScale;
+    const timelineWidth = Math.max(1, gridRect.width - scaledTimelineGutterWidth);
     const dayWidth = timelineWidth / days.length;
-    const relativeX = clamp(clientX - gridRect.left - TIMELINE_GUTTER_WIDTH, 0, timelineWidth - 1);
+    const relativeX = clamp(clientX - gridRect.left - scaledTimelineGutterWidth, 0, timelineWidth - 1);
     const dayIndex = clamp(Math.floor(relativeX / dayWidth), 0, days.length - 1);
-    const relativeY = clamp(clientY - gridRect.top, 0, 24 * HOUR_HEIGHT - 1);
+    const relativeY = clamp((clientY - gridRect.top) / safeGridScale, 0, 24 * HOUR_HEIGHT - 1);
     const rawPointerMinutes = (relativeY / HOUR_HEIGHT) * 60;
     const pointerMinutes = floorMinutesToStep(rawPointerMinutes);
     const baseDay = days[dayIndex];
