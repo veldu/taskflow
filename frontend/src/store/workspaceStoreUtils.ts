@@ -45,6 +45,7 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
       version: 1,
       view: 'week',
       focusDate: null,
+      timelineZoom: 1,
       visibleLayers: ['events', 'deadlines', 'planned', 'tracked'],
       filters: {
         workflowIds: [],

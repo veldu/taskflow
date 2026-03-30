@@ -59,7 +59,7 @@ export const CalendarMonthView = ({
             background: 'rgba(245,158,11,0.08)',
             borderColor: 'rgba(245,158,11,0.3)',
             borderStyle: 'dashed' as const,
-            color: 'rgba(255,237,213,0.95)',
+            color: 'var(--text-primary)',
           })),
         ...visibleTimeEntries
           .filter((item) => getItemDayKey(item.started_at) === dayKey)

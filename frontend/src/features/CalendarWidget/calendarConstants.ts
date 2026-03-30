@@ -2,7 +2,6 @@ import type { CalendarWidgetConfig } from '../../types/widget';
 import type { CalendarViewOption } from './calendarTypes';
 
 export const VIEW_OPTIONS: CalendarViewOption[] = [
-  { id: 'day', label: 'Day', shortLabel: '1D' },
   { id: 'three_day', label: '3 Days', shortLabel: '3D' },
   { id: 'week', label: 'Week', shortLabel: 'Week' },
   { id: 'month', label: 'Month', shortLabel: 'Month' },

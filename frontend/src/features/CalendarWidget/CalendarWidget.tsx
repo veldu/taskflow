@@ -7,7 +7,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import type { CalendarRangeSnapshot, CalendarView } from '../../types/temporal';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -127,6 +127,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     () => getCalendarRange(calendarConfig.view, calendarConfig.focusDate),
     [calendarConfig.focusDate, calendarConfig.view],
   );
+  const hourHeight = useMemo(() => HOUR_HEIGHT * calendarConfig.timelineZoom, [calendarConfig.timelineZoom]);
 
   const refreshVisibleRange = useCallback(async (range = visibleRange) => {
     if (!activeWorkspaceId) {
@@ -185,13 +186,13 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
         return;
       }
 
-      viewport.scrollTop = 8 * HOUR_HEIGHT;
+      viewport.scrollTop = 8 * hourHeight;
       lastAutoScrollKeyRef.current = scrollKey;
     };
 
     frame = window.requestAnimationFrame(applyInitialScroll);
     return () => window.cancelAnimationFrame(frame);
-  }, [calendarConfig.focusDate, calendarConfig.view, days]);
+  }, [calendarConfig.focusDate, calendarConfig.view, days, hourHeight]);
 
   useEffect(() => {
     if (calendarConfig.view === 'month') {
@@ -223,7 +224,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     }
 
     const gridScale = gridRect.height > 0
-      ? gridRect.height / (24 * HOUR_HEIGHT)
+      ? gridRect.height / (24 * hourHeight)
       : 1;
     const safeGridScale = gridScale > 0 ? gridScale : 1;
     const scaledTimelineGutterWidth = TIMELINE_GUTTER_WIDTH * safeGridScale;
@@ -231,8 +232,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     const dayWidth = timelineWidth / days.length;
     const relativeX = clamp(clientX - gridRect.left - scaledTimelineGutterWidth, 0, timelineWidth - 1);
     const dayIndex = clamp(Math.floor(relativeX / dayWidth), 0, days.length - 1);
-    const relativeY = clamp((clientY - gridRect.top) / safeGridScale, 0, 24 * HOUR_HEIGHT - 1);
-    const rawPointerMinutes = (relativeY / HOUR_HEIGHT) * 60;
+    const relativeY = clamp((clientY - gridRect.top) / safeGridScale, 0, 24 * hourHeight - 1);
+    const rawPointerMinutes = (relativeY / hourHeight) * 60;
     const pointerMinutes = floorMinutesToStep(rawPointerMinutes);
     const baseDay = days[dayIndex];
     const originalStartsAt = new Date(interaction.originalStartsAt);
@@ -282,7 +283,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       startsAt: formatLocalDateTime(nextStart),
       endsAt: formatLocalDateTime(nextEnd),
     };
-  }, [days]);
+  }, [days, hourHeight]);
+
+  const setTimelineZoom = (nextZoom: number) => {
+    onConfigChange({
+      ...calendarConfig,
+      timelineZoom: Math.min(2.5, Math.max(1, Number(nextZoom.toFixed(2)))),
+    });
+  };
 
   useEffect(() => {
     if (!dragInteraction || dragInteraction.mode === 'move' || !activeWorkspaceId || !timedGridRef.current) {
@@ -673,6 +681,34 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             >
               Log Time
             </button>
+            {calendarConfig.view !== 'month' ? (
+              <div
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-1"
+                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setTimelineZoom(calendarConfig.timelineZoom - 0.25)}
+                  disabled={calendarConfig.timelineZoom <= 1}
+                  className="rounded-full p-1 text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                  aria-label="Zoom out timeline"
+                >
+                  <Minus size={14} />
+                </button>
+                <span className="min-w-[3rem] text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                  {Math.round(calendarConfig.timelineZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTimelineZoom(calendarConfig.timelineZoom + 0.25)}
+                  disabled={calendarConfig.timelineZoom >= 2.5}
+                  className="rounded-full p-1 text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                  aria-label="Zoom in timeline"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -725,7 +761,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
           visibleDeadlines={visibleDeadlines}
           visibleScheduleBlocks={visibleScheduleBlocks}
           visibleTimeEntries={visibleTimeEntries}
-          onOpenDay={(dayKey) => void applyView('day').then(() => setFocusDate(dayKey))}
+          onOpenDay={(dayKey) => void applyView('three_day').then(() => setFocusDate(dayKey))}
         />
       ) : (
         <DndContext
@@ -744,6 +780,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             visibleDeadlines={visibleDeadlines}
             visibleScheduleBlocks={visibleScheduleBlocks}
             visibleTimeEntries={visibleTimeEntries}
+            hourHeight={hourHeight}
             timedGridRef={timedGridRef}
             timedScrollViewportRef={timedScrollViewportRef}
             onScroll={handleCalendarScroll}

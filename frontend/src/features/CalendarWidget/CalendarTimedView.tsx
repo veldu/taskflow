@@ -20,7 +20,6 @@ import {
   ALL_DAY_LANE_HEIGHT,
   DAY_HEADER_HEIGHT,
   HOURS,
-  HOUR_HEIGHT,
   TIMELINE_GUTTER_WIDTH,
 } from './calendarConstants';
 import type {
@@ -39,6 +38,7 @@ type CalendarTimedViewProps = {
   visibleDeadlines: CalendarRangeSnapshot['deadlines'];
   visibleScheduleBlocks: TaskScheduleBlockEntity[];
   visibleTimeEntries: TaskTimeEntryEntity[];
+  hourHeight: number;
   timedGridRef: RefObject<HTMLDivElement>;
   timedScrollViewportRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
@@ -273,6 +273,7 @@ export const CalendarTimedView = ({
   visibleDeadlines,
   visibleScheduleBlocks,
   visibleTimeEntries,
+  hourHeight,
   timedGridRef,
   timedScrollViewportRef,
   onScroll,
@@ -368,6 +369,7 @@ export const CalendarTimedView = ({
             const dayDeadlines = visibleDeadlines.filter((deadline) => deadline.due_date === dayKey);
             const deadlineItems = dayDeadlines.map((deadline) => ({
               key: `deadline-${deadline.id}`,
+              kind: 'deadline' as const,
               label: deadline.task_title,
               background: deadline.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
               borderColor: deadline.completed ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.34)',
@@ -379,6 +381,7 @@ export const CalendarTimedView = ({
                 .filter((event) => getItemDayKey(event.starts_at) === dayKey && event.all_day)
                 .map((event) => ({
                   key: `event-${event.id}`,
+                  kind: 'event' as const,
                   label: event.title,
                   onClick: () => onEditorStateChange({ mode: 'edit', itemType: 'event', event }),
                   background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
@@ -390,6 +393,7 @@ export const CalendarTimedView = ({
                 .filter((block) => getItemDayKey(block.starts_at) === dayKey && block.all_day)
                 .map((block) => ({
                   key: `block-${block.id}`,
+                  kind: 'block' as const,
                   label: block.task_title,
                   onClick: () => onEditorStateChange({ mode: 'edit', itemType: 'block', block }),
                   background: 'rgba(245,158,11,0.1)',
@@ -414,7 +418,7 @@ export const CalendarTimedView = ({
                       key={item.key}
                       type="button"
                       onClick={'onClick' in item ? item.onClick : undefined}
-                      className="max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]"
+                      className="inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]"
                       style={{
                         borderColor: item.borderColor,
                         borderStyle: item.borderStyle,
@@ -422,6 +426,14 @@ export const CalendarTimedView = ({
                         color: item.color ?? 'var(--text-primary)',
                       }}
                     >
+                      {item.kind === 'deadline' ? (
+                        <span
+                          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-black leading-none"
+                          style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
+                        >
+                          !
+                        </span>
+                      ) : null}
                       {item.label}
                     </button>
                   )) : null}
@@ -485,7 +497,7 @@ export const CalendarTimedView = ({
                           key={`expanded-${item.key}`}
                           type="button"
                           onClick={'onClick' in item ? item.onClick : undefined}
-                          className="truncate rounded-xl border px-2 py-1.5 text-[11px] font-semibold"
+                          className="inline-flex items-center gap-2 truncate rounded-xl border px-2 py-1.5 text-[11px] font-semibold"
                           style={{
                             borderColor: item.borderColor,
                             borderStyle: item.borderStyle,
@@ -493,6 +505,14 @@ export const CalendarTimedView = ({
                             color: item.color ?? 'var(--text-primary)',
                           }}
                         >
+                          {item.kind === 'deadline' ? (
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-black leading-none"
+                              style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
+                            >
+                              !
+                            </span>
+                          ) : null}
                           {item.label}
                         </button>
                       ))}
@@ -522,7 +542,7 @@ export const CalendarTimedView = ({
                 <div
                   key={hour}
                   className="relative border-b px-3"
-                  style={{ height: HOUR_HEIGHT, borderColor: 'var(--surface-border)' }}
+                  style={{ height: hourHeight, borderColor: 'var(--surface-border)' }}
                 >
                   <span
                     className="absolute left-3 text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]"
@@ -540,7 +560,7 @@ export const CalendarTimedView = ({
               const dayEvents = visibleEvents.filter((event) => getItemDayKey(event.starts_at) === dayKey && !event.all_day);
               const dayBlocks = visibleScheduleBlocks.filter((block) => getItemDayKey(block.starts_at) === dayKey && !block.all_day);
               const dayEntries = visibleTimeEntries.filter((entry) => getItemDayKey(entry.started_at) === dayKey);
-              const nowMarker = getNowMarker(day);
+              const nowMarker = getNowMarker(day, hourHeight);
 
               const timedItems = [
                 ...dayEvents
@@ -596,6 +616,7 @@ export const CalendarTimedView = ({
 
               const timedLayouts = buildTimedLayouts(
                 previewItem ? [...timedItems, previewItem] : timedItems,
+                hourHeight,
               );
               const dragPreviewLayout = previewItem
                 ? timedLayouts.find((layout) => layout.id === previewItem.id) ?? null
@@ -610,13 +631,13 @@ export const CalendarTimedView = ({
                   className="relative border-r border-t"
                   style={{
                     borderColor: 'var(--surface-border)',
-                    height: HOURS.length * HOUR_HEIGHT,
+                    height: HOURS.length * hourHeight,
                     background: nowMarker.isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.05)' : 'transparent',
                   }}
                   onDoubleClick={(event) => {
                     const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect();
                     const offsetY = event.clientY - rect.top;
-                    const minutes = floorMinutesToStep((offsetY / HOUR_HEIGHT) * 60);
+                    const minutes = floorMinutesToStep((offsetY / hourHeight) * 60);
                     const startsAt = setDateMinutes(day, minutes);
                     const endsAt = new Date(startsAt);
                     endsAt.setMinutes(endsAt.getMinutes() + 60);
@@ -624,10 +645,10 @@ export const CalendarTimedView = ({
                   }}
                 >
                   {HOURS.map((hour) => (
-                    <div key={hour} className="relative border-b" style={{ height: HOUR_HEIGHT, borderColor: 'var(--surface-border)' }}>
+                    <div key={hour} className="relative border-b" style={{ height: hourHeight, borderColor: 'var(--surface-border)' }}>
                       <div
                         className="pointer-events-none absolute inset-x-0 border-t border-dashed"
-                        style={{ borderColor: 'rgba(127,127,127,0.22)', top: HOUR_HEIGHT / 2 }}
+                        style={{ borderColor: 'rgba(127,127,127,0.22)', top: hourHeight / 2 }}
                       />
                     </div>
                   ))}

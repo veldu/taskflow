@@ -128,6 +128,7 @@ export interface CalendarWidgetConfig {
   version: 1;
   view: CalendarView;
   focusDate: string | null;
+  timelineZoom: number;
   visibleLayers: CalendarVisibleLayer[];
   filters: {
     workflowIds: string[];

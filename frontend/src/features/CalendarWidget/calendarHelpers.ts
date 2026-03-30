@@ -16,17 +16,18 @@ import type {
   TimedRenderableItem,
 } from './calendarTypes';
 import {
-  HOUR_HEIGHT,
   MINUTES_STEP,
   MIN_ITEM_MINUTES,
 } from './calendarConstants';
 
 export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig => {
   const value = (config ?? {}) as Partial<CalendarWidgetConfig>;
+  const normalizedView = value.view === 'day' ? 'three_day' : value.view ?? 'week';
   return {
     version: 1,
-    view: value.view ?? 'week',
+    view: normalizedView,
     focusDate: value.focusDate ?? null,
+    timelineZoom: clamp(value.timelineZoom ?? 1, 1, 2.5),
     visibleLayers: value.visibleLayers ?? ['events', 'deadlines', 'planned', 'tracked'],
     filters: {
       workflowIds: value.filters?.workflowIds ?? [],
@@ -164,12 +165,12 @@ export const getDateMinutes = (value: Date): number =>
 export const getItemDayKey = (value: string): string =>
   formatLocalDateKey(new Date(value));
 
-export const getNowMarker = (day: Date): { isToday: boolean; top: number } => {
+export const getNowMarker = (day: Date, hourHeight: number): { isToday: boolean; top: number } => {
   const now = new Date();
   const isToday = formatLocalDateKey(day) === formatLocalDateKey(now);
   return {
     isToday,
-    top: (getDateMinutes(now) / 60) * HOUR_HEIGHT,
+    top: (getDateMinutes(now) / 60) * hourHeight,
   };
 };
 
@@ -197,7 +198,7 @@ export const getTimedItemRange = (
   };
 };
 
-export const buildTimedLayouts = (items: TimedRenderableItem[]): TimedItemLayout[] => {
+export const buildTimedLayouts = (items: TimedRenderableItem[], hourHeight: number): TimedItemLayout[] => {
   const withPosition = items
     .map((item) => {
       const startsAt = new Date(item.startsAt);
@@ -208,8 +209,8 @@ export const buildTimedLayouts = (items: TimedRenderableItem[]): TimedItemLayout
         ...item,
         startMinutes,
         endMinutes,
-        top: (startMinutes / 60) * HOUR_HEIGHT,
-        height: Math.max(30, ((endMinutes - startMinutes) / 60) * HOUR_HEIGHT),
+        top: (startMinutes / 60) * hourHeight,
+        height: Math.max(30, ((endMinutes - startMinutes) / 60) * hourHeight),
       };
     })
     .sort((left, right) => {
@@ -256,6 +257,7 @@ export const buildTimedLayouts = (items: TimedRenderableItem[]): TimedItemLayout
 
 export const getDragPreviewMetrics = (
   dragInteraction: CalendarDragInteractionState,
+  hourHeight: number,
 ): { dayKey: string; top: number; height: number } | null => {
   if (!dragInteraction) {
     return null;
@@ -271,7 +273,7 @@ export const getDragPreviewMetrics = (
 
   return {
     dayKey: formatLocalDateKey(startsAt),
-    top: (startMinutes / 60) * HOUR_HEIGHT,
-    height: Math.max(30, (durationMinutes / 60) * HOUR_HEIGHT),
+    top: (startMinutes / 60) * hourHeight,
+    height: Math.max(30, (durationMinutes / 60) * hourHeight),
   };
 };
