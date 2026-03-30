@@ -37,7 +37,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
   return {
     workspaces: [],
     activeWorkspaceId: null,
-    isLoading: false,
+    isLoading: true,
     error: undefined,
     clearError: () => set({ error: undefined }),
 
