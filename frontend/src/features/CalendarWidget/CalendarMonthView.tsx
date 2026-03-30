@@ -45,7 +45,7 @@ export const CalendarMonthView = ({
           .filter((item) => getItemDayKey(item.starts_at) === dayKey)
           .map((item) => ({
             key: `event-${item.id}`,
-            label: `Event · ${item.title}`,
+            label: item.title,
             background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
             borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
             borderStyle: 'solid' as const,
@@ -55,7 +55,7 @@ export const CalendarMonthView = ({
           .filter((item) => getItemDayKey(item.starts_at) === dayKey)
           .map((item) => ({
             key: `block-${item.id}`,
-            label: `Planned · ${item.task_title}`,
+            label: item.task_title,
             background: 'rgba(245,158,11,0.08)',
             borderColor: 'rgba(245,158,11,0.3)',
             borderStyle: 'dashed' as const,
@@ -65,7 +65,7 @@ export const CalendarMonthView = ({
           .filter((item) => getItemDayKey(item.started_at) === dayKey)
           .map((item) => ({
             key: `time-${item.id}`,
-            label: `Tracked · ${item.task_title}`,
+            label: item.task_title,
             background: 'rgba(16,185,129,0.12)',
             borderColor: 'rgba(16,185,129,0.24)',
             borderStyle: 'solid' as const,
@@ -75,7 +75,7 @@ export const CalendarMonthView = ({
           .filter((item) => item.due_date === dayKey)
           .map((item) => ({
             key: `deadline-${item.id}`,
-            label: `${item.completed ? 'Done' : 'Due'} · ${item.task_title}`,
+            label: item.task_title,
             background: item.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
             borderColor: item.completed ? 'rgba(16,185,129,0.24)' : 'rgba(239,68,68,0.32)',
             borderStyle: 'solid' as const,

@@ -19,6 +19,6 @@ export const HOUR_HEIGHT = 52;
 export const MINUTES_STEP = 15;
 export const MIN_ITEM_MINUTES = 15;
 export const TIMELINE_GUTTER_WIDTH = 70;
-export const DAY_HEADER_HEIGHT = 74;
-export const ALL_DAY_LANE_HEIGHT = 58;
+export const DAY_HEADER_HEIGHT = 96;
+export const ALL_DAY_LANE_HEIGHT = 72;
 export const HOURS = Array.from({ length: 24 }, (_, index) => index);

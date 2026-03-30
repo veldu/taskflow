@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, PointerEvent as ReactPointerEvent, RefObject, SetStateAction } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import type {
@@ -246,6 +247,25 @@ export const CalendarTimedView = ({
   onDragInteractionChange,
   onMovePointerDown,
 }: CalendarTimedViewProps) => {
+  const [expandedDeadlineDayKey, setExpandedDeadlineDayKey] = useState<string | null>(null);
+  const expandedDeadlineRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!expandedDeadlineDayKey) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (expandedDeadlineRef.current?.contains(event.target as Node)) {
+        return;
+      }
+      setExpandedDeadlineDayKey(null);
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [expandedDeadlineDayKey]);
+
   return (
     <>
       <div
@@ -265,13 +285,12 @@ export const CalendarTimedView = ({
           <div className="border-r border-[rgba(255,255,255,0.06)]" style={{ height: DAY_HEADER_HEIGHT }} />
           {days.map((day) => {
             const dayKey = formatLocalDateKey(day);
-            const dayDeadlines = visibleDeadlines.filter((deadline) => deadline.due_date === dayKey);
             const isToday = dayKey === formatLocalDateKey(new Date());
 
             return (
               <div
                 key={`${dayKey}-header`}
-                className="border-r border-[rgba(255,255,255,0.06)] px-3 py-3"
+                className="flex flex-col border-r border-[rgba(255,255,255,0.06)] px-3 py-2"
                 style={{
                   height: DAY_HEADER_HEIGHT,
                   background: isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' : 'transparent',
@@ -295,26 +314,6 @@ export const CalendarTimedView = ({
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-2 flex min-h-[1.25rem] flex-wrap gap-1.5 overflow-hidden">
-                  {dayDeadlines.slice(0, 2).map((deadline) => (
-                    <span
-                      key={deadline.id}
-                      className="truncate rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
-                      style={{
-                        borderColor: deadline.completed ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.34)',
-                        background: deadline.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
-                        color: deadline.completed ? 'var(--text-primary)' : 'rgb(254,202,202)',
-                      }}
-                    >
-                      {deadline.completed ? 'Done' : 'Due'} · {deadline.task_title}
-                    </span>
-                  ))}
-                  {dayDeadlines.length > 2 ? (
-                    <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                      +{dayDeadlines.length - 2}
-                    </span>
-                  ) : null}
-                </div>
               </div>
             );
           })}
@@ -327,12 +326,21 @@ export const CalendarTimedView = ({
           </div>
           {days.map((day) => {
             const dayKey = formatLocalDateKey(day);
+            const dayDeadlines = visibleDeadlines.filter((deadline) => deadline.due_date === dayKey);
+            const deadlineItems = dayDeadlines.map((deadline) => ({
+              key: `deadline-${deadline.id}`,
+              label: deadline.task_title,
+              background: deadline.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
+              borderColor: deadline.completed ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.34)',
+              borderStyle: 'solid' as const,
+              color: deadline.completed ? 'var(--text-primary)' : 'rgb(254,202,202)',
+            }));
             const allDayItems = [
               ...visibleEvents
                 .filter((event) => getItemDayKey(event.starts_at) === dayKey && event.all_day)
                 .map((event) => ({
                   key: `event-${event.id}`,
-                  label: `Event · ${event.title}`,
+                  label: event.title,
                   onClick: () => onEditorStateChange({ mode: 'edit', itemType: 'event', event }),
                   background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)',
                   borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.26)',
@@ -342,13 +350,16 @@ export const CalendarTimedView = ({
                 .filter((block) => getItemDayKey(block.starts_at) === dayKey && block.all_day)
                 .map((block) => ({
                   key: `block-${block.id}`,
-                  label: `Planned · ${block.task_title}`,
+                  label: block.task_title,
                   onClick: () => onEditorStateChange({ mode: 'edit', itemType: 'block', block }),
                   background: 'rgba(245,158,11,0.1)',
                   borderColor: 'rgba(245,158,11,0.34)',
                   borderStyle: 'dashed' as const,
                 })),
             ];
+            const allDayLaneItems = [...deadlineItems, ...allDayItems];
+            const laneItems = allDayLaneItems.slice(0, 2);
+            const hiddenItemCount = Math.max(0, allDayLaneItems.length - laneItems.length);
 
             return (
               <div
@@ -356,17 +367,18 @@ export const CalendarTimedView = ({
                 className="relative border-r border-t border-[rgba(255,255,255,0.06)] px-2 py-2"
                 style={{ height: ALL_DAY_LANE_HEIGHT }}
               >
-                <div className="flex h-full items-center gap-2 overflow-hidden">
-                  {allDayItems.length > 0 ? allDayItems.slice(0, 2).map((item) => (
+                <div className="flex h-full flex-wrap content-start items-start gap-1.5 overflow-hidden pr-10 pt-0.5">
+                  {laneItems.length > 0 ? laneItems.map((item) => (
                     <button
                       key={item.key}
                       type="button"
-                      onClick={item.onClick}
-                      className="max-w-full truncate rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-[var(--text-primary)]"
+                      onClick={'onClick' in item ? item.onClick : undefined}
+                      className="max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-bold text-[var(--text-primary)]"
                       style={{
                         borderColor: item.borderColor,
                         borderStyle: item.borderStyle,
                         background: item.background,
+                        color: item.color ?? 'var(--text-primary)',
                       }}
                     >
                       {item.label}
@@ -386,7 +398,65 @@ export const CalendarTimedView = ({
                       +
                     </button>
                   ) : null}
+                  {hiddenItemCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setExpandedDeadlineDayKey((current) => current === dayKey ? null : dayKey);
+                      }}
+                      aria-label={`Show ${hiddenItemCount} more all-day items for ${dayKey}`}
+                      className="absolute bottom-1 right-1 z-20 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                      style={{
+                        borderColor: expandedDeadlineDayKey === dayKey ? 'rgba(239,68,68,0.34)' : 'rgba(255,255,255,0.12)',
+                        background: expandedDeadlineDayKey === dayKey ? 'rgba(239,68,68,0.12)' : 'rgba(255,255,255,0.05)',
+                      }}
+                    >
+                      +{hiddenItemCount}
+                    </button>
+                  ) : null}
                 </div>
+                {expandedDeadlineDayKey === dayKey ? (
+                  <div
+                    ref={expandedDeadlineRef}
+                    className="absolute left-2 right-2 top-[calc(100%+8px)] z-40 rounded-[1rem] border p-2 shadow-[0_22px_40px_rgba(0,0,0,0.16)]"
+                    style={{
+                      borderColor: 'rgba(239,68,68,0.24)',
+                      background: 'transparent',
+                    }}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                        All day
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedDeadlineDayKey(null)}
+                        className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]"
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+                      {allDayLaneItems.map((item) => (
+                        <button
+                          key={`expanded-${item.key}`}
+                          type="button"
+                          onClick={'onClick' in item ? item.onClick : undefined}
+                          className="truncate rounded-xl border px-2 py-1.5 text-[11px] font-semibold"
+                          style={{
+                            borderColor: item.borderColor,
+                            borderStyle: item.borderStyle,
+                            background: item.background,
+                            color: item.color ?? 'var(--text-primary)',
+                          }}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}
