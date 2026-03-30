@@ -61,6 +61,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
     toggleWorkflowFilter,
     updateConfig,
     updateFilters,
+    workflowDefinitionsById,
     workflowLabelById,
     workflowOptions,
   } = useTaskListViewModel({
@@ -151,6 +152,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
               task={task}
               taskType={task.task_type_id ? taskTypeById.get(task.task_type_id) ?? null : null}
               initiativeLabel={task.initiative_id ? (initiativeLabelById.get(task.initiative_id) ?? null) : null}
+              workflowDefinitionsById={workflowDefinitionsById}
               workflowLabel={workflowLabelById.get(task.workflow_id) ?? 'Workflow'}
             />
           ))

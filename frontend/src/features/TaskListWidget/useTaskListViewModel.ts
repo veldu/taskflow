@@ -8,7 +8,8 @@ import { useWorkflowStore } from '../../store/useWorkflowStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { applyTaskFilters, searchTasks, sortTasks } from '../tasks/taskFilterUtils';
-import { canToggleTaskCompletion, isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import { canToggleTaskCompletionWithSources, getWorkflowStateForTask, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
+import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 import {
   type ActiveTaskListChip,
   type CreateDestinationOption,
@@ -37,48 +38,6 @@ const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
 const EMPTY_WIDGETS: WidgetInstance[] = [];
 
 const STATE_TYPE_ORDER: StateTypeOption['id'][] = ['pending', 'active', 'done', 'cancelled'];
-
-const getStatesFromImplicitBoard = (board: WidgetInstance): StateOption[] => {
-  const rawConfig = board.config;
-  if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
-    return [];
-  }
-
-  const config = rawConfig as Record<string, unknown>;
-  const rawColumns = config.columns;
-  const rawColumnOrder = config.columnOrder;
-  if (!rawColumns || typeof rawColumns !== 'object' || Array.isArray(rawColumns) || !Array.isArray(rawColumnOrder)) {
-    return [];
-  }
-
-  const columns = rawColumns as Record<string, unknown>;
-  return rawColumnOrder
-    .map((columnId) => {
-      if (typeof columnId !== 'string' || !columnId) {
-        return null;
-      }
-
-      const column = columns[columnId];
-      if (!column || typeof column !== 'object' || Array.isArray(column)) {
-        return null;
-      }
-
-      const normalizedColumn = column as Record<string, unknown>;
-      const title = typeof normalizedColumn.title === 'string' && normalizedColumn.title.trim()
-        ? normalizedColumn.title
-        : 'State';
-      const color = typeof normalizedColumn.color === 'string' && normalizedColumn.color.trim()
-        ? normalizedColumn.color
-        : '#94a3b8';
-
-      return {
-        id: columnId,
-        label: title,
-        color,
-      } satisfies StateOption;
-    })
-    .filter((state): state is StateOption => state !== null);
-};
 
 const filterTasksByWorkspaceFocus = (
   tasks: KanbanTaskEntity[],
@@ -256,6 +215,10 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     () => new Map(taskTypeOptions.map((taskType) => [taskType.id, taskType.label])),
     [taskTypeOptions],
   );
+  const workflowDefinitionsById = useMemo(
+    () => createWorkflowDefinitionsById(workspaceWorkflows, kanbanBoards),
+    [kanbanBoards, workspaceWorkflows],
+  );
 
   const stateTypeOptions = useMemo<StateTypeOption[]>(
     () => STATE_TYPE_ORDER.map((stateType) => ({
@@ -353,27 +316,29 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
       return [];
     }
 
-    const reusableWorkflow = workspaceWorkflows.find((workflow) => workflow.id === selectedWorkflowId) ?? null;
-    if (reusableWorkflow) {
-      return [...reusableWorkflow.states]
-        .sort((left, right) => left.position - right.position)
-        .map((state) => ({
-          id: state.id,
-          label: state.name,
-          color: state.color,
-        }));
-    }
+    const definition = workflowDefinitionsById.get(selectedWorkflowId);
+    if (definition) {
+      return definition.columnOrder
+        .map((stateId) => {
+          const state = definition.columns[stateId];
+          if (!state) {
+            return null;
+          }
 
-    const implicitBoard = kanbanBoards.find((board) => getBoardWorkflowId(board) === selectedWorkflowId) ?? null;
-    if (implicitBoard) {
-      return getStatesFromImplicitBoard(implicitBoard);
+          return {
+            id: state.id,
+            label: state.title,
+            color: state.color,
+          } satisfies StateOption;
+        })
+        .filter((state): state is StateOption => state !== null);
     }
 
     const stateMap = new Map<string, StateOption>();
     workspaceTasks
       .filter((task) => task.workflow_id === selectedWorkflowId)
       .forEach((task) => {
-        const state = task.workflow.columns[task.current_state_id] ?? task.workflow.columns[task.column_id];
+        const state = getWorkflowStateForTask(task, { workflowDefinitionsById });
         if (!state || stateMap.has(task.current_state_id)) {
           return;
         }
@@ -386,13 +351,13 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
       });
 
     return Array.from(stateMap.values()).sort((left, right) => left.label.localeCompare(right.label));
-  }, [kanbanBoards, selectedWorkflowId, workspaceTasks, workspaceWorkflows]);
+  }, [selectedWorkflowId, workflowDefinitionsById, workspaceTasks]);
 
   const stateLabelById = useMemo(
     () => {
       const labelById = new Map<string, string>();
       workspaceTasks.forEach((task) => {
-        const state = task.workflow.columns[task.current_state_id] ?? task.workflow.columns[task.column_id];
+        const state = getWorkflowStateForTask(task, { workflowDefinitionsById });
         if (!state || labelById.has(task.current_state_id)) {
           return;
         }
@@ -401,7 +366,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
       });
       return labelById;
     },
-    [workspaceTasks],
+    [workflowDefinitionsById, workspaceTasks],
   );
 
   const tagOptions = useMemo<TagOption[]>(() => {
@@ -438,13 +403,13 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   }, [exactStateOptions, taskListConfig.filters.stateId, taskListConfig.filters.workflowIds]);
 
   const filteredTasks = useMemo(() => {
-    const widgetFilteredTasks = applyTaskFilters(workspaceTasks, taskListConfig.filters);
+    const widgetFilteredTasks = applyTaskFilters(workspaceTasks, taskListConfig.filters, { workflowDefinitionsById });
     const workspaceFocusedTasks = filterTasksByWorkspaceFocus(widgetFilteredTasks, taskFocusFilter);
     return sortTasks(
       searchTasks(workspaceFocusedTasks, taskSearchQuery),
       taskListConfig.sort,
     );
-  }, [taskFocusFilter, taskListConfig.filters, taskListConfig.sort, taskSearchQuery, workspaceTasks]);
+  }, [taskFocusFilter, taskListConfig.filters, taskListConfig.sort, taskSearchQuery, workflowDefinitionsById, workspaceTasks]);
 
   const hasActiveWorkspaceFocus = Boolean(taskSearchQuery.trim() || taskFocusFilter);
   const hasAnyActiveFilters = hasActiveWorkspaceFocus || hasActiveTaskFilters(taskListConfig.filters);
@@ -567,11 +532,11 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   };
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
-    if (!activeWorkspaceId || !canToggleTaskCompletion(task)) {
+    if (!activeWorkspaceId || !canToggleTaskCompletionWithSources(task, { workflowDefinitionsById })) {
       return;
     }
 
-    const displayedCompleted = isTaskCompleted(task);
+    const displayedCompleted = isTaskCompletedWithSources(task, { workflowDefinitionsById });
     void updateTask(activeWorkspaceId, task.id, { completed: !displayedCompleted });
   };
 
@@ -629,6 +594,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     updateConfig,
     updateFilters,
     workflowLabelById,
+    workflowDefinitionsById,
     workflowOptions,
     workspaceTaskTypes,
     canCreateTask: Boolean(activeWorkspaceId && createTitle.trim() && createWorkflowContext),

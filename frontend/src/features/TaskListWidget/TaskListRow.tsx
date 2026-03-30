@@ -4,7 +4,8 @@ import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkspaceTaskFocusFilter } from '../../store/useWorkspaceUIStore';
-import { canToggleTaskCompletion, isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
+import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
 import { getDueDateMeta, getStateColor, getStateLabel, stripHtml } from './taskListUtils';
 
 interface TaskListRowProps {
@@ -14,6 +15,7 @@ interface TaskListRowProps {
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
   initiativeLabel?: string | null;
+  workflowDefinitionsById: ReadonlyMap<string, TaskWorkflowDefinition>;
   workflowLabel: string;
 }
 
@@ -24,13 +26,15 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
   task,
   taskType,
   initiativeLabel,
+  workflowDefinitionsById,
   workflowLabel,
 }) => {
-  const stateColor = getStateColor(task);
-  const stateLabel = getStateLabel(task);
+  const workflowSources = { workflowDefinitionsById };
+  const stateColor = getStateColor(task, workflowSources);
+  const stateLabel = getStateLabel(task, workflowSources);
   const dueDateMeta = getDueDateMeta(task.due_date);
-  const completed = isTaskCompleted(task);
-  const canToggleCompleted = canToggleTaskCompletion(task);
+  const completed = isTaskCompletedWithSources(task, workflowSources);
+  const canToggleCompleted = canToggleTaskCompletionWithSources(task, workflowSources);
 
   return (
     <div

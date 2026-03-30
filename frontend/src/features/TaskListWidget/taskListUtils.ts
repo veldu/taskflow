@@ -1,7 +1,9 @@
 import type { WidgetInstance, KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
 import type { WorkflowStateCategory } from '../../types/workflow';
 import { createDefaultTaskFilters } from '../tasks/taskFilterUtils';
-import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
+import type { TaskWorkflowSources } from '../workflows/workflowDefinition';
+import { getResolvedBoardWorkflowId } from '../workflows/workflowDefinition';
+import { getWorkflowStateForTask } from '../tasks/taskWorkflowUtils';
 
 export type WorkflowOption = {
   id: string;
@@ -149,20 +151,23 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
 export const stripHtml = (value: string): string =>
   value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-export const getBoardWorkflowId = (board: WidgetInstance): string => {
-  const rawConfig = board.config;
-  if (
-    rawConfig
-    && typeof rawConfig === 'object'
-    && !Array.isArray(rawConfig)
-    && typeof (rawConfig as Record<string, unknown>).workflowId === 'string'
-    && (rawConfig as Record<string, string>).workflowId
-  ) {
-    return (rawConfig as Record<string, string>).workflowId;
-  }
-
-  return board.id;
-};
+export const getBoardWorkflowId = (board: WidgetInstance): string =>
+  getResolvedBoardWorkflowId(board.id, {
+    version: 6,
+    workflowId: (
+      board.config
+      && typeof board.config === 'object'
+      && !Array.isArray(board.config)
+      && typeof (board.config as Record<string, unknown>).workflowId === 'string'
+    )
+      ? ((board.config as Record<string, string>).workflowId || null)
+      : null,
+    completionMode: 'manual',
+    taskTypeIds: [],
+    columnOrder: [],
+    columns: {},
+    tagCatalog: [],
+  });
 
 export const isSimpleKanbanBoard = (board: WidgetInstance): boolean => {
   if (board.type !== 'kanban') {
@@ -178,15 +183,17 @@ export const isSimpleKanbanBoard = (board: WidgetInstance): boolean => {
   return !(typeof workflowId === 'string' && workflowId.trim());
 };
 
-export const getStateLabel = (task: KanbanTaskEntity): string => {
-  const columns = getWorkflowColumnsForTask(task);
-  return columns[task.current_state_id]?.title ?? 'State';
-};
+export const getStateLabel = (
+  task: KanbanTaskEntity,
+  workflowSources?: TaskWorkflowSources,
+): string =>
+  getWorkflowStateForTask(task, workflowSources)?.title ?? 'State';
 
-export const getStateColor = (task: KanbanTaskEntity): string => {
-  const columns = getWorkflowColumnsForTask(task);
-  return columns[task.current_state_id]?.color ?? '#94a3b8';
-};
+export const getStateColor = (
+  task: KanbanTaskEntity,
+  workflowSources?: TaskWorkflowSources,
+): string =>
+  getWorkflowStateForTask(task, workflowSources)?.color ?? '#94a3b8';
 
 export const toggleArrayValue = <T extends string>(values: T[], value: T): T[] =>
   values.includes(value)

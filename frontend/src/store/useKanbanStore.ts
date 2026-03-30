@@ -10,9 +10,12 @@ import {
   removeKanbanTask,
   upsertKanbanTask,
 } from '../features/KanbanWidget/kanbanStoreHelpers';
+import { normalizeKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
 import { updateTaskRequest } from '../features/tasks/taskApi';
+import { getResolvedBoardWorkflowId, selectTasksForBoard } from '../features/workflows/workflowDefinition';
 import type { TaskEntity } from '../types/widget';
 import { useTaskStore } from './useTaskStore';
+import { useWorkspaceStore } from './useWorkspaceStore';
 
 export type KanbanStore = {
   kanbanTasksByBoard: Record<string, TaskEntity[]>;
@@ -56,6 +59,24 @@ export type KanbanStore = {
 };
 
 const kanbanRequestVersionByBoard = new Map<string, number>();
+
+const getCanonicalBoardTasks = (boardId: string): TaskEntity[] => {
+  const workspaces = useWorkspaceStore.getState().workspaces;
+
+  for (const workspace of workspaces) {
+    const board = workspace.widgets.find((widget) => widget.id === boardId);
+    if (!board || board.type !== 'kanban') {
+      continue;
+    }
+
+    const boardConfig = normalizeKanbanConfig(board.config);
+    const workflowId = getResolvedBoardWorkflowId(board.id, boardConfig);
+    const workspaceTasks = useTaskStore.getState().tasksByWorkspace[workspace.id] ?? [];
+    return selectTasksForBoard(workspaceTasks, workflowId, boardConfig.taskTypeIds);
+  }
+
+  return [];
+};
 
 export const useKanbanStore = create<KanbanStore>()((set, get) => {
   const setKanbanTasksForBoard = (
@@ -183,7 +204,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
     },
 
     updateKanbanTask: async (taskId, boardId, patch) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
+      const previousTasks = get().kanbanTasksByBoard[boardId] ?? getCanonicalBoardTasks(boardId);
       const targetTask = previousTasks.find((task) => task.id === taskId);
       if (!targetTask) {
         return;
@@ -253,7 +274,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
     },
 
     moveKanbanTask: async (taskId, boardId, targetColumnId, targetIndex) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
+      const previousTasks = get().kanbanTasksByBoard[boardId] ?? getCanonicalBoardTasks(boardId);
       const optimisticTasks = applyTaskMoveLocally(previousTasks, taskId, targetColumnId, targetIndex);
 
       set((state) => ({
@@ -291,7 +312,7 @@ export const useKanbanStore = create<KanbanStore>()((set, get) => {
     },
 
     deleteKanbanTask: async (taskId, boardId) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
+      const previousTasks = get().kanbanTasksByBoard[boardId] ?? getCanonicalBoardTasks(boardId);
       const targetTask = previousTasks.find((task) => task.id === taskId);
       setKanbanTasksForBoard(boardId, (tasks) => removeKanbanTask(tasks, taskId));
       if (targetTask) {

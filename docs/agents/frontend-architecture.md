@@ -69,6 +69,9 @@ La UI trabaja con:
   No debe reconstruir por su cuenta eventos, deadlines, bloques planeados y tiempo real desde stores dispersos.
 - En la práctica actual, el kanban se está moviendo hacia "vista de tareas" y no "dueño del dominio":
   puede apuntar a un workflow local o reutilizable y además filtrar qué subconjunto de tareas muestra por tipo.
+- Fase 1 del patrón reactivo canónico ya está en marcha:
+  `useTaskStore` y `useWorkflowStore` son la base reactiva para tareas/workflows,
+  mientras `useKanbanStore` debe tratarse sobre todo como capa de operaciones del board y compatibilidad, no como fuente paralela de verdad para renderizar tareas.
 - El editor estructurado de workflows ya no debería vivir como solución principal dentro de settings del kanban.
   La dirección correcta es `workflow_builder` como widget propio que edita workflows reutilizables y task types del workspace.
 - `TaskList` ya puede actuar también como punto de creación global:
@@ -81,6 +84,10 @@ La UI trabaja con:
   Backend devuelve `completed` ya reconciliado con el modo del workflow, y los toggles deben respetar que en `workflow_terminal` el check es derivado y read-only.
 - En kanban enlazado a workflow reutilizable, el selector de completion no debe comportarse como setting editable del board.
   Ese modo se deriva del workflow compartido y la UI del board debe tratarlo como información read-only.
+- En kanban enlazado, `config.columns` y `config.columnOrder` siguen existiendo por compatibilidad/persistencia,
+  pero el render debe derivar columnas y completion mode desde el workflow canónico del store cuando esté disponible.
+- Si una vista de tareas necesita nombre/color/estado/completion de una tarea, no confiar ciegamente en `task.workflow` embebido.
+  Preferir resolver la definición actual del workflow desde los stores canónicos y usar el snapshot embebido solo como fallback.
 - El motor compartido de filtros de tareas ya cubre también `taskTypeIds`, así que si añades filtros en otras vistas conviene reutilizar `taskFilterUtils` en vez de reimplementar esa lógica.
 - `useWorkspaceUIStore` puede alojar foco temporal compartido del workspace, como búsqueda de tareas o chips efímeros de filtro, siempre que no formen parte de una vista persistida.
   Hoy esa capa ligera ya soporta búsqueda global de tareas y un foco efímero por workflow/estado/tag usado por `TaskList`.

@@ -3,10 +3,12 @@ import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } f
 import { Check, Plus } from 'lucide-react';
 import type { ChecklistWidgetConfig, KanbanTaskEntity } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
+import { useWorkflowStore } from '../../store/useWorkflowStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { ChecklistItemRow } from './ChecklistItemRow';
 import { normalizeChecklistConfig, reorderChecklistItems } from './checklistUtils';
-import { canToggleTaskCompletion, isTaskCompleted } from '../tasks/taskWorkflowUtils';
+import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
+import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 
 interface ChecklistWidgetProps {
   widgetId: string;
@@ -20,6 +22,7 @@ interface ChecklistWidgetSettingsProps {
 }
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
+const EMPTY_WORKFLOWS = [];
 
 const isTaskDueToday = (task: KanbanTaskEntity): boolean => {
   if (!task.due_date) {
@@ -77,11 +80,27 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
   const checklistConfig = useMemo(() => normalizeChecklistConfig(config), [config]);
   const [newItemLabel, setNewItemLabel] = useState('');
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaceWidgets = useWorkspaceStore((state) => {
+    if (!activeWorkspaceId) {
+      return [];
+    }
+
+    return state.workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? [];
+  });
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
   const updateTask = useTaskStore((state) => state.updateTask);
+  const workflowDefinitionsById = useMemo(
+    () => createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets),
+    [workspaceWidgets, workspaceWorkflows],
+  );
+  const workflowSources = useMemo(
+    () => ({ workflowDefinitionsById }),
+    [workflowDefinitionsById],
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -106,7 +125,7 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
 
   const totalItems = checklistConfig.items.length + todayTasks.length;
   const completedItems = checklistConfig.items.filter((item) => item.completed).length
-    + todayTasks.filter((task) => isTaskCompleted(task)).length;
+    + todayTasks.filter((task) => isTaskCompletedWithSources(task, workflowSources)).length;
   const completionRatio = totalItems > 0 ? completedItems / totalItems : 0;
 
   const updateItems = (
@@ -247,8 +266,8 @@ export const ChecklistWidget: React.FC<ChecklistWidgetProps> = ({
                   Due Today
                 </div>
                 {todayTasks.map((task) => {
-                  const completed = isTaskCompleted(task);
-                  const canToggleCompleted = canToggleTaskCompletion(task);
+                  const completed = isTaskCompletedWithSources(task, workflowSources);
+                  const canToggleCompleted = canToggleTaskCompletionWithSources(task, workflowSources);
                   return (
                     <div
                       key={task.id}

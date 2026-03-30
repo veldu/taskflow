@@ -40,6 +40,9 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   [`frontend/src/store/workspaceAIOperations.ts`](../../frontend/src/store/workspaceAIOperations.ts).
 - En kanban, si `config.workflowId` apunta a un workflow reutilizable, el board pasa a ser consumidor de ese workflow:
   las columnas visibles se hidratan desde el workflow compartido y deben tratarse como read-only en la UI del board.
+- En esa situación, `config.columns` y `config.columnOrder` deben tratarse como mirror de compatibilidad y persistencia,
+  no como fuente primaria para render o filtros.
+  La fuente de verdad reactiva es el workflow canónico en `useWorkflowStore`.
 - En kanban compartido, pensar el board como una vista: workflow = ciclo de vida, task type = clasificación, board = subconjunto visible.
   Si se usa `config.taskTypeIds`, las creaciones desde ese board deberían heredar un tipo válido por defecto para no generar tareas invisibles en su propia vista.
 - Si hay edición estructural de workflows reutilizables en frontend, preferir el widget `workflow_builder` como fuente de edición.
@@ -52,6 +55,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Backend decide la recolocación en el workflow destino y frontend no debe intentar conservar o remapear automáticamente el estado previo entre workflows distintos.
 - Si una tarea usa un workflow con modo `workflow_terminal`, no persistir ni interpretar `completed` como flag manual desde frontend.
   Backend debe sincronizarlo con el estado actual y la UI debe tratar el toggle como derivado/read-only.
+- Si una vista necesita resolver color/nombre/estado/completion de tareas, preferir una definición de workflow derivada desde stores canónicos (`useWorkflowStore` y boards simples vivos del workspace).
+  Usar el snapshot `task.workflow` solo como fallback cuando no exista una definición actual en memoria.
 - Si un kanban consume un workflow reutilizable, no dejar que ese board redefina reglas de completion del workflow compartido.
   Para shared workflows, la semántica de `completed` debe salir de los estados del workflow, no de `Widget.config.completionMode`.
 

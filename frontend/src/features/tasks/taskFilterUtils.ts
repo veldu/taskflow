@@ -1,5 +1,6 @@
 import type { TaskDateFilter, TaskEntity, TaskFilterConfig, TaskSortMode } from '../../types/widget';
-import { isTaskCompleted } from './taskWorkflowUtils';
+import type { TaskWorkflowSources } from '../workflows/workflowDefinition';
+import { getWorkflowStateForTask, isTaskCompletedWithSources } from './taskWorkflowUtils';
 
 export const createDefaultTaskFilters = (): TaskFilterConfig => ({
   workflowIds: [],
@@ -69,6 +70,7 @@ const matchesDateFilter = (task: TaskEntity, dateFilter: TaskDateFilter): boolea
 export const applyTaskFilters = (
   tasks: TaskEntity[],
   filters: TaskFilterConfig,
+  workflowSources?: TaskWorkflowSources,
 ): TaskEntity[] => tasks.filter((task) => {
   if (filters.workflowIds.length > 0 && !filters.workflowIds.includes(task.workflow_id)) {
     return false;
@@ -78,7 +80,7 @@ export const applyTaskFilters = (
     return false;
   }
 
-  const currentState = task.workflow.columns[task.current_state_id] ?? task.workflow.columns[task.column_id];
+  const currentState = getWorkflowStateForTask(task, workflowSources);
 
   if (filters.stateTypes.length > 0 && (!currentState || !filters.stateTypes.includes(currentState.kind))) {
     return false;
@@ -95,11 +97,11 @@ export const applyTaskFilters = (
     }
   }
 
-  if (filters.completion === 'open' && isTaskCompleted(task)) {
+  if (filters.completion === 'open' && isTaskCompletedWithSources(task, workflowSources)) {
     return false;
   }
 
-  if (filters.completion === 'completed' && !isTaskCompleted(task)) {
+  if (filters.completion === 'completed' && !isTaskCompletedWithSources(task, workflowSources)) {
     return false;
   }
 

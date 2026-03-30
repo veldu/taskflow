@@ -10,9 +10,13 @@ import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalize
 import {
   canToggleTaskCompletionForDefinition,
   isTaskCompletedForDefinition,
-  type TaskWorkflowDefinition,
 } from '../tasks/taskWorkflowUtils';
 import { buildKanbanConfigFromWorkflow } from '../workflows/workflowPresentation';
+import {
+  getBoardWorkflowDefinition,
+  getResolvedBoardWorkflowId,
+  selectTasksForBoard,
+} from '../workflows/workflowDefinition';
 import { useKanbanStore } from '../../store/useKanbanStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useTaskTypeStore } from '../../store/useTaskTypeStore';
@@ -32,13 +36,53 @@ interface KanbanWidgetProps {
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
-const getResolvedBoardWorkflowId = (widgetId: string, boardConfig: KanbanWidgetConfig): string =>
-  boardConfig.workflowId?.trim() || widgetId;
 
 const getReusableWorkflowCompletionMode = (
   workflow: WorkflowEntity | null,
 ): KanbanWidgetConfig['completionMode'] =>
   workflow?.states.some((state) => state.category === 'done') ? 'workflow_terminal' : 'manual';
+
+const hasSameLinkedWorkflowProjection = (
+  currentConfig: KanbanWidgetConfig,
+  nextConfig: KanbanWidgetConfig,
+): boolean => {
+  if (currentConfig.workflowId !== nextConfig.workflowId) {
+    return false;
+  }
+
+  if (currentConfig.columnOrder.length !== nextConfig.columnOrder.length) {
+    return false;
+  }
+
+  for (let index = 0; index < currentConfig.columnOrder.length; index += 1) {
+    if (currentConfig.columnOrder[index] !== nextConfig.columnOrder[index]) {
+      return false;
+    }
+  }
+
+  const currentColumnIds = Object.keys(currentConfig.columns);
+  const nextColumnIds = Object.keys(nextConfig.columns);
+  if (currentColumnIds.length !== nextColumnIds.length) {
+    return false;
+  }
+
+  for (const columnId of nextColumnIds) {
+    const currentColumn = currentConfig.columns[columnId];
+    const nextColumn = nextConfig.columns[columnId];
+    if (!currentColumn || !nextColumn) {
+      return false;
+    }
+    if (
+      currentColumn.title !== nextColumn.title
+      || currentColumn.color !== nextColumn.color
+      || currentColumn.kind !== nextColumn.kind
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
 
 export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   widgetId,
@@ -74,7 +118,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
   const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const loadKanbanTasks = useKanbanStore((state) => state.loadKanbanTasks);
   const createKanbanTask = useKanbanStore((state) => state.createKanbanTask);
   const updateKanbanTask = useKanbanStore((state) => state.updateKanbanTask);
   const moveKanbanTask = useKanbanStore((state) => state.moveKanbanTask);
@@ -106,17 +149,9 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     () => Object.fromEntries(workspaceTaskTypes.map((taskType) => [taskType.id, taskType])),
     [workspaceTaskTypes],
   );
-  const allWorkflowTasks = useMemo(
-    () => workspaceTasks.filter((task) => task.workflow_id === boardWorkflowId),
-    [boardWorkflowId, workspaceTasks],
-  );
   const kanbanTasks = useMemo(
-    () => (
-      selectedBoardTaskTypeIds.length === 0
-        ? allWorkflowTasks
-        : allWorkflowTasks.filter((task) => task.task_type_id !== null && selectedBoardTaskTypeIds.includes(task.task_type_id))
-    ),
-    [allWorkflowTasks, selectedBoardTaskTypeIds],
+    () => selectTasksForBoard(workspaceTasks, boardWorkflowId, selectedBoardTaskTypeIds),
+    [boardWorkflowId, selectedBoardTaskTypeIds, workspaceTasks],
   );
   const workflowSourceItems = useMemo<DropdownSelectItem[]>(() => ([
     {
@@ -159,6 +194,19 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   }, [boardConfig]);
 
   useEffect(() => {
+    if (!selectedReusableWorkflow) {
+      return;
+    }
+
+    const syncedConfig = buildKanbanConfigFromWorkflow(selectedReusableWorkflow, boardConfigRef.current);
+    if (hasSameLinkedWorkflowProjection(boardConfigRef.current, syncedConfig)) {
+      return;
+    }
+
+    commitConfig(() => syncedConfig);
+  }, [selectedReusableWorkflow]);
+
+  useEffect(() => {
     if (!activeWorkspaceId) {
       return;
     }
@@ -166,10 +214,6 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     void loadWorkspaceTaskTypes(activeWorkspaceId);
     void loadWorkspaceWorkflows(activeWorkspaceId);
   }, [activeWorkspaceId, loadWorkspaceTaskTypes, loadWorkspaceTasks, loadWorkspaceWorkflows]);
-
-  useEffect(() => {
-    void loadKanbanTasks(widgetId, true);
-  }, [boardWorkflowId, boardConfig.taskTypeIds, loadKanbanTasks, widgetId]);
 
   useEffect(() => {
     const mergedTagCatalog = mergeKanbanTags(
@@ -315,11 +359,13 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     void updateKanbanTask(taskId, widgetId, { title });
   };
 
-  const taskWorkflowDefinition: TaskWorkflowDefinition = {
-    columns: boardConfig.columns,
-    columnOrder: boardConfig.columnOrder,
-    completionMode: effectiveCompletionMode ?? 'manual',
-  };
+  const taskWorkflowDefinition = useMemo(
+    () => getBoardWorkflowDefinition(widgetId, {
+      ...boardConfig,
+      completionMode: effectiveCompletionMode ?? 'manual',
+    }, selectedReusableWorkflow),
+    [boardConfig, effectiveCompletionMode, selectedReusableWorkflow, widgetId],
+  );
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
     if (!canToggleTaskCompletionForDefinition(taskWorkflowDefinition)) {
@@ -443,7 +489,14 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     void moveKanbanTask(String(activeData.taskId), widgetId, targetColumnId, targetIndex);
   };
 
-  const orderedColumns = getOrderedKanbanColumns(boardConfig);
+  const orderedColumns = useMemo(
+    () => getOrderedKanbanColumns({
+      ...boardConfig,
+      columns: taskWorkflowDefinition.columns,
+      columnOrder: taskWorkflowDefinition.columnOrder,
+    }),
+    [boardConfig, taskWorkflowDefinition.columns, taskWorkflowDefinition.columnOrder],
+  );
   const tasksByColumn = groupTasksByColumn(orderedColumns, kanbanTasks);
   if (renderSettings) {
     return (
