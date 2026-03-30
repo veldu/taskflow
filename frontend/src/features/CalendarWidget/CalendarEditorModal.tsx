@@ -1,11 +1,12 @@
+import { useEffect, useState } from 'react';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import type {
   EventEntity,
   TaskScheduleBlockEntity,
   TaskTimeEntryEntity,
 } from '../../types/temporal';
-import { getCalendarRange, formatLocalDateTime } from './calendarUtils';
-import { fromDateTimeLocal, toDateTimeLocal } from './calendarHelpers';
+import { getCalendarRange, formatLocalDateKey, formatLocalDateTime } from './calendarUtils';
+import { fromDateTimeLocal, toDateInput, toDateTimeLocal } from './calendarHelpers';
 import type { CalendarEditorState } from './calendarTypes';
 
 type CalendarEditorModalProps = {
@@ -120,6 +121,60 @@ export const CalendarEditorModal = ({
         ? editorState.block?.all_day ?? false
         : false;
 
+  const toAllDayDateInput = (value: string): string => formatLocalDateKey(new Date(value));
+  const buildAllDayRange = (dateValue: string): { startsAt: string; endsAt: string } => {
+    const day = new Date(`${dateValue}T00:00:00`);
+    const end = new Date(day);
+    end.setHours(23, 59, 0, 0);
+    return {
+      startsAt: formatLocalDateTime(day),
+      endsAt: formatLocalDateTime(end),
+    };
+  };
+  const addOneHourToDateTimeLocal = (value: string): string => {
+    const next = new Date(fromDateTimeLocal(value));
+    next.setHours(next.getHours() + 1);
+    return toDateTimeLocal(formatLocalDateTime(next));
+  };
+  const ensureEndAfterStart = (startValue: string, endValue: string): string => {
+    if (new Date(fromDateTimeLocal(endValue)) > new Date(fromDateTimeLocal(startValue))) {
+      return endValue;
+    }
+    return addOneHourToDateTimeLocal(startValue);
+  };
+
+  const [draftTitle, setDraftTitle] = useState(isCreate ? editorState.title : editorState.event?.title ?? '');
+  const [draftTaskId, setDraftTaskId] = useState(
+    isCreate
+      ? editorState.taskId
+      : itemType === 'block'
+        ? editorState.block?.task_id ?? ''
+        : itemType === 'time_entry'
+          ? editorState.entry?.task_id ?? ''
+          : '',
+  );
+  const [draftAllDay, setDraftAllDay] = useState(allDay);
+  const [draftDate, setDraftDate] = useState(toAllDayDateInput(startsAt));
+  const [draftStart, setDraftStart] = useState(toDateTimeLocal(startsAt));
+  const [draftEnd, setDraftEnd] = useState(toDateTimeLocal(endsAt));
+
+  useEffect(() => {
+    setDraftTitle(isCreate ? editorState.title : editorState.itemType === 'event' ? editorState.event?.title ?? '' : '');
+    setDraftTaskId(
+      isCreate
+        ? editorState.taskId
+        : editorState.itemType === 'block'
+          ? editorState.block?.task_id ?? ''
+          : editorState.itemType === 'time_entry'
+            ? editorState.entry?.task_id ?? ''
+            : '',
+    );
+    setDraftAllDay(allDay);
+    setDraftDate(toAllDayDateInput(startsAt));
+    setDraftStart(toDateTimeLocal(startsAt));
+    setDraftEnd(toDateTimeLocal(endsAt));
+  }, [allDay, editorState, endsAt, isCreate, startsAt]);
+
   const refreshCurrentRange = async () => {
     const range = getCalendarRange(calendarConfig.view, calendarConfig.focusDate);
     await onRefreshVisibleRange(range);
@@ -139,20 +194,23 @@ export const CalendarEditorModal = ({
   };
 
   const handleSave = async () => {
-    const startInput = document.getElementById('calendar-editor-start') as HTMLInputElement | null;
-    const endInput = document.getElementById('calendar-editor-end') as HTMLInputElement | null;
-    const allDayInput = document.getElementById('calendar-editor-all-day') as HTMLInputElement | null;
-    const startsAtValue = startInput?.value ? fromDateTimeLocal(startInput.value) : startsAt;
-    const endsAtValue = endInput?.value ? fromDateTimeLocal(endInput.value) : endsAt;
+    const usesAllDayDate = itemType !== 'time_entry' && draftAllDay;
+    const normalizedEnd = itemType === 'time_entry' ? draftEnd : ensureEndAfterStart(draftStart, draftEnd);
+    const startsAtValue = usesAllDayDate
+      ? buildAllDayRange(draftDate).startsAt
+      : fromDateTimeLocal(draftStart);
+    const endsAtValue = usesAllDayDate
+      ? buildAllDayRange(draftDate).endsAt
+      : fromDateTimeLocal(normalizedEnd);
 
     if (isCreate) {
       if (itemType === 'event') {
         await createEvent(activeWorkspaceId, {
-          title: editorState.title.trim() || 'New event',
+          title: draftTitle.trim() || 'New event',
           description: '',
           starts_at: startsAtValue,
           ends_at: endsAtValue,
-          all_day: allDayInput?.checked ?? false,
+          all_day: draftAllDay,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
           color: null,
           location: null,
@@ -160,16 +218,16 @@ export const CalendarEditorModal = ({
         });
       } else if (itemType === 'block') {
         await createScheduleBlock(activeWorkspaceId, {
-          taskId: editorState.taskId,
+          taskId: draftTaskId,
           starts_at: startsAtValue,
           ends_at: endsAtValue,
-          all_day: allDayInput?.checked ?? false,
+          all_day: draftAllDay,
           status: 'planned',
           source: 'manual',
         });
       } else {
         await createTimeEntry(activeWorkspaceId, {
-          taskId: editorState.taskId,
+          taskId: draftTaskId,
           started_at: startsAtValue,
           ended_at: endsAtValue,
           source: 'manual',
@@ -181,13 +239,13 @@ export const CalendarEditorModal = ({
       await updateEvent(activeWorkspaceId, editorState.event.id, {
         starts_at: startsAtValue,
         ends_at: endsAtValue,
-        all_day: allDayInput?.checked ?? false,
+        all_day: draftAllDay,
       });
     } else if (itemType === 'block' && editorState.block) {
       await updateScheduleBlock(activeWorkspaceId, editorState.block.id, {
         starts_at: startsAtValue,
         ends_at: endsAtValue,
-        all_day: allDayInput?.checked ?? false,
+        all_day: draftAllDay,
       });
     } else if (itemType === 'time_entry' && editorState.entry) {
       await updateTimeEntry(activeWorkspaceId, editorState.entry.id, {
@@ -229,12 +287,8 @@ export const CalendarEditorModal = ({
             <label className="space-y-2 sm:col-span-2">
               <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Title</span>
               <input
-                defaultValue={isCreate ? editorState.title : editorState.event?.title ?? ''}
-                onChange={(event) => {
-                  if (isCreate) {
-                    onEditorStateChange({ ...editorState, title: event.target.value });
-                  }
-                }}
+                value={draftTitle}
+                onChange={(event) => setDraftTitle(event.target.value)}
                 className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
               />
             </label>
@@ -244,12 +298,8 @@ export const CalendarEditorModal = ({
             <label className="space-y-2 sm:col-span-2">
               <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Task</span>
               <select
-                defaultValue={isCreate ? editorState.taskId : itemType === 'block' ? editorState.block?.task_id : editorState.entry?.task_id}
-                onChange={(event) => {
-                  if (isCreate && (editorState.itemType === 'block' || editorState.itemType === 'time_entry')) {
-                    onEditorStateChange({ ...editorState, taskId: event.target.value });
-                  }
-                }}
+                value={draftTaskId}
+                onChange={(event) => setDraftTaskId(event.target.value)}
                 disabled={!isCreate}
                 className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
               >
@@ -260,33 +310,66 @@ export const CalendarEditorModal = ({
             </label>
           ) : null}
 
-          <label className="space-y-2">
-            <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Starts</span>
-            <input
-              type="datetime-local"
-              id="calendar-editor-start"
-              defaultValue={toDateTimeLocal(startsAt)}
-              className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
-            />
-          </label>
-
-          {itemType !== 'time_entry' || isCreate || editorState.entry?.ended_at ? (
-            <label className="space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Ends</span>
+          {itemType !== 'time_entry' && draftAllDay ? (
+            <label className="space-y-2 sm:col-span-2">
+              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Date</span>
               <input
-                type="datetime-local"
-                id="calendar-editor-end"
-                defaultValue={toDateTimeLocal(endsAt)}
+                type="date"
+                id="calendar-editor-date"
+                value={draftDate || toDateInput(startsAt)}
+                onChange={(event) => setDraftDate(event.target.value)}
                 className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
               />
             </label>
-          ) : null}
+          ) : (
+            <>
+              <label className="space-y-2">
+                <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Starts</span>
+                <input
+                  type="datetime-local"
+                  id="calendar-editor-start"
+                  value={draftStart}
+                  onChange={(event) => {
+                    const nextStart = event.target.value;
+                    setDraftStart(nextStart);
+                    setDraftEnd(addOneHourToDateTimeLocal(nextStart));
+                  }}
+                  className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                />
+              </label>
+
+              {itemType !== 'time_entry' || isCreate || editorState.entry?.ended_at ? (
+                <label className="space-y-2">
+                  <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Ends</span>
+                  <input
+                    type="datetime-local"
+                    id="calendar-editor-end"
+                    value={ensureEndAfterStart(draftStart, draftEnd)}
+                    min={draftStart}
+                    onChange={(event) => setDraftEnd(ensureEndAfterStart(draftStart, event.target.value))}
+                    className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  />
+                </label>
+              ) : null}
+            </>
+          )}
 
           {itemType !== 'time_entry' ? (
             <label className="flex items-center gap-3 sm:col-span-2">
               <input
                 type="checkbox"
-                defaultChecked={allDay}
+                checked={draftAllDay}
+                onChange={(event) => {
+                  const nextAllDay = event.target.checked;
+                  setDraftAllDay(nextAllDay);
+                  if (nextAllDay) {
+                    setDraftDate(toAllDayDateInput(draftStart));
+                    return;
+                  }
+                  const nextStart = `${draftDate || toAllDayDateInput(startsAt)}T09:00`;
+                  setDraftStart(nextStart);
+                  setDraftEnd(addOneHourToDateTimeLocal(nextStart));
+                }}
                 id="calendar-editor-all-day"
               />
               <span className="text-sm text-[var(--text-primary)]">All day</span>

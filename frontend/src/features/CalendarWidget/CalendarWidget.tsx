@@ -588,8 +588,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       <section
         className="rounded-[1.6rem] border px-4 py-3"
         style={{
-          borderColor: 'rgba(255,255,255,0.08)',
-          background: 'linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03))',
+          borderColor: 'var(--surface-border)',
+          background: 'linear-gradient(180deg, var(--surface-1), var(--surface-2))',
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -599,8 +599,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               onClick={cycleView}
               className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.14em] text-[var(--text-primary)]"
               style={{
-                borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)',
-                background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)',
+                borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.36)',
+                background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
               }}
             >
               <CalendarDays size={14} />
@@ -619,7 +619,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             <button
               type="button"
               onClick={() => setFocusDate(shiftFocusDate(calendarConfig.view, calendarConfig.focusDate, -1))}
-              className="rounded-full border border-[rgba(255,255,255,0.1)] p-2 text-[var(--text-primary)]"
+              className="rounded-full border p-2 text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
               aria-label="Previous range"
             >
               <ChevronLeft size={16} />
@@ -634,7 +635,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             <button
               type="button"
               onClick={() => setFocusDate(shiftFocusDate(calendarConfig.view, calendarConfig.focusDate, 1))}
-              className="rounded-full border border-[rgba(255,255,255,0.1)] p-2 text-[var(--text-primary)]"
+              className="rounded-full border p-2 text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
               aria-label="Next range"
             >
               <ChevronRight size={16} />
@@ -643,12 +645,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               type="date"
               value={toDateInput(calendarConfig.focusDate)}
               onChange={(event) => setFocusDate(event.target.value || null)}
-              className="rounded-full border border-[rgba(255,255,255,0.1)] bg-transparent px-3 py-2 text-sm text-[var(--text-primary)]"
+              className="rounded-full border bg-transparent px-3 py-2 text-sm text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
             />
             <button
               type="button"
               onClick={() => openCreateEditor('event')}
-              className="inline-flex items-center gap-2 rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
             >
               <Plus size={14} />
               Event
@@ -656,14 +660,16 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             <button
               type="button"
               onClick={() => openCreateEditor('block')}
-              className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              className="rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
             >
               Plan Task
             </button>
             <button
               type="button"
               onClick={() => openCreateEditor('time_entry')}
-              className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              className="rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
             >
               Log Time
             </button>
@@ -678,8 +684,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               onClick={() => toggleLayer(layer)}
               className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
               style={{
-                borderColor: calendarConfig.visibleLayers.includes(layer) ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)' : 'rgba(255,255,255,0.12)',
-                background: calendarConfig.visibleLayers.includes(layer) ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)' : 'transparent',
+                borderColor: calendarConfig.visibleLayers.includes(layer)
+                  ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.36)'
+                  : 'var(--surface-border)',
+                background: calendarConfig.visibleLayers.includes(layer)
+                  ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)'
+                  : 'var(--surface-1)',
                 color: 'var(--text-primary)',
               }}
             >
@@ -689,7 +699,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
           <button
             type="button"
             onClick={() => onConfigChange({ ...calendarConfig, showWeekends: !calendarConfig.showWeekends })}
-            className="rounded-full border border-[rgba(255,255,255,0.12)] px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]"
+            className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]"
+            style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
           >
             {calendarConfig.showWeekends ? 'Hide weekends' : 'Show weekends'}
           </button>

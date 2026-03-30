@@ -35,7 +35,7 @@ export const CalendarMonthView = ({
     style={{
       gridTemplateColumns: `repeat(${monthColumnCount}, minmax(0, 1fr))`,
       borderColor: 'var(--surface-border)',
-      background: 'linear-gradient(180deg, var(--surface-1), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.04))',
+      background: 'linear-gradient(180deg, var(--surface-1), var(--surface-2))',
     }}
   >
     {days.map((day) => {
@@ -46,8 +46,8 @@ export const CalendarMonthView = ({
           .map((item) => ({
             key: `event-${item.id}`,
             label: item.title,
-            background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
-            borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
+            background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+            borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.28)',
             borderStyle: 'solid' as const,
             color: 'var(--text-primary)',
           })),
@@ -79,7 +79,7 @@ export const CalendarMonthView = ({
             background: item.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
             borderColor: item.completed ? 'rgba(16,185,129,0.24)' : 'rgba(239,68,68,0.32)',
             borderStyle: 'solid' as const,
-            color: item.completed ? 'var(--text-primary)' : 'rgb(254,202,202)',
+            color: 'var(--text-primary)',
           })),
       ];
       const isToday = dayKey === formatLocalDateKey(new Date());
@@ -100,8 +100,9 @@ export const CalendarMonthView = ({
             <span
               className="flex h-8 w-8 items-center justify-center rounded-full text-sm font-black"
               style={{
-                color: isToday ? 'white' : isCurrentMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
-                background: isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.88)' : 'transparent',
+                color: isCurrentMonth ? 'var(--text-primary)' : 'var(--text-secondary)',
+                background: isToday ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)' : 'transparent',
+                border: isToday ? '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)' : '1px solid transparent',
               }}
             >
               {day.getDate()}

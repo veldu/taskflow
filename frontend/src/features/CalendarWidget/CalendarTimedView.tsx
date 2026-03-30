@@ -72,9 +72,28 @@ const CalendarTimedItemCard = ({
   const cardLabel = layout.kind === 'event' ? 'Event' : layout.kind === 'block' ? 'Planned' : 'Tracked';
   const borderStyle = layout.kind === 'block' ? 'dashed' as const : 'solid' as const;
   const borderWidth = layout.kind === 'block' ? '1.5px' : '1px';
-  const background = layout.kind === 'block'
-    ? 'linear-gradient(180deg, rgba(245,158,11,0.12), rgba(15,23,42,0.6))'
-    : `linear-gradient(180deg, ${layout.color.replace('0.82', '0.28')}, rgba(15,23,42,0.92))`;
+  const borderColor = layout.kind === 'event'
+    ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)'
+    : layout.kind === 'block'
+      ? 'rgba(245,158,11,0.34)'
+      : 'rgba(16,185,129,0.36)';
+  const accentBackground = layout.kind === 'event'
+    ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.14)'
+    : layout.kind === 'block'
+      ? 'rgba(245,158,11,0.1)'
+      : 'rgba(16,185,129,0.12)';
+  const background = 'linear-gradient(180deg, var(--surface-1), var(--surface-2))';
+  const boxShadow = 'inset 0 1px 0 rgba(255,255,255,0.16), 0 14px 28px rgba(0,0,0,0.18)';
+  const labelColor = layout.kind === 'event'
+    ? 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))'
+    : layout.kind === 'block'
+      ? 'rgb(253,186,116)'
+      : 'rgb(110,231,183)';
+  const timeColor = layout.kind === 'event'
+    ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.86)'
+    : layout.kind === 'block'
+      ? 'rgba(253,230,138,0.88)'
+      : 'rgba(167,243,208,0.88)';
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `calendar-${layout.kind}-${layout.id}`,
@@ -116,16 +135,24 @@ const CalendarTimedItemCard = ({
   return (
     <div
       ref={setNodeRef}
-      className="group relative h-full rounded-[1rem] border shadow-[0_12px_30px_rgba(0,0,0,0.22)]"
+      className="group relative h-full overflow-hidden rounded-[1.1rem] border"
       style={{
-        borderColor: `${layout.color.replace('0.82', '0.95')}`,
+        borderColor,
         borderStyle,
         borderWidth,
         background,
         opacity: isDragging ? 0.24 : 1,
-        boxShadow: '0 12px 30px rgba(0,0,0,0.22)',
+        boxShadow,
       }}
     >
+      <div
+        className="pointer-events-none absolute inset-y-2 left-2 w-[3px] rounded-full"
+        style={{ background: labelColor, opacity: layout.kind === 'block' ? 0.5 : 0.9 }}
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-10"
+        style={{ background: `linear-gradient(180deg, ${accentBackground}, transparent)` }}
+      />
       {canAdjustRange ? (
         <button
           type="button"
@@ -139,20 +166,24 @@ const CalendarTimedItemCard = ({
               onEditorStateChange({ mode: 'edit', itemType: 'time_entry', entry: layout.item as TaskTimeEntryEntity });
             }
           }}
-          className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
+          className="flex h-full w-full flex-col rounded-[1.1rem] px-4 py-3 text-left"
           style={{ cursor: 'grab' }}
           {...listeners}
           {...attributes}
         >
-          <div className="mb-1 flex items-center justify-end gap-2 text-white/75">
-            <span className="text-[10px] font-black uppercase tracking-[0.12em]">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span
+              className="text-[10px] font-black uppercase tracking-[0.12em]"
+              style={{ color: labelColor }}
+            >
               {cardLabel}
             </span>
+            <span className="h-2 w-2 shrink-0 rounded-full border border-white/10" style={{ background: accentBackground }} />
           </div>
-          <div className="line-clamp-2 text-[12px] font-bold text-white">
+          <div className="line-clamp-3 text-[13px] font-semibold leading-5 text-[var(--text-primary)]">
             {layout.title}
           </div>
-          <div className="mt-auto text-[10px] font-semibold text-white/80">
+          <div className="mt-auto pt-3 text-[10px] font-black uppercase tracking-[0.08em]" style={{ color: timeColor }}>
             {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             {' - '}
             {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -162,11 +193,14 @@ const CalendarTimedItemCard = ({
         <button
           type="button"
           onClick={() => onEditorStateChange({ mode: 'edit', itemType: 'time_entry', entry: layout.item as TaskTimeEntryEntity })}
-          className="flex h-full w-full flex-col rounded-[1rem] px-3 py-2 text-left"
+          className="flex h-full w-full flex-col rounded-[1.1rem] px-4 py-3 text-left"
         >
-          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-white/75">Tracked</div>
-          <div className="mt-1 line-clamp-2 text-[12px] font-bold text-white">{layout.title}</div>
-          <div className="mt-auto text-[10px] font-semibold text-white/80">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-[0.16em]" style={{ color: labelColor }}>Tracked</span>
+            <span className="h-2 w-2 shrink-0 rounded-full border border-white/10" style={{ background: accentBackground }} />
+          </div>
+          <div className="line-clamp-3 text-[13px] font-semibold leading-5 text-[var(--text-primary)]">{layout.title}</div>
+          <div className="mt-auto pt-3 text-[10px] font-black uppercase tracking-[0.08em]" style={{ color: timeColor }}>
             {startsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             {' - '}
             {endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -272,7 +306,7 @@ export const CalendarTimedView = ({
         className="min-h-0 flex flex-1 flex-col overflow-hidden rounded-[1.5rem] border"
         style={{
           borderColor: 'var(--surface-border)',
-          background: 'linear-gradient(180deg, var(--surface-1), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.05))',
+          background: 'linear-gradient(180deg, var(--surface-1), var(--surface-2))',
         }}
       >
         <div
@@ -282,7 +316,7 @@ export const CalendarTimedView = ({
             paddingRight: scrollbarCompensation,
           }}
         >
-          <div className="border-r border-[rgba(255,255,255,0.06)]" style={{ height: DAY_HEADER_HEIGHT }} />
+          <div className="border-r" style={{ height: DAY_HEADER_HEIGHT, borderColor: 'var(--surface-border)' }} />
           {days.map((day) => {
             const dayKey = formatLocalDateKey(day);
             const isToday = dayKey === formatLocalDateKey(new Date());
@@ -290,10 +324,11 @@ export const CalendarTimedView = ({
             return (
               <div
                 key={`${dayKey}-header`}
-                className="flex flex-col border-r border-[rgba(255,255,255,0.06)] px-3 py-2"
+                className="flex flex-col border-r px-3 py-2"
                 style={{
                   height: DAY_HEADER_HEIGHT,
-                  background: isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' : 'transparent',
+                  borderColor: 'var(--surface-border)',
+                  background: isToday ? 'var(--surface-2)' : 'transparent',
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -307,8 +342,12 @@ export const CalendarTimedView = ({
                   </div>
                   {isToday ? (
                     <span
-                      className="rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white"
-                      style={{ background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)' }}
+                      className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+                      style={{
+                        borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)',
+                        background: 'var(--surface-3)',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
+                      }}
                     >
                       Today
                     </span>
@@ -319,8 +358,8 @@ export const CalendarTimedView = ({
           })}
 
           <div
-            className="border-r border-t border-[rgba(255,255,255,0.06)] px-3 py-3"
-            style={{ height: ALL_DAY_LANE_HEIGHT }}
+            className="border-r border-t px-3 py-3"
+            style={{ height: ALL_DAY_LANE_HEIGHT, borderColor: 'var(--surface-border)' }}
           >
             <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">All day</span>
           </div>
@@ -333,7 +372,7 @@ export const CalendarTimedView = ({
               background: deadline.completed ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.14)',
               borderColor: deadline.completed ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.34)',
               borderStyle: 'solid' as const,
-              color: deadline.completed ? 'var(--text-primary)' : 'rgb(254,202,202)',
+              color: 'var(--text-primary)',
             }));
             const allDayItems = [
               ...visibleEvents
@@ -342,9 +381,10 @@ export const CalendarTimedView = ({
                   key: `event-${event.id}`,
                   label: event.title,
                   onClick: () => onEditorStateChange({ mode: 'edit', itemType: 'event', event }),
-                  background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)',
-                  borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.26)',
+                  background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+                  borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.28)',
                   borderStyle: 'solid' as const,
+                  color: 'var(--text-primary)',
                 })),
               ...visibleScheduleBlocks
                 .filter((block) => getItemDayKey(block.starts_at) === dayKey && block.all_day)
@@ -355,6 +395,7 @@ export const CalendarTimedView = ({
                   background: 'rgba(245,158,11,0.1)',
                   borderColor: 'rgba(245,158,11,0.34)',
                   borderStyle: 'dashed' as const,
+                  color: 'var(--text-primary)',
                 })),
             ];
             const allDayLaneItems = [...deadlineItems, ...allDayItems];
@@ -364,8 +405,8 @@ export const CalendarTimedView = ({
             return (
               <div
                 key={`${dayKey}-all-day`}
-                className="relative border-r border-t border-[rgba(255,255,255,0.06)] px-2 py-2"
-                style={{ height: ALL_DAY_LANE_HEIGHT }}
+                className="relative border-r border-t px-2 py-2"
+                style={{ height: ALL_DAY_LANE_HEIGHT, borderColor: 'var(--surface-border)' }}
               >
                 <div className="flex h-full flex-wrap content-start items-start gap-1.5 overflow-hidden pr-10 pt-0.5">
                   {laneItems.length > 0 ? laneItems.map((item) => (
@@ -391,8 +432,8 @@ export const CalendarTimedView = ({
                       aria-label={`Add all-day item for ${dayKey}`}
                       className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-black text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                       style={{
-                        borderColor: 'rgba(255,255,255,0.12)',
-                        background: 'rgba(255,255,255,0.04)',
+                        borderColor: 'var(--surface-border)',
+                        background: 'var(--surface-1)',
                       }}
                     >
                       +
@@ -408,8 +449,8 @@ export const CalendarTimedView = ({
                       aria-label={`Show ${hiddenItemCount} more all-day items for ${dayKey}`}
                       className="absolute bottom-1 right-1 z-20 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                       style={{
-                        borderColor: expandedDeadlineDayKey === dayKey ? 'rgba(239,68,68,0.34)' : 'rgba(255,255,255,0.12)',
-                        background: expandedDeadlineDayKey === dayKey ? 'rgba(239,68,68,0.12)' : 'rgba(255,255,255,0.05)',
+                        borderColor: expandedDeadlineDayKey === dayKey ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)' : 'var(--surface-border)',
+                        background: expandedDeadlineDayKey === dayKey ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)' : 'var(--surface-1)',
                       }}
                     >
                       +{hiddenItemCount}
@@ -421,8 +462,9 @@ export const CalendarTimedView = ({
                     ref={expandedDeadlineRef}
                     className="absolute left-2 right-2 top-[calc(100%+8px)] z-40 rounded-[1rem] border p-2 shadow-[0_22px_40px_rgba(0,0,0,0.16)]"
                     style={{
-                      borderColor: 'rgba(239,68,68,0.24)',
-                      background: 'transparent',
+                      borderColor: 'var(--surface-border)',
+                      background: 'rgba(255,255,255,0.7)',
+                      backdropFilter: 'blur(10px)',
                     }}
                   >
                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -472,12 +514,15 @@ export const CalendarTimedView = ({
             className="grid"
             style={{ gridTemplateColumns: `${TIMELINE_GUTTER_WIDTH}px repeat(${days.length}, minmax(0, 1fr))` }}
           >
-            <div className="border-r border-t border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.02)]">
+            <div
+              className="border-r border-t bg-[rgba(255,255,255,0.02)]"
+              style={{ borderColor: 'var(--surface-border)' }}
+            >
               {HOURS.map((hour) => (
                 <div
                   key={hour}
-                  className="relative border-b border-[rgba(255,255,255,0.05)] px-3"
-                  style={{ height: HOUR_HEIGHT }}
+                  className="relative border-b px-3"
+                  style={{ height: HOUR_HEIGHT, borderColor: 'var(--surface-border)' }}
                 >
                   <span
                     className="absolute left-3 text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]"
@@ -562,8 +607,9 @@ export const CalendarTimedView = ({
               return (
                 <div
                   key={`${dayKey}-column`}
-                  className="relative border-r border-t border-[rgba(255,255,255,0.06)]"
+                  className="relative border-r border-t"
                   style={{
+                    borderColor: 'var(--surface-border)',
                     height: HOURS.length * HOUR_HEIGHT,
                     background: nowMarker.isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.05)' : 'transparent',
                   }}
@@ -578,10 +624,10 @@ export const CalendarTimedView = ({
                   }}
                 >
                   {HOURS.map((hour) => (
-                    <div key={hour} className="relative border-b border-[rgba(255,255,255,0.08)]" style={{ height: HOUR_HEIGHT }}>
+                    <div key={hour} className="relative border-b" style={{ height: HOUR_HEIGHT, borderColor: 'var(--surface-border)' }}>
                       <div
-                        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[rgba(255,255,255,0.06)]"
-                        style={{ top: HOUR_HEIGHT / 2 }}
+                        className="pointer-events-none absolute inset-x-0 border-t border-dashed"
+                        style={{ borderColor: 'rgba(127,127,127,0.22)', top: HOUR_HEIGHT / 2 }}
                       />
                     </div>
                   ))}
@@ -592,11 +638,11 @@ export const CalendarTimedView = ({
                     >
                       <div
                         className="absolute -left-1 top-[-4px] h-2 w-2 rounded-full"
-                        style={{ background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.95)' }}
+                        style={{ background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.95)' }}
                       />
                       <div
                         className="h-[2px] w-full"
-                        style={{ background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.95)' }}
+                        style={{ background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.95)' }}
                       />
                     </div>
                   ) : null}
@@ -611,30 +657,60 @@ export const CalendarTimedView = ({
                         height: dragPreviewLayout.height,
                       }}
                     >
-                        <div
-                          className="flex h-full flex-col rounded-[1rem] border-2 px-3 py-2 text-left shadow-[0_18px_38px_rgba(0,0,0,0.24)]"
-                          style={{
-                            borderColor: dragPreviewLayout.color.replace('0.82', '0.98'),
-                            borderStyle: dragPreviewLayout.kind === 'block' ? 'dashed' : 'solid',
-                            background: dragPreviewLayout.kind === 'block'
-                              ? 'linear-gradient(180deg, rgba(245,158,11,0.16), rgba(15,23,42,0.72))'
-                              : `linear-gradient(180deg, ${dragPreviewLayout.color.replace('0.82', '0.34')}, rgba(15,23,42,0.94))`,
-                          boxShadow: '0 0 0 2px rgba(255,255,255,0.12), 0 18px 38px rgba(0,0,0,0.24)',
+                      <div
+                        className="flex h-full flex-col rounded-[1.1rem] border px-4 py-3 text-left"
+                        style={{
+                          borderColor: dragPreviewLayout.kind === 'event'
+                            ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.52)'
+                            : dragPreviewLayout.kind === 'block'
+                              ? 'rgba(245,158,11,0.36)'
+                              : 'rgba(16,185,129,0.4)',
+                          borderStyle: dragPreviewLayout.kind === 'block' ? 'dashed' : 'solid',
+                          background: 'linear-gradient(180deg, var(--surface-1), var(--surface-2))',
+                          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 38px rgba(0,0,0,0.22)',
                         }}
                       >
-                        <div className="mb-1 flex items-center justify-end gap-2 text-white/75">
-                          <span className="text-[10px] font-black uppercase tracking-[0.12em]">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span
+                            className="text-[10px] font-black uppercase tracking-[0.12em]"
+                            style={{
+                              color: dragPreviewLayout.kind === 'event'
+                                ? 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))'
+                                : dragPreviewLayout.kind === 'block'
+                                  ? 'rgb(253,186,116)'
+                                  : 'rgb(110,231,183)',
+                            }}
+                          >
                             {dragPreviewLayout.kind === 'event'
                               ? 'Event'
                               : dragPreviewLayout.kind === 'block'
                                 ? 'Planned'
                                 : 'Tracked'}
                           </span>
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full border border-white/10"
+                            style={{
+                              background: dragPreviewLayout.kind === 'event'
+                                ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.14)'
+                                : dragPreviewLayout.kind === 'block'
+                                  ? 'rgba(245,158,11,0.12)'
+                                  : 'rgba(16,185,129,0.14)',
+                            }}
+                          />
                         </div>
-                        <div className="line-clamp-2 text-[12px] font-bold text-white">
+                        <div className="line-clamp-3 text-[13px] font-semibold leading-5 text-[var(--text-primary)]">
                           {dragPreviewLayout.title}
                         </div>
-                        <div className="mt-auto text-[10px] font-semibold text-white/80">
+                        <div
+                          className="mt-auto pt-3 text-[10px] font-black uppercase tracking-[0.08em]"
+                          style={{
+                            color: dragPreviewLayout.kind === 'event'
+                              ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.86)'
+                              : dragPreviewLayout.kind === 'block'
+                                ? 'rgba(253,230,138,0.88)'
+                                : 'rgba(167,243,208,0.88)',
+                          }}
+                        >
                           {new Date(dragPreviewLayout.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           {' - '}
                           {new Date(dragPreviewLayout.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -663,16 +739,18 @@ export const CalendarTimedView = ({
                         }}
                       >
                         <div
-                          className="group relative h-full rounded-[1rem] border shadow-[0_12px_30px_rgba(0,0,0,0.22)]"
+                          className="group relative h-full overflow-hidden rounded-[1.1rem] border"
                           style={{
-                            borderColor: `${layout.color.replace('0.82', '0.95')}`,
+                            borderColor: layout.kind === 'event'
+                              ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)'
+                              : layout.kind === 'block'
+                                ? 'rgba(245,158,11,0.34)'
+                                : 'rgba(16,185,129,0.36)',
                             borderStyle: layout.kind === 'block' ? 'dashed' : 'solid',
                             borderWidth: layout.kind === 'block' ? '1.5px' : '1px',
-                            background: layout.kind === 'block'
-                              ? 'linear-gradient(180deg, rgba(245,158,11,0.12), rgba(15,23,42,0.6))'
-                              : `linear-gradient(180deg, ${layout.color.replace('0.82', '0.28')}, rgba(15,23,42,0.92))`,
+                            background: 'linear-gradient(180deg, var(--surface-1), var(--surface-2))',
                             opacity: 1,
-                            boxShadow: '0 12px 30px rgba(0,0,0,0.22)',
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16), 0 14px 28px rgba(0,0,0,0.18)',
                           }}
                         >
                           <CalendarTimedItemCard
