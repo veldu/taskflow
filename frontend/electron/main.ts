@@ -1,12 +1,34 @@
 // frontend/electron/main.ts
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, nativeImage } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // En ESM, __dirname no existe, hay que construirlo:
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isMac = process.platform === 'darwin';
+app.setName('TaskFlow');
+
+function resolveAppBundleIconPath() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'taskflow.icns');
+  }
+
+  return path.resolve(__dirname, '../../resources/taskflow.icns');
+}
+
+function resolveDockIconPath() {
+  if (app.isPackaged) {
+    return resolveAppBundleIconPath();
+  }
+
+  return path.resolve(
+    __dirname,
+    '../public/taskflow-dock-dev.png',
+  );
+}
 
 function createWindow() {
+  const iconPath = resolveAppBundleIconPath();
   const win = new BrowserWindow({
     width: 1100,
     height: 700,
@@ -17,6 +39,7 @@ function createWindow() {
     visualEffectState: 'active',
     frame: false,                 // Quita la barra superior estándar
     titleBarStyle: 'hiddenInset', // Mantiene botones de cerrar pero integrados
+    ...(isMac ? {} : { icon: iconPath }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.ts'),
       nodeIntegration: false,
@@ -31,7 +54,17 @@ function createWindow() {
   win.webContents.openDevTools();
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  if (isMac) {
+    const icon = nativeImage.createFromPath(resolveDockIconPath());
+
+    if (!icon.isEmpty()) {
+      app.dock.setIcon(icon);
+    }
+  }
+
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
