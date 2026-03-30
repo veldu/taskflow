@@ -71,6 +71,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const createScheduleBlock = useCalendarStore((state) => state.createScheduleBlock);
   const updateScheduleBlock = useCalendarStore((state) => state.updateScheduleBlock);
   const deleteScheduleBlock = useCalendarStore((state) => state.deleteScheduleBlock);
+  const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
   const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
   const deleteTimeEntry = useCalendarStore((state) => state.deleteTimeEntry);
   const moveWidget = useWidgetStore((state) => state.moveWidget);
@@ -527,7 +528,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     });
   };
 
-  const openCreateEditor = (itemType: 'event' | 'block', startsAt?: string, endsAt?: string, allDay = false) => {
+  const openCreateEditor = (itemType: 'event' | 'block' | 'time_entry', startsAt?: string, endsAt?: string, allDay = false) => {
     const fallbackRange = getDefaultCreateRange();
     setEditorState({
       mode: 'create',
@@ -649,6 +650,13 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             >
               Plan Task
             </button>
+            <button
+              type="button"
+              onClick={() => openCreateEditor('time_entry')}
+              className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
+            >
+              Log Time
+            </button>
           </div>
         </div>
 
@@ -742,6 +750,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
         createScheduleBlock={createScheduleBlock}
         updateScheduleBlock={updateScheduleBlock}
         deleteScheduleBlock={deleteScheduleBlock}
+        createTimeEntry={createTimeEntry}
         updateTimeEntry={updateTimeEntry}
         deleteTimeEntry={deleteTimeEntry}
       />

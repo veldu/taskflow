@@ -163,3 +163,34 @@ async def test_serialize_initiative_derives_progress():
     assert payload["total_task_count"] == 2
     assert payload["completed_task_count"] == 1
     assert payload["status"] == "active"
+
+
+@pytest.mark.asyncio
+async def test_update_time_entry_normalizes_aware_datetime_when_closing_entry():
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo", tracked_minutes=0)
+    entry = TaskTimeEntry(
+        id="entry-1",
+        workspace_id="ws-1",
+        task_id="task-1",
+        started_at=datetime(2026, 3, 30, 16, 33, 24),
+        ended_at=None,
+        source="tracker",
+    )
+    session = _FakeSession(
+        tasks={"task-1": task},
+        time_entries={"entry-1": entry},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[entry]),
+        ],
+    )
+
+    result = await temporal_service.update_time_entry(
+        session,
+        "entry-1",
+        ended_at=datetime.fromisoformat("2026-03-30T16:40:00+00:00"),
+        ended_at_provided=True,
+    )
+
+    assert result.ended_at == datetime(2026, 3, 30, 16, 40, 0)
+    assert task.tracked_minutes == 6

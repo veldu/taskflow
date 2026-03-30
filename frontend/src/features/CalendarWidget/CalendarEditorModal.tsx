@@ -49,6 +49,17 @@ type CalendarEditorModalProps = {
     }>,
   ) => Promise<TaskScheduleBlockEntity>;
   deleteScheduleBlock: (workspaceId: string, blockId: string) => Promise<void>;
+  createTimeEntry: (
+    workspaceId: string,
+    payload: {
+      taskId: string;
+      started_at: string;
+      ended_at?: string | null;
+      source: 'tracker' | 'manual';
+      notes?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ) => Promise<TaskTimeEntryEntity>;
   updateTimeEntry: (
     workspaceId: string,
     entryId: string,
@@ -77,6 +88,7 @@ export const CalendarEditorModal = ({
   createScheduleBlock,
   updateScheduleBlock,
   deleteScheduleBlock,
+  createTimeEntry,
   updateTimeEntry,
   deleteTimeEntry,
 }: CalendarEditorModalProps) => {
@@ -146,7 +158,7 @@ export const CalendarEditorModal = ({
           location: null,
           status: 'confirmed',
         });
-      } else {
+      } else if (itemType === 'block') {
         await createScheduleBlock(activeWorkspaceId, {
           taskId: editorState.taskId,
           starts_at: startsAtValue,
@@ -154,6 +166,15 @@ export const CalendarEditorModal = ({
           all_day: allDayInput?.checked ?? false,
           status: 'planned',
           source: 'manual',
+        });
+      } else {
+        await createTimeEntry(activeWorkspaceId, {
+          taskId: editorState.taskId,
+          started_at: startsAtValue,
+          ended_at: endsAtValue,
+          source: 'manual',
+          notes: '',
+          metadata: {},
         });
       }
     } else if (itemType === 'event' && editorState.event) {
@@ -225,7 +246,7 @@ export const CalendarEditorModal = ({
               <select
                 defaultValue={isCreate ? editorState.taskId : itemType === 'block' ? editorState.block?.task_id : editorState.entry?.task_id}
                 onChange={(event) => {
-                  if (isCreate && editorState.itemType === 'block') {
+                  if (isCreate && (editorState.itemType === 'block' || editorState.itemType === 'time_entry')) {
                     onEditorStateChange({ ...editorState, taskId: event.target.value });
                   }
                 }}

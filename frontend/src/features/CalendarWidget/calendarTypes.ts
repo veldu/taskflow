@@ -9,7 +9,7 @@ export type CalendarEditorState =
   | null
   | {
     mode: 'create';
-    itemType: 'event' | 'block';
+    itemType: 'event' | 'block' | 'time_entry';
     startsAt: string;
     endsAt: string;
     allDay: boolean;

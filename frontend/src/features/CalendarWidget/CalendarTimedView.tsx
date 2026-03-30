@@ -41,7 +41,7 @@ type CalendarTimedViewProps = {
   timedGridRef: RefObject<HTMLDivElement>;
   timedScrollViewportRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
-  onOpenCreateEditor: (itemType: 'event' | 'block', startsAt?: string, endsAt?: string, allDay?: boolean) => void;
+  onOpenCreateEditor: (itemType: 'event' | 'block' | 'time_entry', startsAt?: string, endsAt?: string, allDay?: boolean) => void;
   onEditorStateChange: Dispatch<SetStateAction<CalendarEditorState>>;
   onDragInteractionChange: Dispatch<SetStateAction<CalendarDragInteractionState>>;
   onMovePointerDown: (payload: CalendarMovePointerDownPayload) => void;

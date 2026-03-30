@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import and_, or_
@@ -29,6 +29,16 @@ async def _maybe_flush(session: AsyncSession) -> None:
 def _validate_time_window(starts_at: datetime, ends_at: datetime) -> None:
     if ends_at <= starts_at:
         raise ValueError("La fecha de fin debe ser posterior al inicio.")
+
+
+def _normalize_datetime(value: Optional[datetime]) -> Optional[datetime]:
+    if value is None:
+        return None
+
+    if value.tzinfo is not None and value.utcoffset() is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+    return value
 
 
 def _normalize_title(value: str, field_name: str) -> str:
@@ -247,6 +257,8 @@ async def create_event(
     location: Optional[str],
     status: str,
 ) -> Event:
+    starts_at = _normalize_datetime(starts_at)
+    ends_at = _normalize_datetime(ends_at)
     _validate_time_window(starts_at, ends_at)
     if status not in EVENT_STATUSES:
         raise ValueError("Estado de evento no válido.")
@@ -287,18 +299,20 @@ async def update_event(
     status: Optional[str] = None,
 ) -> Event:
     event = await get_event_or_raise(session, event_id)
-    next_starts_at = starts_at or event.starts_at
-    next_ends_at = ends_at or event.ends_at
+    normalized_starts_at = _normalize_datetime(starts_at)
+    normalized_ends_at = _normalize_datetime(ends_at)
+    next_starts_at = normalized_starts_at or event.starts_at
+    next_ends_at = normalized_ends_at or event.ends_at
     _validate_time_window(next_starts_at, next_ends_at)
 
     if title is not None:
         event.title = _normalize_title(title, "title")
     if description is not None:
         event.description = description
-    if starts_at is not None:
-        event.starts_at = starts_at
-    if ends_at is not None:
-        event.ends_at = ends_at
+    if normalized_starts_at is not None:
+        event.starts_at = normalized_starts_at
+    if normalized_ends_at is not None:
+        event.ends_at = normalized_ends_at
     if all_day is not None:
         event.all_day = all_day
     if timezone is not None:
@@ -336,6 +350,8 @@ async def create_time_entry(
     notes: str,
     metadata: Dict[str, Any],
 ) -> TaskTimeEntry:
+    started_at = _normalize_datetime(started_at)
+    ended_at = _normalize_datetime(ended_at)
     task = await get_task_for_workspace(session, workspace_id, task_id)
     if source not in TIME_ENTRY_SOURCES:
         raise ValueError("Source de entrada de tiempo no válido.")
@@ -394,8 +410,10 @@ async def update_time_entry(
     metadata: Optional[Dict[str, Any]] = None,
 ) -> TaskTimeEntry:
     entry = await get_time_entry_or_raise(session, entry_id)
-    next_started_at = started_at or entry.started_at
-    next_ended_at = ended_at if ended_at_provided else entry.ended_at
+    normalized_starts_at = _normalize_datetime(started_at)
+    normalized_ended_at = _normalize_datetime(ended_at)
+    next_started_at = normalized_starts_at or entry.started_at
+    next_ended_at = normalized_ended_at if ended_at_provided else entry.ended_at
     if source is not None and source not in TIME_ENTRY_SOURCES:
         raise ValueError("Source de entrada de tiempo no válido.")
     if next_ended_at is not None:
@@ -408,10 +426,10 @@ async def update_time_entry(
         exclude_entry_id=entry.id,
     )
 
-    if started_at is not None:
-        entry.started_at = started_at
+    if normalized_starts_at is not None:
+        entry.started_at = normalized_starts_at
     if ended_at_provided:
-        entry.ended_at = ended_at
+        entry.ended_at = normalized_ended_at
     if source is not None:
         entry.source = source
     if notes is not None:
@@ -447,6 +465,8 @@ async def create_schedule_block(
     status: str,
     source: str,
 ) -> TaskScheduleBlock:
+    starts_at = _normalize_datetime(starts_at)
+    ends_at = _normalize_datetime(ends_at)
     task = await get_task_for_workspace(session, workspace_id, task_id)
     _validate_time_window(starts_at, ends_at)
     if status not in SCHEDULE_BLOCK_STATUSES:
@@ -483,18 +503,20 @@ async def update_schedule_block(
     source: Optional[str] = None,
 ) -> TaskScheduleBlock:
     block = await get_schedule_block_or_raise(session, block_id)
-    next_starts_at = starts_at or block.starts_at
-    next_ends_at = ends_at or block.ends_at
+    normalized_starts_at = _normalize_datetime(starts_at)
+    normalized_ends_at = _normalize_datetime(ends_at)
+    next_starts_at = normalized_starts_at or block.starts_at
+    next_ends_at = normalized_ends_at or block.ends_at
     _validate_time_window(next_starts_at, next_ends_at)
     if status is not None and status not in SCHEDULE_BLOCK_STATUSES:
         raise ValueError("Estado de bloque planificado no válido.")
     if source is not None and source not in SCHEDULE_BLOCK_SOURCES:
         raise ValueError("Source de bloque planificado no válido.")
 
-    if starts_at is not None:
-        block.starts_at = starts_at
-    if ends_at is not None:
-        block.ends_at = ends_at
+    if normalized_starts_at is not None:
+        block.starts_at = normalized_starts_at
+    if normalized_ends_at is not None:
+        block.ends_at = normalized_ends_at
     if all_day is not None:
         block.all_day = all_day
     if status is not None:

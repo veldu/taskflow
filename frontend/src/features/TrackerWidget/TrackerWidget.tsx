@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pause, Play, Square, TimerReset } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import type { TaskEntity, TrackerWidgetConfig } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -9,11 +9,7 @@ import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
-import {
-  formatMinutesAsHoursAndMinutes,
-  parseHoursMinutesToMinutes,
-  splitMinutesForInputs,
-} from '../../lib/taskTime';
+import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
 
 interface TrackerWidgetProps {
   widgetId: string;
@@ -38,8 +34,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
   const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
 
-  const [manualHours, setManualHours] = useState('0');
-  const [manualMinutes, setManualMinutes] = useState('15');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -111,7 +105,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     });
   };
 
-  const handlePauseOrStop = async () => {
+  const handlePause = async () => {
     if (!activeWorkspaceId || !activeTimeEntry) {
       return;
     }
@@ -119,31 +113,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     await updateTimeEntry(activeWorkspaceId, activeTimeEntry.id, {
       ended_at: new Date().toISOString(),
     });
-  };
-
-  const handleManualLog = async () => {
-    if (!activeWorkspaceId || !activeTask) {
-      return;
-    }
-
-    const parsedMinutes = parseHoursMinutesToMinutes(manualHours, manualMinutes);
-    if (parsedMinutes === null || parsedMinutes <= 0) {
-      return;
-    }
-
-    const endsAt = new Date();
-    const startsAt = new Date(endsAt.getTime() - parsedMinutes * 60_000);
-    await createTimeEntry(activeWorkspaceId, {
-      taskId: activeTask.id,
-      started_at: startsAt.toISOString(),
-      ended_at: endsAt.toISOString(),
-      source: 'manual',
-      notes: '',
-      metadata: {},
-    });
-    const resetInputs = splitMinutesForInputs(15);
-    setManualHours(resetInputs.hours);
-    setManualMinutes(resetInputs.minutes);
   };
 
   return (
@@ -200,27 +169,17 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
           >
             <Play size={16} />
-            Start
+            {trackerActiveTaskId ? 'Start / Resume' : 'Start'}
           </button>
           <button
             type="button"
-            onClick={() => void handlePauseOrStop()}
+            onClick={() => void handlePause()}
             disabled={!activeTimeEntry}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
             style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
           >
             <Pause size={16} />
             Pause
-          </button>
-          <button
-            type="button"
-            onClick={() => void handlePauseOrStop()}
-            disabled={!activeTimeEntry}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
-          >
-            <Square size={16} />
-            Stop
           </button>
         </div>
       </section>
@@ -275,57 +234,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
         </div>
       </section>
 
-      <section
-        className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-      >
-        <div className="mb-3">
-          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-            Manual Log
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Creates a real time entry using an explicit start and end range.
-          </p>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-          <label className="space-y-2">
-            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              Hours
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={manualHours}
-              onChange={(event) => setManualHours(event.target.value)}
-              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
-            />
-          </label>
-          <label className="space-y-2">
-            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              Minutes
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="5"
-              value={manualMinutes}
-              onChange={(event) => setManualMinutes(event.target.value)}
-              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void handleManualLog()}
-            disabled={!activeTask}
-            className="inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
-          >
-            <TimerReset size={16} />
-            Log Time
-          </button>
-        </div>
-      </section>
     </div>
   );
 };

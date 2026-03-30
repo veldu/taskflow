@@ -63,6 +63,8 @@ La UI trabaja con:
 - El tracker ya no debe modelar la sesión real sólo en `useWorkspaceUIStore`.
   La fuente de verdad es el backend mediante `TaskTimeEntry` abierto.
   `useWorkspaceUIStore` solo conserva el foco de tarea seleccionado.
+- El `tracker` debe centrarse en tiempo vivo (`start / pause / resume`) sobre una tarea enfocada.
+  El alta o corrección manual de tiempo histórico pertenece al calendario/editor temporal, no al tracker.
 - `TaskType` ya es entidad real de frontend. El modal global de tarea edita `task_type_id` y los kanban pueden usar `config.taskTypeIds` como filtro de vista.
 - `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
 - El calendario nuevo consume snapshot agregado por rango visible.
@@ -70,6 +72,8 @@ La UI trabaja con:
 - Matiz importante del patrón reactivo:
   el snapshot temporal sigue siendo la base para `events`, `schedule_blocks` y `time_entries`,
   pero los metadatos vivos de tarea que se muestran encima de ese snapshot (`title`, `initiative`, deadlines visibles) deben reconciliarse con `useTaskStore` para reflejar ediciones al instante.
+- El calendario ya soporta también el registro manual de `TaskTimeEntry` desde su editor.
+  Si el usuario quiere imputar tiempo histórico o ajustar una franja manualmente, dirigir ese flujo al calendario en vez de reintroducir inputs de duración sin contexto temporal.
 - En la práctica actual, el kanban se está moviendo hacia "vista de tareas" y no "dueño del dominio":
   puede apuntar a un workflow local o reutilizable y además filtrar qué subconjunto de tareas muestra por tipo.
 - Fase 1 del patrón reactivo canónico ya está en marcha:

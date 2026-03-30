@@ -29,6 +29,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Si una vista depende de snapshot temporal (`calendar`, tracker persistente, timeline de tarea), reutilizar `useCalendarStore` como caché por `workspace + rango`.
 - En vistas temporales, distinguir entre datos temporales canónicos y metadatos vivos de tarea.
   `events`, `schedule_blocks` y `time_entries` salen del snapshot temporal; pero si la UI muestra `task_title`, `initiative` o deadlines de tareas, reconciliarlos con `useTaskStore` antes de renderizar para que las ediciones de tarea se reflejen sin recargar el rango.
+- No duplicar UX de imputación manual de tiempo entre widgets.
+  `Tracker` sirve para sesiones vivas; el log manual y la edición histórica de `TaskTimeEntry` pertenecen al calendario.
 - El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
 - No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
   Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.

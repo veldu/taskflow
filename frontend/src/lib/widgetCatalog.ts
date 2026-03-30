@@ -57,7 +57,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Focus on one active task, run a timer and log time quickly.',
     icon: Timer,
     defaultWidth: 420,
-    defaultHeight: 725
+    defaultHeight: 615
   },
   {
     type: 'calendar',
