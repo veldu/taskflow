@@ -33,8 +33,10 @@ export const MainLayout = () => {
   const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank'> | null>(null);
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
+  const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const viewportCenterRef = useRef<{ x: number; y: number } | null>({ x: 500, y: 400 });
+  const aiInputBarRestoreRef = useRef(false);
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -170,6 +172,25 @@ export const MainLayout = () => {
     await addWidget(widgetType, getViewportCenter() ?? undefined);
   };
 
+  const handleOpenWidgetSelector = useCallback(() => {
+    aiInputBarRestoreRef.current = isAIInputBarVisible;
+    if (isAIInputBarVisible) {
+      setIsAIInputBarVisible(false);
+    }
+    setIsWidgetSelectorOpen(true);
+  }, [isAIInputBarVisible]);
+
+  const handleCloseWidgetSelector = useCallback(() => {
+    setIsWidgetSelectorOpen(false);
+  }, []);
+
+  const handleWidgetSelectorExitComplete = useCallback(() => {
+    if (aiInputBarRestoreRef.current) {
+      setIsAIInputBarVisible(true);
+    }
+    aiInputBarRestoreRef.current = false;
+  }, []);
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-transparent font-sans">
       <motion.div
@@ -186,7 +207,9 @@ export const MainLayout = () => {
         <TitleBar
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-          onAddWidget={() => setIsWidgetSelectorOpen(true)}
+          onAddWidget={handleOpenWidgetSelector}
+          isAIInputBarVisible={isAIInputBarVisible}
+          onToggleAIInputBar={() => setIsAIInputBarVisible((current) => !current)}
           onGoHome={handleOpenHome}
           onOpenSettings={() => setIsSettingsOpen(true)}
           isHomeActive={appView === 'home'}
@@ -246,6 +269,7 @@ export const MainLayout = () => {
           {appView === 'workspace' ? (
             <AIInputBar
               isSidebarOpen={isSidebarOpen}
+              isVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
               onSubmit={submitPrompt}
             />
           ) : null}
@@ -286,8 +310,9 @@ export const MainLayout = () => {
 
       <WidgetSelectorModal
         isOpen={isWidgetSelectorOpen}
-        onClose={() => setIsWidgetSelectorOpen(false)}
+        onClose={handleCloseWidgetSelector}
         onSelect={handleAddWidget}
+        onExitComplete={handleWidgetSelectorExitComplete}
       />
 
       <SettingsModal

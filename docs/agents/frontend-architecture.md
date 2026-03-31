@@ -20,6 +20,8 @@ La UI trabaja con:
   `home` como launcher de arranque
   y
   `workspace` como canvas operativo.
+- La `AIInputBar` del workspace ya es colapsable desde `TitleBar`.
+  Si se abre un overlay modal que la solaparía visualmente, puede ocultarse temporalmente y restaurarse al cerrar respetando el estado manual previo del usuario.
 - `home` no es un workspace ni un pseudo-widget:
   es una vista de shell para abrir, buscar y crear espacios.
 - La navegación a Home no debe borrar por defecto el `activeWorkspaceId`.

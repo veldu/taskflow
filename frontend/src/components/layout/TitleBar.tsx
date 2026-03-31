@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useEffect, useRef, useState } from "react";
-import { House, Minus, PanelLeft, Palette, Plus, Settings } from "lucide-react";
+import { House, Minus, PanelBottom, PanelLeft, Palette, Plus, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
@@ -21,6 +21,8 @@ interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   onAddWidget: () => void;
+  isAIInputBarVisible?: boolean;
+  onToggleAIInputBar?: () => void;
   onGoHome?: () => void;
   onOpenSettings?: () => void;
   isHomeActive?: boolean;
@@ -32,6 +34,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isSidebarOpen,
   onToggleSidebar,
   onAddWidget,
+  isAIInputBarVisible = true,
+  onToggleAIInputBar,
   onGoHome,
   onOpenSettings,
   isHomeActive = false,
@@ -242,6 +246,15 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               isActive={isSidebarOpen}
             >
               <PanelLeft size={14} strokeWidth={2} />
+            </GlassIconButton>
+          ) : null}
+
+          {showWorkspaceActions && onToggleAIInputBar ? (
+            <GlassIconButton
+              onClick={onToggleAIInputBar}
+              isActive={isAIInputBarVisible}
+            >
+              <PanelBottom size={14} strokeWidth={2} />
             </GlassIconButton>
           ) : null}
         </div>
