@@ -10,6 +10,22 @@ interface WidgetSelectorModalProps {
   onSelect: (widgetType: string) => void;
 }
 
+const homeSurfaceStyles = {
+  panel: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.44)',
+    boxShadow: '0 10px 28px -18px rgba(15,23,42,0.18)',
+  },
+  panelStrong: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)',
+  },
+  badge: {
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
+    border: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)',
+  },
+} as const;
+
 const widgetSectionDefinitions = [
   {
     id: 'essential',
@@ -87,8 +103,8 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
             exit={{ opacity: 0 }}
             className="pointer-events-none absolute inset-0"
             style={{
-              backdropFilter: 'blur(34px) saturate(145%) contrast(0.92)',
-              WebkitBackdropFilter: 'blur(34px) saturate(145%) contrast(0.92)',
+              backdropFilter: 'blur(50px) saturate(0.7) brightness(0.85)',
+              WebkitBackdropFilter: 'blur(50px) saturate(0.7) brightness(0.85)',
             }}
           />
 
@@ -99,18 +115,9 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
             onClick={onClose}
             className="absolute inset-0 cursor-pointer"
             style={{
-              background:
-                'linear-gradient(180deg, rgba(248,248,246,0.2), rgba(248,248,246,0.14))',
-              backdropFilter: 'blur(28px) brightness(0.98)',
-              WebkitBackdropFilter: 'blur(28px) brightness(0.98)',
-            }}
-          />
-
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 35%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1), transparent 58%)',
+              backgroundColor: 'rgba(0, 0, 0, 0.2)',
+              backgroundImage:
+                'linear-gradient(180deg, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.04), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.01))',
             }}
           />
 
@@ -144,7 +151,10 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
                         <h2 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--text-secondary)] opacity-80">
                           {section.title}
                         </h2>
-                        <div className="h-[1px] flex-1 bg-[var(--text-secondary)] opacity-10" />
+                        <div
+                          className="h-[1px] flex-1"
+                          style={{ background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
+                        />
                       </div>
 
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -156,9 +166,16 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
                               key={widget.type}
                               type="button"
                               onClick={() => onSelect(widget.type)}
-                              className="group flex min-h-[140px] w-full flex-col items-start gap-3 rounded-[24px] border border-white/40 bg-white/50 p-5 text-left shadow-[0_4px_24px_-8px_rgba(0,0,0,0.05)] backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-white/70 hover:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.1)]"
+                              className="group flex min-h-[140px] w-full flex-col items-start gap-3 rounded-[24px] border p-5 text-left backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
+                              style={{
+                                ...homeSurfaceStyles.panel,
+                                boxShadow: '0 28px 56px -28px rgba(15,23,42,0.4), 0 14px 26px -18px rgba(15,23,42,0.22)',
+                              }}
                             >
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-white/80 shadow-sm transition-transform duration-300 group-hover:scale-110">
+                              <div
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] transition-transform duration-300 group-hover:scale-110"
+                                style={homeSurfaceStyles.panelStrong}
+                              >
                                 <Icon size={18} className="text-[var(--text-primary)]" />
                               </div>
 
@@ -180,12 +197,12 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
               </div>
             </div>
 
-            <div className="pointer-events-auto absolute bottom-8 left-1/2 flex w-full max-w-[560px] -translate-x-1/2 justify-center px-6">
+            <div className="pointer-events-auto absolute bottom-8 left-1/2 flex w-full -translate-x-1/2 justify-center px-6">
               <LiquidContainer
-                className="flex h-auto min-h-[48px] w-full flex-shrink-0 rounded-[24px] border border-white/50 bg-white/80 shadow-[0_8px_32px_-8px_rgba(0,0,0,0.15)] backdrop-blur-xl transition-shadow focus-within:shadow-[0_8px_32px_-8px_rgba(0,0,0,0.25)]"
-                contentClassName="flex h-full w-full items-center gap-3 px-5 py-[12px]"
+                className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
+                contentClassName="w-full h-full px-5 py-[12px] flex items-center gap-3"
               >
-                <Search size={16} className="shrink-0 text-[var(--text-secondary)]" />
+                <Search size={15} className="shrink-0 text-[var(--text-secondary)]" />
                 <input
                   ref={searchInputRef}
                   value={searchQuery}
@@ -193,7 +210,10 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
                   placeholder="Search widgets..."
                   className="w-full border-none bg-transparent text-[14px] font-medium text-[var(--text-primary)] outline-none placeholder-[var(--text-secondary)] focus:ring-0"
                 />
-                <span className="shrink-0 rounded-full bg-[var(--text-secondary)]/10 px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] opacity-60">
+                <span
+                  className="shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                  style={homeSurfaceStyles.badge}
+                >
                   {resultCount}
                 </span>
               </LiquidContainer>
@@ -207,8 +227,14 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
 
 const EmptyState = ({ query }: { query: string }) => (
   <div className="flex min-h-[300px] items-center justify-center">
-    <div className="flex w-full max-w-[420px] flex-col items-center rounded-[24px] border border-white/40 bg-white/40 px-6 py-10 text-center shadow-sm backdrop-blur-md">
-      <div className="flex h-12 w-12 items-center justify-center rounded-[16px] bg-white/60 shadow-sm">
+    <div
+      className="flex w-full max-w-[420px] flex-col items-center rounded-[24px] border px-6 py-10 text-center backdrop-blur-md"
+      style={homeSurfaceStyles.panel}
+    >
+      <div
+        className="flex h-12 w-12 items-center justify-center rounded-[16px]"
+        style={homeSurfaceStyles.panelStrong}
+      >
         <Search size={20} className="text-[var(--text-primary)] opacity-50" />
       </div>
       <h3 className="mt-5 text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
