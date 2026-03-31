@@ -51,7 +51,7 @@ export const MinimizedWidgetRail: React.FC<MinimizedWidgetRailProps> = ({
             return (
               <div key={widget.id} className="group relative flex items-center">
                 <div
-                  className="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-black tracking-[0.12em] opacity-0 shadow-[0_12px_32px_rgba(15,23,42,0.18)] backdrop-blur-xl transition duration-200 group-hover:-translate-x-1 group-hover:opacity-100 group-focus-within:-translate-x-1 group-focus-within:opacity-100"
+                  className="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full border px-3 py-1 text-[11px] font-black tracking-[0.12em] opacity-0 backdrop-blur-xl transition duration-200 group-hover:-translate-x-1 group-hover:opacity-100 group-focus-within:-translate-x-1 group-focus-within:opacity-100"
                   style={{
                     borderColor: 'var(--surface-border)',
                     background: 'var(--surface-1)',
@@ -63,7 +63,7 @@ export const MinimizedWidgetRail: React.FC<MinimizedWidgetRailProps> = ({
                 <button
                   type="button"
                   onClick={() => onRestoreWidget(widget.id)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] text-[var(--text-secondary)] shadow-[0_10px_26px_rgba(15,23,42,0.16)] transition duration-200 hover:-translate-x-0.5 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] hover:text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] text-[var(--text-secondary)] transition duration-200 hover:-translate-x-0.5 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] hover:text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)]"
                   title={widget.name}
                   aria-label={`Restore ${widget.name}`}
                 >
