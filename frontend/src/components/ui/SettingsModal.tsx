@@ -9,7 +9,6 @@ import {
   MonitorCog,
   Paintbrush,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
@@ -798,7 +797,7 @@ const WorkspacePanel = ({
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('profile');
   const [draftSettings, setDraftSettings] = useState<AppSettings>(() => cloneSettings(settings));
 
@@ -810,7 +809,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     const frame = window.requestAnimationFrame(() => {
       setDraftSettings(cloneSettings(settings));
       setActiveSection('profile');
-      closeButtonRef.current?.focus();
+      modalRef.current?.focus();
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -878,11 +877,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           />
 
           <motion.div
+            ref={modalRef}
             initial={{ opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0"
+            tabIndex={-1}
+            className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0 outline-none"
           >
             <LiquidContainer
               className="h-full min-h-0 rounded-[28px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
@@ -894,7 +895,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               }}
             >
               <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--border-color)] px-4 py-4">
-                <div className="mb-4 flex items-start justify-between gap-3 px-2 pt-2">
+                <div className="mb-4 px-2 pt-2">
                   <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[var(--text-secondary)]">
                       TaskFlow
@@ -906,16 +907,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       Global app and user preferences.
                     </p>
                   </div>
-
-                  <button
-                    ref={closeButtonRef}
-                    type="button"
-                    onClick={onClose}
-                    className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
-                    aria-label="Close settings"
-                  >
-                    <X size={16} strokeWidth={2.4} />
-                  </button>
                 </div>
 
                 <nav className="settings-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-3 pr-2">
