@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -10,18 +10,24 @@ import { TaskListToolbar } from './TaskListToolbar';
 import { useTaskListViewModel } from './useTaskListViewModel';
 
 interface TaskListWidgetProps {
-  widgetId: string;
   config?: unknown;
   onConfigChange: (config: TaskListWidgetConfig) => void;
 }
 
-export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widgetId, config, onConfigChange }) => {
+const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
+
+export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfigChange }) => {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const activeWorkspaceIdFromStore = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceInitiatives = useInitiativeStore((state) =>
-    activeWorkspaceIdFromStore ? (state.initiativesByWorkspace[activeWorkspaceIdFromStore] ?? []) : [],
+    activeWorkspaceIdFromStore
+      ? (state.initiativesByWorkspace[activeWorkspaceIdFromStore] ?? EMPTY_INITIATIVES)
+      : EMPTY_INITIATIVES,
   );
-  const initiativeLabelById = new Map(workspaceInitiatives.map((initiative) => [initiative.id, initiative.title]));
+  const initiativeLabelById = useMemo(
+    () => new Map(workspaceInitiatives.map((initiative) => [initiative.id, initiative.title])),
+    [workspaceInitiatives],
+  );
   const {
     activeWorkspaceId,
     activeFilterChips,
@@ -31,7 +37,6 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
     clearWidgetFilters,
     createDestinationOptions,
     createTitle,
-    createWorkflowContext,
     exactStateOptions,
     filteredCreateTaskTypeId,
     filteredTasks,
@@ -88,7 +93,6 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
         canCreateTask={canCreateTask}
         createDestinationOptions={createDestinationOptions}
         createTitle={createTitle}
-        createWorkflowContext={createWorkflowContext}
         filteredCreateTaskTypeId={filteredCreateTaskTypeId}
         onCreate={handleCreateTask}
         onCreateTitleChange={setCreateTitle}
@@ -101,6 +105,25 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
 
       <TaskListToolbar
         activeWidgetFilterCount={activeWidgetFilterCount}
+        filterPanel={isFilterPanelOpen ? (
+          <TaskListFilterPanel
+            filters={taskListConfig.filters}
+            onClearWidgetFilters={clearWidgetFilters}
+            onSetCompletion={(completion) => updateFilters({ completion })}
+            onSetDate={(date) => updateFilters({ date })}
+            onSetExactState={setExactStateFilter}
+            onToggleStateType={toggleStateTypeFilter}
+            onToggleTag={toggleTagFilter}
+            onToggleTaskType={toggleTaskTypeFilter}
+            onToggleWorkflow={toggleWorkflowFilter}
+            exactStateOptions={exactStateOptions}
+            selectedWorkflowId={selectedWorkflowId}
+            stateTypeOptions={stateTypeOptions}
+            tagOptions={tagOptions}
+            taskTypeOptions={taskTypeOptions}
+            workflowOptions={workflowOptions}
+          />
+        ) : null}
         hasAnyActiveFilters={hasAnyActiveFilters}
         isFilterPanelOpen={isFilterPanelOpen}
         onClearFilters={clearAllFilters}
@@ -111,26 +134,6 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
         taskCount={filteredTasks.length}
         taskSearchQuery={taskSearchQuery}
       />
-
-      {isFilterPanelOpen ? (
-        <TaskListFilterPanel
-          filters={taskListConfig.filters}
-          onClearWidgetFilters={clearWidgetFilters}
-          onSetCompletion={(completion) => updateFilters({ completion })}
-          onSetDate={(date) => updateFilters({ date })}
-          onSetExactState={setExactStateFilter}
-          onToggleStateType={toggleStateTypeFilter}
-          onToggleTag={toggleTagFilter}
-          onToggleTaskType={toggleTaskTypeFilter}
-          onToggleWorkflow={toggleWorkflowFilter}
-          exactStateOptions={exactStateOptions}
-          selectedWorkflowId={selectedWorkflowId}
-          stateTypeOptions={stateTypeOptions}
-          tagOptions={tagOptions}
-          taskTypeOptions={taskTypeOptions}
-          workflowOptions={workflowOptions}
-        />
-      ) : null}
 
       <TaskListActiveChips chips={activeFilterChips} />
 

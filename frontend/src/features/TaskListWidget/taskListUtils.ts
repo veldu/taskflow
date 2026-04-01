@@ -69,6 +69,13 @@ export type DueDateMeta = {
   label: string;
 };
 
+export type StateCategoryMeta = {
+  backgroundColor: string;
+  borderColor: string;
+  color: string;
+  label: string;
+};
+
 export const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
   version: 4,
   filters: createDefaultTaskFilters(),
@@ -98,6 +105,29 @@ export const STATE_TYPE_LABELS: Record<WorkflowStateCategory, string> = {
   active: 'Active',
   done: 'Done',
   cancelled: 'Cancelled',
+};
+
+const STATE_CATEGORY_ACCENTS: Record<WorkflowStateCategory, Omit<StateCategoryMeta, 'label'>> = {
+  pending: {
+    color: 'rgb(251, 191, 36)',
+    borderColor: 'rgba(245,158,11,0.28)',
+    backgroundColor: 'rgba(245,158,11,0.12)',
+  },
+  active: {
+    color: 'rgb(96, 165, 250)',
+    borderColor: 'rgba(59,130,246,0.28)',
+    backgroundColor: 'rgba(59,130,246,0.12)',
+  },
+  done: {
+    color: 'rgb(74, 222, 128)',
+    borderColor: 'rgba(34,197,94,0.3)',
+    backgroundColor: 'rgba(34,197,94,0.12)',
+  },
+  cancelled: {
+    color: 'rgb(248, 113, 113)',
+    borderColor: 'rgba(239,68,68,0.28)',
+    backgroundColor: 'rgba(239,68,68,0.12)',
+  },
 };
 
 export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfig => {
@@ -195,6 +225,17 @@ export const getStateColor = (
 ): string =>
   getWorkflowStateForTask(task, workflowSources)?.color ?? '#94a3b8';
 
+export const getStateCategoryMeta = (
+  task: KanbanTaskEntity,
+  workflowSources?: TaskWorkflowSources,
+): StateCategoryMeta => {
+  const category = getWorkflowStateForTask(task, workflowSources)?.kind ?? 'pending';
+  return {
+    label: STATE_TYPE_LABELS[category],
+    ...STATE_CATEGORY_ACCENTS[category],
+  };
+};
+
 export const toggleArrayValue = <T extends string>(values: T[], value: T): T[] =>
   values.includes(value)
     ? values.filter((item) => item !== value)
@@ -232,13 +273,40 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
 
   const targetDate = new Date(year, month - 1, day);
   const daysUntilDue = Math.floor((targetDate.getTime() - todayDate.getTime()) / 86_400_000);
+  const shortDate = targetDate.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+  const weekdayDate = targetDate.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 
-  if (daysUntilDue <= 0) {
+  if (daysUntilDue < 0) {
     return {
-      color: 'rgb(var(--accent-r), var(--accent-g), var(--accent-b))',
-      borderColor: 'rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.9)',
-      backgroundColor: 'var(--accent-soft-bg)',
-      label: targetDate.toLocaleDateString(),
+      color: 'rgb(248, 113, 113)',
+      borderColor: 'rgba(239,68,68,0.3)',
+      backgroundColor: 'rgba(239,68,68,0.12)',
+      label: `Overdue · ${shortDate}`,
+    };
+  }
+
+  if (daysUntilDue === 0) {
+    return {
+      color: 'rgb(248, 113, 113)',
+      borderColor: 'rgba(239,68,68,0.3)',
+      backgroundColor: 'rgba(239,68,68,0.12)',
+      label: 'Due today',
+    };
+  }
+
+  if (daysUntilDue <= 6) {
+    return {
+      color: 'rgb(251, 191, 36)',
+      borderColor: 'rgba(245,158,11,0.28)',
+      backgroundColor: 'rgba(245,158,11,0.12)',
+      label: daysUntilDue === 1 ? 'Due tomorrow' : `Due ${weekdayDate}`,
     };
   }
 
@@ -246,7 +314,7 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
     color: 'var(--text-secondary)',
     borderColor: 'rgba(255,255,255,0.14)',
     backgroundColor: 'rgba(255,255,255,0.06)',
-    label: targetDate.toLocaleDateString(),
+    label: `Due ${shortDate}`,
   };
 };
 

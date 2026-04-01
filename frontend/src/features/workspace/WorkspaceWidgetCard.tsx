@@ -72,7 +72,6 @@ const renderWidgetContent = (
   if (widget.type === 'task_list') {
     return (
       <TaskListWidget
-        widgetId={widget.id}
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
       />

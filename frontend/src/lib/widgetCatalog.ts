@@ -49,7 +49,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Browse the same tasks in a compact list with quick state changes.',
     icon: Rows3,
     defaultWidth: 720,
-    defaultHeight: 620
+    defaultHeight: 820
   },
   {
     type: 'tracker',

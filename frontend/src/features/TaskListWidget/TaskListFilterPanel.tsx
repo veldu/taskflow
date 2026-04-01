@@ -1,6 +1,7 @@
 import React from 'react';
 import { FacetDropdown } from '../../components/ui/FacetDropdown';
 import type { TaskListWidgetConfig } from '../../types/widget';
+import { cn } from '../../lib/utils';
 import type {
   StateTypeOption,
   TagOption,
@@ -15,6 +16,7 @@ interface StateOption {
 }
 
 interface TaskListFilterPanelProps {
+  className?: string;
   filters: TaskListWidgetConfig['filters'];
   onClearWidgetFilters: () => void;
   onSetCompletion: (value: TaskListWidgetConfig['filters']['completion']) => void;
@@ -38,7 +40,8 @@ type ToggleChipOption = {
   color?: string;
 };
 
-const SEGMENT_BUTTON_CLASS = 'rounded-full border px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.12em] transition';
+const SEGMENT_BUTTON_CLASS = 'rounded-full border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition';
+const SECTION_CLASS = 'rounded-[1.2rem] border p-3.5';
 
 const renderToggleSection = (
   title: string,
@@ -51,7 +54,13 @@ const renderToggleSection = (
   }
 
   return (
-    <div>
+    <div
+      className={SECTION_CLASS}
+      style={{
+        borderColor: 'rgba(255,255,255,0.07)',
+        background: 'rgba(255,255,255,0.035)',
+      }}
+    >
       <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
         {title}
       </p>
@@ -87,6 +96,7 @@ const renderToggleSection = (
 };
 
 export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
+  className,
   filters,
   onClearWidgetFilters,
   onSetCompletion,
@@ -119,30 +129,46 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
 
   return (
     <div
-      className="rounded-[1.35rem] border px-3 py-3"
-      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+      className={cn('rounded-[1.7rem] border p-4 shadow-[0_24px_80px_rgba(0,0,0,0.32)] backdrop-blur-2xl', className)}
+      style={{
+        borderColor: 'rgba(255,255,255,0.08)',
+        background: 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.028))',
+        WebkitBackdropFilter: 'blur(var(--app-glass-blur, 20px))',
+        backdropFilter: 'blur(var(--app-glass-blur, 20px))',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
+      }}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Advanced Filters
+            Refine View
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Persisted filters for this widget only.
+            Saved filters for this task list.
           </p>
         </div>
         <button
           type="button"
           onClick={onClearWidgetFilters}
-          className="rounded-xl border border-[rgba(255,255,255,0.12)] px-3 py-2 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+          className="rounded-[1rem] border px-3 py-2 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+          style={{
+            borderColor: 'rgba(255,255,255,0.12)',
+            background: 'rgba(255,255,255,0.03)',
+          }}
         >
           Clear all
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
         <div className="space-y-4">
-          <div>
+          <div
+            className={SECTION_CLASS}
+            style={{
+              borderColor: 'rgba(255,255,255,0.07)',
+              background: 'rgba(255,255,255,0.035)',
+            }}
+          >
             <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
               Completion
             </p>
@@ -168,7 +194,13 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
             </div>
           </div>
 
-          <div>
+          <div
+            className={SECTION_CLASS}
+            style={{
+              borderColor: 'rgba(255,255,255,0.07)',
+              background: 'rgba(255,255,255,0.035)',
+            }}
+          >
             <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
               Date
             </p>
@@ -203,25 +235,39 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
         </div>
 
         <div className="space-y-4">
-          <FacetDropdown
-            label="Workflows"
-            selectionMode="multiple"
-            emptyLabel="All workflows"
-            items={workflowOptions}
-            selectedIds={filters.workflowIds}
-            onToggle={onToggleWorkflow}
-          />
+          <div
+            className={SECTION_CLASS}
+            style={{
+              borderColor: 'rgba(255,255,255,0.07)',
+              background: 'rgba(255,255,255,0.035)',
+            }}
+          >
+            <FacetDropdown
+              label="Workflows"
+              selectionMode="multiple"
+              emptyLabel="All workflows"
+              items={workflowOptions}
+              selectedIds={filters.workflowIds}
+              onToggle={onToggleWorkflow}
+            />
+          </div>
 
           {filters.workflowIds.length === 0 ? (
-            <div>
+            <div
+              className={SECTION_CLASS}
+              style={{
+                borderColor: 'rgba(255,255,255,0.07)',
+                background: 'rgba(255,255,255,0.035)',
+              }}
+            >
               <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                 Exact State
               </p>
               <div
                 className="rounded-xl border px-3 py-2 text-sm text-[var(--text-secondary)]"
                 style={{
-                  borderColor: 'var(--surface-border)',
-                  background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 88%, var(--text-primary) 12%)',
+                  borderColor: 'rgba(255,255,255,0.07)',
+                  background: 'rgba(255,255,255,0.03)',
                 }}
               >
                 Select one workflow first.
@@ -230,36 +276,60 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
           ) : null}
 
           {selectedWorkflowId ? (
-            <FacetDropdown
-              label="Exact State"
-              emptyLabel={exactStateOptions.length > 0 ? 'All exact states' : 'No states in this workflow'}
-              items={exactStateOptions}
-              selectedId={filters.stateId}
-              onSelect={onSetExactState}
-            />
+            <div
+              className={SECTION_CLASS}
+              style={{
+                borderColor: 'rgba(255,255,255,0.07)',
+                background: 'rgba(255,255,255,0.035)',
+              }}
+            >
+              <FacetDropdown
+                label="Exact State"
+                emptyLabel={exactStateOptions.length > 0 ? 'All exact states' : 'No states in this workflow'}
+                items={exactStateOptions}
+                selectedId={filters.stateId}
+                onSelect={onSetExactState}
+              />
+            </div>
           ) : null}
 
-          <FacetDropdown
-            label="Task Types"
-            selectionMode="multiple"
-            emptyLabel="All task types"
-            items={taskTypeOptions.map((taskType) => ({
-              id: taskType.id,
-              label: taskType.label,
-              color: taskType.color,
-            }))}
-            selectedIds={filters.taskTypeIds}
-            onToggle={onToggleTaskType}
-          />
+          <div
+            className={SECTION_CLASS}
+            style={{
+              borderColor: 'rgba(255,255,255,0.07)',
+              background: 'rgba(255,255,255,0.035)',
+            }}
+          >
+            <FacetDropdown
+              label="Task Types"
+              selectionMode="multiple"
+              emptyLabel="All task types"
+              items={taskTypeOptions.map((taskType) => ({
+                id: taskType.id,
+                label: taskType.label,
+                color: taskType.color,
+              }))}
+              selectedIds={filters.taskTypeIds}
+              onToggle={onToggleTaskType}
+            />
+          </div>
 
-          <FacetDropdown
-            label="Tags"
-            selectionMode="multiple"
-            emptyLabel="All tags"
-            items={tagOptions}
-            selectedIds={filters.tagIds}
-            onToggle={onToggleTag}
-          />
+          <div
+            className={SECTION_CLASS}
+            style={{
+              borderColor: 'rgba(255,255,255,0.07)',
+              background: 'rgba(255,255,255,0.035)',
+            }}
+          >
+            <FacetDropdown
+              label="Tags"
+              selectionMode="multiple"
+              emptyLabel="All tags"
+              items={tagOptions}
+              selectedIds={filters.tagIds}
+              onToggle={onToggleTag}
+            />
+          </div>
         </div>
       </div>
     </div>

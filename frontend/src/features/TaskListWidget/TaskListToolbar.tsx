@@ -5,10 +5,11 @@ import type { TaskListWidgetConfig } from '../../types/widget';
 import { cn } from '../../lib/utils';
 
 const CONTROL_LABEL_SPACER = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] opacity-0 select-none';
-const CONTROL_LABEL_VISIBLE = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
+const CONTROL_LABEL_VISIBLE = 'block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
 
 interface TaskListToolbarProps {
   activeWidgetFilterCount: number;
+  filterPanel?: React.ReactNode;
   hasAnyActiveFilters: boolean;
   isFilterPanelOpen: boolean;
   onClearFilters: () => void;
@@ -22,6 +23,7 @@ interface TaskListToolbarProps {
 
 export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
   activeWidgetFilterCount,
+  filterPanel,
   hasAnyActiveFilters,
   isFilterPanelOpen,
   onClearFilters,
@@ -47,12 +49,21 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
 
   return (
     <div
-      className="rounded-[1.35rem] border px-3 py-3"
-      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+      className="rounded-[1.45rem] border px-3.5 py-3"
+      style={{
+        borderColor: 'var(--surface-border)',
+        background: 'linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02))',
+      }}
     >
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[240px] flex-1">
-          <span className={CONTROL_LABEL_VISIBLE}>Sort</span>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <span className={CONTROL_LABEL_VISIBLE}>Search</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+          {taskCount} tasks
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-2.5">
+        <div className="min-w-[300px] flex-[1.5]">
           <label className="relative block">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
             <input
@@ -60,14 +71,17 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
               value={taskSearchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search tasks in workspace"
-              className="w-full rounded-xl border py-2 pl-9 pr-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
-              style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)' }}
+              className="w-full rounded-[1rem] border py-2.5 pl-9 pr-3 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+              style={{
+                borderColor: 'rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.04)',
+              }}
             />
           </label>
         </div>
 
         <FacetDropdown
-          className="w-[190px] shrink-0"
+          className="w-[170px] shrink-0"
           label=""
           emptyLabel="Sort tasks"
           items={sortOptions}
@@ -80,13 +94,13 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
           }}
         />
 
-        <div>
+        <div className="relative shrink-0">
           <span className={CONTROL_LABEL_SPACER}>Filters</span>
           <button
             type="button"
             onClick={onToggleFilters}
             className={cn(
-              'inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold text-[var(--text-primary)] transition',
+              'inline-flex items-center gap-2 rounded-[1rem] border px-3 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition',
               isFilterPanelOpen ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]' : '',
             )}
             style={{
@@ -101,6 +115,13 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
             <SlidersHorizontal size={14} />
             Filters
             {activeWidgetFilterCount > 0 ? (
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ background: 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' }}
+                aria-hidden="true"
+              />
+            ) : null}
+            {activeWidgetFilterCount > 0 ? (
               <span className="rounded-full bg-[rgba(255,255,255,0.1)] px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em]">
                 {activeWidgetFilterCount}
               </span>
@@ -114,20 +135,19 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
             <button
               type="button"
               onClick={onClearFilters}
-              className="rounded-xl border border-[rgba(255,255,255,0.12)] px-3 py-2 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              className="rounded-[1rem] border border-[rgba(255,255,255,0.12)] px-3 py-2.5 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
             >
               Clear filters
             </button>
           </div>
         ) : null}
-
-        <div className="ml-auto">
-          <span className={CONTROL_LABEL_SPACER}>Count</span>
-          <span className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            {taskCount} tasks
-          </span>
-        </div>
       </div>
+
+      {filterPanel ? (
+        <div className="mt-3">
+          {filterPanel}
+        </div>
+      ) : null}
     </div>
   );
 };
