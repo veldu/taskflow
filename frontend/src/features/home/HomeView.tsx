@@ -13,13 +13,13 @@ import type { Workspace } from '../../types/workspace';
 
 const homeSurfaceStyles = {
   panel: {
-    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)',
-    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)',
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.62)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
     boxShadow: '0 10px 28px -18px rgba(15,23,42,0.18)',
   },
   panelStrong: {
-    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
-    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)',
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)',
+    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.84)',
   },
   badge: {
     background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)',
