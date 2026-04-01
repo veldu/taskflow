@@ -92,15 +92,70 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 
 const profileFieldClassName =
-  'w-full rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+  'w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
 
 const selectFieldClassName =
-  'w-full appearance-none rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+  'w-full appearance-none rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] focus:border-[var(--accent-color)]';
 
 const textareaFieldClassName =
-  'min-h-[112px] w-full rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+  'min-h-[112px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
+
+const sectionCardClassName =
+  'rounded-[20px] border border-[var(--border-color)] bg-[var(--bg-surface)] p-5';
+
+const liquidSectionCardClassName =
+  'rounded-[20px] p-5 !border-[var(--border-color)] !bg-[var(--bg-surface)] !shadow-none';
 
 const cloneSettings = (settings: AppSettings): AppSettings => structuredClone(settings);
+
+const SettingsSectionCard = ({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) => <LiquidContainer className={cn(liquidSectionCardClassName, className)}>{children}</LiquidContainer>;
+
+const SettingsActionButton = ({
+  children,
+  onClick,
+  disabled = false,
+  variant = 'neutral',
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: 'neutral' | 'primary';
+}) => (
+  <LiquidContainer
+    as="button"
+    isInteractive={!disabled}
+    onClick={disabled ? undefined : onClick}
+    aria-disabled={disabled}
+    className={cn(
+      'inline-flex items-center justify-center rounded-full px-4 py-2.5 text-[13px] font-bold transition-colors',
+      disabled
+        ? 'cursor-default text-[var(--text-secondary)] opacity-55 pointer-events-none'
+        : variant === 'primary'
+          ? 'text-[var(--text-primary)]'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+    )}
+    style={
+      variant === 'primary'
+        ? {
+          background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.7)',
+          borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.84)',
+          boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
+        }
+        : {
+          background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.66)',
+          borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
+        }
+    }
+  >
+    {children}
+  </LiquidContainer>
+);
 
 const SettingField = ({
   label,
@@ -112,7 +167,7 @@ const SettingField = ({
   children: React.ReactNode;
 }) => (
   <label className="flex flex-col gap-2">
-    <span className="text-[12px] font-bold tracking-[0.08em] uppercase text-[var(--text-secondary)]">
+    <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[var(--text-secondary)]">
       {label}
     </span>
     {children}
@@ -121,7 +176,7 @@ const SettingField = ({
 );
 
 const PlaceholderPanel = ({ label }: { label: string }) => (
-  <LiquidContainer className="rounded-[28px] p-6">
+  <SettingsSectionCard>
     <div className="space-y-3">
       <div>
         <p className="text-[15px] font-bold text-[var(--text-primary)]">{label}</p>
@@ -130,11 +185,11 @@ const PlaceholderPanel = ({ label }: { label: string }) => (
           profile tab is functional so the structure and persistence are in place.
         </p>
       </div>
-      <div className="rounded-2xl border border-dashed border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
+      <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
         The real controls for this section will be added next.
       </div>
     </div>
-  </LiquidContainer>
+  </SettingsSectionCard>
 );
 
 const ProfilePanel = ({
@@ -145,8 +200,8 @@ const ProfilePanel = ({
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
 }) => (
   <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Base user identity. Account actions stay visible as placeholders for future integrations.
@@ -246,10 +301,10 @@ const ProfilePanel = ({
           </select>
         </SettingField>
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
 
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Personal context for AI</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Explicit and useful information that can later be shared with the AI for more personalized
@@ -316,9 +371,9 @@ const ProfilePanel = ({
           />
         </SettingField>
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
 
-    <LiquidContainer className="rounded-[28px] p-6">
+    <SettingsSectionCard>
       <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account actions</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
@@ -332,14 +387,14 @@ const ProfilePanel = ({
             key={label}
             type="button"
             disabled
-            className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-left text-[13px] font-bold text-[var(--text-secondary)] opacity-70"
+            className="rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 text-left text-[13px] font-bold text-[var(--text-secondary)] opacity-70"
           >
             {label}
             <span className="mt-1 block text-[12px] font-medium">Available later</span>
           </button>
         ))}
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
   </div>
 );
 
@@ -357,7 +412,7 @@ const ToggleField = ({
   <button
     type="button"
     onClick={() => onChange(!checked)}
-    className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-4 text-left transition-colors hover:bg-[var(--surface-2)]"
+    className="flex w-full items-center justify-between gap-4 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
   >
     <div>
       <p className="text-[14px] font-bold text-[var(--text-primary)]">{label}</p>
@@ -367,13 +422,14 @@ const ToggleField = ({
       className={cn(
         'relative h-7 w-12 rounded-full border transition-colors',
         checked
-          ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)] bg-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.9)]'
-          : 'border-[var(--surface-border)] bg-[var(--surface-2)]',
+          ? 'border-[var(--accent-color)] bg-[var(--accent-color)]'
+          : 'border-[var(--border-color)] bg-[var(--bg-surface-hover)]',
       )}
     >
       <span
         className={cn(
-          'absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
+          'absolute top-[3px] h-5 w-5 rounded-full transition-transform',
+          checked ? 'bg-[var(--accent-foreground)]' : 'bg-[var(--text-primary)]',
           checked ? 'translate-x-6' : 'translate-x-[3px]',
         )}
       />
@@ -392,8 +448,8 @@ const AppearancePanel = ({
 
   return (
     <div className="space-y-5">
-      <LiquidContainer className="rounded-[28px] p-6">
-        <div className="mb-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Theme</p>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
             Choose the default visual identity of the app. Presets and the custom picker both write to
@@ -423,14 +479,14 @@ const AppearancePanel = ({
                       }))
                     }
                     className={cn(
-                      'rounded-[22px] border p-3 text-left transition-all',
+                      'rounded-[14px] border p-3 text-left transition-colors',
                       isActive
-                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
-                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                        ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                        : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <div
-                      className="h-14 rounded-2xl border"
+                      className="h-14 rounded-[12px] border"
                       style={{
                         background: `linear-gradient(135deg, rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.95), rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.42))`,
                         borderColor: `rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.4)`,
@@ -460,9 +516,9 @@ const AppearancePanel = ({
             />
           </div>
 
-          <LiquidContainer className="rounded-[24px] p-3">
+          <SettingsSectionCard className="p-3">
             <div
-              className="rounded-[22px] border p-4"
+              className="rounded-[16px] border p-4"
               style={{
                 background: `linear-gradient(145deg, rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.94), rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.56))`,
                 borderColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.35)`,
@@ -483,12 +539,12 @@ const AppearancePanel = ({
                 }
               />
             </div>
-          </LiquidContainer>
+          </SettingsSectionCard>
         </div>
-      </LiquidContainer>
+      </SettingsSectionCard>
 
-      <LiquidContainer className="rounded-[28px] p-6">
-        <div className="mb-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Workspace surface</p>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
             Define the default workspace background texture and the strength of the glass material.
@@ -515,10 +571,10 @@ const AppearancePanel = ({
                       }))
                     }
                     className={cn(
-                      'rounded-[22px] border px-4 py-4 text-left transition-all',
+                      'rounded-[14px] border px-4 py-3.5 text-left transition-colors',
                       isActive
-                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
-                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                        ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                        : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <span className="block text-[13px] font-bold text-[var(--text-primary)]">{pattern.label}</span>
@@ -575,12 +631,12 @@ const AppearancePanel = ({
             </SettingField>
           </div>
 
-          <div className="rounded-[28px] border border-[var(--surface-border)] bg-[var(--surface-1)] p-4">
-            <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+          <div className={cn(sectionCardClassName, 'p-4')}>
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
               Preview
             </p>
             <div
-              className="mt-3 h-[220px] rounded-[24px] border border-[var(--surface-border)] p-4"
+              className="mt-3 h-[220px] rounded-[16px] border border-[var(--border-color)] p-4"
               style={{
                 backgroundColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.18)`,
                 backdropFilter: `blur(${draft.appearance.glassBlur}px)`,
@@ -591,18 +647,18 @@ const AppearancePanel = ({
                 ),
               }}
             >
-              <div className="rounded-[20px] border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+              <div className="rounded-[14px] border border-white/20 bg-white/10 p-4 backdrop-blur-md">
                 <div className="h-3 w-20 rounded-full bg-white/30" />
-                <div className="mt-3 h-10 rounded-2xl bg-white/12" />
+                <div className="mt-3 h-10 rounded-[12px] bg-white/12" />
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div className="h-16 rounded-2xl bg-white/10" />
-                  <div className="h-16 rounded-2xl bg-white/10" />
+                  <div className="h-16 rounded-[12px] bg-white/10" />
+                  <div className="h-16 rounded-[12px] bg-white/10" />
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </LiquidContainer>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -615,15 +671,15 @@ const InterfacePanel = ({
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
 }) => (
   <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Title bar controls</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Choose which controls stay visible in the top bar.
         </p>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] p-3">
         <ToggleField
           label="Show zoom controls"
           description="Display the workspace zoom widget in the title bar."
@@ -667,7 +723,7 @@ const InterfacePanel = ({
           }
         />
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
   </div>
 );
 
@@ -679,8 +735,8 @@ const WorkspacePanel = ({
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
 }) => (
   <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Canvas behavior</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Workspace navigation uses the original interaction model: scroll wheel zooms, trackpad pinch zooms,
@@ -704,10 +760,10 @@ const WorkspacePanel = ({
           }
         />
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
 
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Defaults for new spaces</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           These values are used when you create a new workspace from the sidebar.
@@ -735,7 +791,7 @@ const WorkspacePanel = ({
           />
         </SettingField>
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
   </div>
 );
 
@@ -751,11 +807,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       return;
     }
 
-    setDraftSettings(cloneSettings(settings));
-    setActiveSection('profile');
+    const frame = window.requestAnimationFrame(() => {
+      setDraftSettings(cloneSettings(settings));
+      setActiveSection('profile');
+      closeButtonRef.current?.focus();
+    });
 
-    const timer = window.setTimeout(() => closeButtonRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
+    return () => window.cancelAnimationFrame(frame);
   }, [isOpen, settings]);
 
   useEffect(() => {
@@ -827,7 +885,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0"
           >
             <LiquidContainer
-              className="h-full min-h-0 rounded-[34px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
+              className="h-full min-h-0 rounded-[28px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
               contentClassName="flex h-full min-h-0"
               style={{
                 borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
@@ -835,7 +893,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 WebkitBackdropFilter: 'none',
               }}
             >
-              <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--surface-border)] px-4 py-4">
+              <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--border-color)] px-4 py-4">
                 <div className="mb-4 flex items-start justify-between gap-3 px-2 pt-2">
                   <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[var(--text-secondary)]">
@@ -853,7 +911,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     ref={closeButtonRef}
                     type="button"
                     onClick={onClose}
-                    className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                    className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                     aria-label="Close settings"
                   >
                     <X size={16} strokeWidth={2.4} />
@@ -871,26 +929,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         type="button"
                         onClick={() => setActiveSection(section.id)}
                         className={cn(
-                          'w-full rounded-[24px] border px-4 py-3 text-left transition-all',
+                          'w-full rounded-[16px] border px-4 py-3 text-left transition-colors',
                           isActive
-                            ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] bg-[var(--surface-3)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                            : 'border-transparent bg-transparent hover:border-[var(--surface-border)] hover:bg-[var(--surface-1)]',
+                            ? 'border-transparent bg-[var(--accent-color-transparent)] text-[var(--accent-color)]'
+                            : 'border-transparent bg-transparent hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)]',
                         )}
                       >
                         <div className="flex items-start gap-3">
                           <div
                             className={cn(
-                              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border',
+                              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border transition-colors',
                               isActive
-                                ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] text-[var(--text-primary)]'
-                                : 'border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-secondary)]',
+                                ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)] text-[var(--accent-color)]'
+                                : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
                             )}
                           >
                             <Icon size={17} strokeWidth={2.2} />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[14px] font-bold text-[var(--text-primary)]">{section.label}</p>
-                            <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                            <p
+                              className={cn(
+                                'text-[14px] font-bold',
+                                isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-primary)]',
+                              )}
+                            >
+                              {section.label}
+                            </p>
+                            <p
+                              className={cn(
+                                'mt-1 text-[12px] leading-relaxed',
+                                isActive ? 'text-[var(--accent-color)] opacity-80' : 'text-[var(--text-secondary)]',
+                              )}
+                            >
                               {section.description}
                             </p>
                           </div>
@@ -901,8 +971,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </nav>
               </aside>
 
-              <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <header className="shrink-0 border-b border-[var(--surface-border)] px-8 py-6">
+              <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                <header className="shrink-0 px-7 py-5">
                   <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
                     {activeSectionMeta.label}
                   </p>
@@ -916,14 +986,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       </p>
                     </div>
                     {hasUnsavedChanges ? (
-                      <div className="rounded-full border border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.24)] bg-[var(--accent-soft-bg)] px-3 py-1 text-[12px] font-bold text-[var(--text-primary)]">
+                      <div className="rounded-full border border-[var(--accent-color)] bg-[var(--accent-color-transparent)] px-3 py-1 text-[12px] font-bold text-[var(--accent-color)]">
                         Unsaved changes
                       </div>
                     ) : null}
                   </div>
                 </header>
 
-                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-8 py-6">
+                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-7 pt-5 pb-32">
                   {activeSection === 'profile' ? (
                     <ProfilePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'appearance' ? (
@@ -937,33 +1007,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   )}
                 </div>
 
-                <footer className="shrink-0 flex items-center justify-between gap-3 border-t border-[var(--surface-border)] px-8 py-5">
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="rounded-2xl px-4 py-3 text-[13px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
+                  <div
+                    className="pointer-events-auto flex items-center justify-between gap-3 px-7 py-5"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5))',
+                      backdropFilter: 'blur(12px) saturate(1.08)',
+                      WebkitBackdropFilter: 'blur(12px) saturate(1.08)',
+                      boxShadow: '0 -12px 36px rgba(0,0,0,0.08)',
+                      borderTop: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)',
+                    }}
                   >
-                    Reset
-                  </button>
+                    <SettingsActionButton onClick={handleReset}>Reset</SettingsActionButton>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-bold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSave}
-                      disabled={!hasUnsavedChanges}
-                      className="rounded-2xl bg-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.92)] px-5 py-3 text-[13px] font-black text-[var(--accent-foreground)] shadow-lg transition-transform hover:scale-[1.01] disabled:cursor-default disabled:opacity-55 disabled:hover:scale-100"
-                    >
-                      Save changes
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <SettingsActionButton onClick={onClose}>Cancel</SettingsActionButton>
+                      <SettingsActionButton
+                        onClick={handleSave}
+                        disabled={!hasUnsavedChanges}
+                        variant="primary"
+                      >
+                        Save changes
+                      </SettingsActionButton>
+                    </div>
                   </div>
-                </footer>
+                </div>
               </section>
             </LiquidContainer>
           </motion.div>

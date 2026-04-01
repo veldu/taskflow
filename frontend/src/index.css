@@ -37,6 +37,14 @@
   --accent-b: 246;
   --accent-foreground: #ffffff;
   --accent-soft-bg: rgba(59, 130, 246, 0.18);
+
+  /* Semantic aliases for UI components */
+  --bg-surface: var(--surface-1);
+  --bg-surface-hover: var(--surface-2);
+  --border-color: var(--surface-border);
+  --accent-color: rgb(var(--accent-r), var(--accent-g), var(--accent-b));
+  --accent-color-transparent: var(--accent-soft-bg);
+  --radius-md: 8px;
 }
 
 body {
