@@ -92,13 +92,13 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 
 const profileFieldClassName =
-  'w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
+  'w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
 
 const selectFieldClassName =
-  'w-full appearance-none rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] focus:border-[var(--accent-color)]';
+  'w-full appearance-none rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] focus:border-[var(--accent-color)]';
 
 const textareaFieldClassName =
-  'min-h-[112px] w-full rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
+  'min-h-[112px] w-full rounded-[28px] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
 
 const sectionCardClassName =
   'rounded-[20px] border border-[var(--border-color)] bg-[var(--bg-surface)] p-5';
@@ -993,7 +993,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   </div>
                 </header>
 
-                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-7 pt-5 pb-32">
+                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-5">
                   {activeSection === 'profile' ? (
                     <ProfilePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'appearance' ? (
@@ -1007,18 +1007,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   )}
                 </div>
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-                  <div
-                    className="pointer-events-auto flex items-center justify-between gap-3 px-7 py-5"
-                    style={{
-                      background:
-                        'linear-gradient(180deg, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5))',
-                      backdropFilter: 'blur(12px) saturate(1.08)',
-                      WebkitBackdropFilter: 'blur(12px) saturate(1.08)',
-                      boxShadow: '0 -12px 36px rgba(0,0,0,0.08)',
-                      borderTop: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)',
-                    }}
-                  >
+                <footer className="shrink-0 border-t border-[var(--border-color)] px-7 py-5">
+                  <div className="flex items-center justify-between gap-3">
                     <SettingsActionButton onClick={handleReset}>Reset</SettingsActionButton>
 
                     <div className="flex items-center gap-2">
@@ -1032,7 +1022,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       </SettingsActionButton>
                     </div>
                   </div>
-                </div>
+                </footer>
               </section>
             </LiquidContainer>
           </motion.div>
