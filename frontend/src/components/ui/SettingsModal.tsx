@@ -147,8 +147,8 @@ const SettingsActionButton = ({
           boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
         }
         : {
-          background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.66)',
-          borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
+          background: 'var(--bg-surface)',
+          borderColor: 'var(--border-color)',
         }
     }
   >
