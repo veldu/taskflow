@@ -1,55 +1,70 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { cn } from '../../lib/utils';
 import type { ActiveTaskListChip } from './taskListUtils';
 
 interface TaskListActiveChipsProps {
   chips: ActiveTaskListChip[];
+  onClearAll: () => void;
 }
 
-const CHIP_STYLES: Record<ActiveTaskListChip['tone'], { borderColor: string; background: string }> = {
+const CHIP_STYLES: Record<ActiveTaskListChip['tone'], { color: string }> = {
   search: {
-    borderColor: 'rgba(255,255,255,0.14)',
-    background: 'rgba(255,255,255,0.04)',
+    color: 'var(--text-secondary)',
   },
   focus: {
-    borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.5)',
-    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+    color: 'var(--text-secondary)',
   },
   filter: {
-    borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)',
-    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)',
+    color: 'var(--text-secondary)',
   },
 };
 
-export const TaskListActiveChips: React.FC<TaskListActiveChipsProps> = ({ chips }) => {
+export const TaskListActiveChips: React.FC<TaskListActiveChipsProps> = ({ chips, onClearAll }) => {
+  const visibleChips = useMemo(() => chips.slice(0, 3), [chips]);
+  const remainingCount = Math.max(chips.length - visibleChips.length, 0);
+
   if (chips.length === 0) {
     return null;
   }
 
   return (
-    <div
-      className="rounded-[1.25rem] border px-3 py-2"
-      style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.06)' }}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-          Active context
-        </span>
-        {chips.map((chip) => (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[12px] leading-5">
+      {visibleChips.map((chip, index) => (
+        <React.Fragment key={chip.key}>
           <button
-            key={chip.key}
             type="button"
             onClick={chip.onRemove}
             className={cn(
-              'rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition',
-              'hover:brightness-110',
+              'inline-flex items-center gap-1.5 rounded-full border border-transparent bg-transparent px-0 py-0 text-left transition hover:text-[var(--text-primary)] hover:underline',
             )}
-            style={CHIP_STYLES[chip.tone]}
+            style={{ color: CHIP_STYLES[chip.tone].color }}
+            title={`Remove ${chip.prefix.toLowerCase()}`}
           >
-            {chip.label}
+            <span className="font-medium capitalize">{chip.prefix.toLowerCase()}</span>
+            <span>:</span>
+            <span className="max-w-[12rem] truncate">{chip.label}</span>
           </button>
-        ))}
-      </div>
+          {index < visibleChips.length - 1 ? (
+            <span className="select-none text-[var(--text-secondary)]">·</span>
+          ) : null}
+        </React.Fragment>
+      ))}
+
+      {remainingCount > 0 ? (
+        <>
+          <span className="select-none text-[var(--text-secondary)]">·</span>
+          <span className="text-[var(--text-secondary)]">+{remainingCount} more…</span>
+        </>
+      ) : null}
+
+      <span className="select-none text-[var(--text-secondary)]">·</span>
+      <button
+        type="button"
+        onClick={onClearAll}
+        className="text-[rgb(var(--accent-r),var(--accent-g),var(--accent-b))] transition hover:underline"
+      >
+        Clear all
+      </button>
     </div>
   );
 };

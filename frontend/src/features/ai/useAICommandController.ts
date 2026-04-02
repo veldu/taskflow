@@ -4,6 +4,7 @@ import { applyAIOperation } from '../../store/workspaceAIOperations';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
+import type { AICommandResponse } from '../../types/widget';
 
 const UNRECOGNIZED_AI_INTENT_MESSAGE = 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.';
 
@@ -31,11 +32,7 @@ export const useAICommandController = (
     }
 
     try {
-      const data = await apiRequest<{
-        status: string;
-        mutations?: Array<{ operation: string; widget_id: string; patch: Record<string, any> }>;
-        error_message?: string;
-      }>('/ai_input/', {
+      const data = await apiRequest<AICommandResponse>('/ai_input/', {
         method: 'POST',
         body: {
           prompt: text,

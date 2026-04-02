@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
-import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
+import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/useWorkspaceOverlay';
 
 export interface DropdownSelectItem {
   id: string;
@@ -45,6 +45,10 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   const inheritedOverlayScale = useWorkspaceOverlayScale();
   const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
   const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
+  const closeDropdown = () => {
+    setIsOpen(false);
+    setSearchQuery('');
+  };
   const selectedItem = useMemo(
     () => items.find((item) => item.id === selectedId) ?? null,
     [items, selectedId],
@@ -100,12 +104,12 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) {
         return;
       }
-      setIsOpen(false);
+      closeDropdown();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsOpen(false);
+        closeDropdown();
       }
     };
 
@@ -124,7 +128,6 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
 
   useEffect(() => {
     if (!isOpen) {
-      setSearchQuery('');
       return;
     }
 
@@ -145,7 +148,13 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen((current) => !current)}
+        onClick={() => {
+          if (isOpen) {
+            closeDropdown();
+            return;
+          }
+          setIsOpen(true);
+        }}
         className="flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition hover:brightness-105"
         style={{
           borderColor: 'var(--surface-border)',
@@ -186,7 +195,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
               aria-label="Close state selector"
               className="fixed inset-0 cursor-default bg-transparent"
               style={{ zIndex: inheritedOverlayZIndex }}
-              onClick={() => setIsOpen(false)}
+              onClick={closeDropdown}
             />
             <div
               ref={panelRef}
@@ -255,10 +264,10 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => {
-                          onSelect(item.id);
-                          setIsOpen(false);
-                        }}
+                      onClick={() => {
+                        onSelect(item.id);
+                        closeDropdown();
+                      }}
                         style={isSelected
                           ? {
                             backgroundColor: 'rgba(255,255,255,0.14)',

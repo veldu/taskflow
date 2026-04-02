@@ -39,8 +39,8 @@ type CalendarTimedViewProps = {
   visibleScheduleBlocks: TaskScheduleBlockEntity[];
   visibleTimeEntries: TaskTimeEntryEntity[];
   hourHeight: number;
-  timedGridRef: RefObject<HTMLDivElement>;
-  timedScrollViewportRef: RefObject<HTMLDivElement>;
+  timedGridRef: RefObject<HTMLDivElement | null>;
+  timedScrollViewportRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
   onOpenCreateEditor: (itemType: 'event' | 'block' | 'time_entry', startsAt?: string, endsAt?: string, allDay?: boolean) => void;
   onEditorStateChange: Dispatch<SetStateAction<CalendarEditorState>>;

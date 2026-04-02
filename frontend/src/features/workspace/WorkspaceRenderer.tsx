@@ -1,12 +1,12 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceRenderer.tsx
 import React from 'react';
-import type { WidgetInstance, WidgetLayout } from '../../types/widget';
+import type { WidgetConfigUpdate, WidgetInstance, WidgetLayout } from '../../types/widget';
 import { WorkspaceWidgetCard } from './WorkspaceWidgetCard';
 
 interface WorkspaceRendererProps {
   widgets: WidgetInstance[];
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
-  onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+  onWidgetConfigUpdate?: (id: string, newConfig: WidgetConfigUpdate) => void;
   onWidgetMinimize?: (id: string) => void;
   getViewportCenter?: () => { x: number; y: number } | null;
 }

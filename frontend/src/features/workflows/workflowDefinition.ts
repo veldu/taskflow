@@ -44,7 +44,7 @@ export const buildTaskWorkflowDefinitionFromKanbanConfig = (
 });
 
 export const getBoardWorkflowDefinition = (
-  widgetId: string,
+  _widgetId: string,
   boardConfig: KanbanWidgetConfig,
   linkedWorkflow: WorkflowEntity | null,
 ): TaskWorkflowDefinition => {

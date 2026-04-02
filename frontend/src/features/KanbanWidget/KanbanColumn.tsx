@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
@@ -73,10 +73,6 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
     setDroppableNodeRef(node);
     setDraggableNodeRef(node);
   };
-
-  useEffect(() => {
-    setTitleDraft(column.title);
-  }, [column.title]);
 
   const commitTitle = () => {
     const nextTitle = titleDraft.trim();

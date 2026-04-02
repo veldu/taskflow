@@ -53,6 +53,104 @@ interface WorkflowBuilderPanelProps {
   onSelectWorkflow: (workflowId: string | null) => void;
 }
 
+type WorkflowNameFieldProps = {
+  workspaceId: string;
+  workflow: WorkflowEntity;
+  updateWorkflow: ReturnType<typeof useWorkflowStore.getState>['updateWorkflow'];
+  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+};
+
+const WorkflowNameField: React.FC<WorkflowNameFieldProps> = ({
+  workspaceId,
+  workflow,
+  updateWorkflow,
+  setErrorMessage,
+}) => {
+  const [workflowNameDraft, setWorkflowNameDraft] = useState(workflow.name);
+
+  const commitWorkflowName = async () => {
+    const nextName = workflowNameDraft.trim();
+    if (!nextName || nextName === workflow.name) {
+      setWorkflowNameDraft(workflow.name);
+      return;
+    }
+
+    try {
+      setErrorMessage(null);
+      await updateWorkflow(workspaceId, workflow.id, { name: nextName });
+    } catch (error) {
+      console.error('Error renombrando workflow', error);
+      setErrorMessage('No se pudo guardar el nombre del workflow.');
+      setWorkflowNameDraft(workflow.name);
+    }
+  };
+
+  return (
+    <input
+      value={workflowNameDraft}
+      onChange={(event) => setWorkflowNameDraft(event.target.value)}
+      onBlur={() => void commitWorkflowName()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          void commitWorkflowName();
+        }
+      }}
+      className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
+      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+    />
+  );
+};
+
+type WorkflowStateNameInputProps = {
+  workspaceId: string;
+  state: WorkflowEntity['states'][number];
+  updateWorkflowState: ReturnType<typeof useWorkflowStore.getState>['updateWorkflowState'];
+  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+};
+
+const WorkflowStateNameInput: React.FC<WorkflowStateNameInputProps> = ({
+  workspaceId,
+  state,
+  updateWorkflowState,
+  setErrorMessage,
+}) => {
+  const [stateNameDraft, setStateNameDraft] = useState(state.name);
+
+  const commitStateName = async () => {
+    const nextName = stateNameDraft.trim();
+    if (!nextName || nextName === state.name) {
+      setStateNameDraft(state.name);
+      return;
+    }
+
+    try {
+      setErrorMessage(null);
+      await updateWorkflowState(workspaceId, state.id, { name: nextName });
+    } catch (error) {
+      console.error('Error renombrando estado', error);
+      setErrorMessage('No se pudo guardar el nombre del estado.');
+      setStateNameDraft(state.name);
+    }
+  };
+
+  return (
+    <input
+      value={stateNameDraft}
+      onChange={(event) => setStateNameDraft(event.target.value)}
+      onBlur={() => void commitStateName()}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          void commitStateName();
+        }
+      }}
+      className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
+      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+    />
+  );
+};
+
 export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
   workspaceId,
   workflows,
@@ -69,8 +167,6 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
   const createWorkflowTransition = useWorkflowStore((state) => state.createWorkflowTransition);
   const deleteWorkflowTransition = useWorkflowStore((state) => state.deleteWorkflowTransition);
 
-  const [workflowNameDraft, setWorkflowNameDraft] = useState('');
-  const [stateDrafts, setStateDrafts] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const selectedWorkflow = useMemo(
@@ -130,63 +226,6 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       onSelectWorkflow(workflows[0].id);
     }
   }, [onSelectWorkflow, selectedWorkflowId, workflows]);
-
-  useEffect(() => {
-    setWorkflowNameDraft(selectedWorkflow?.name ?? '');
-    setStateDrafts(
-      Object.fromEntries((selectedWorkflow?.states ?? []).map((state) => [state.id, state.name])),
-    );
-    setErrorMessage(null);
-  }, [selectedWorkflow]);
-
-  const commitWorkflowName = async () => {
-    if (!selectedWorkflow) {
-      return;
-    }
-
-    const nextName = workflowNameDraft.trim();
-    if (!nextName || nextName === selectedWorkflow.name) {
-      setWorkflowNameDraft(selectedWorkflow.name);
-      return;
-    }
-
-    try {
-      setErrorMessage(null);
-      await updateWorkflow(workspaceId, selectedWorkflow.id, { name: nextName });
-    } catch (error) {
-      console.error('Error renombrando workflow', error);
-      setErrorMessage('No se pudo guardar el nombre del workflow.');
-      setWorkflowNameDraft(selectedWorkflow.name);
-    }
-  };
-
-  const commitStateName = async (stateId: string) => {
-    if (!selectedWorkflow) {
-      return;
-    }
-
-    const state = selectedWorkflow.states.find((item) => item.id === stateId);
-    const nextName = (stateDrafts[stateId] ?? '').trim();
-    if (!state || !nextName || nextName === state.name) {
-      setStateDrafts((current) => ({
-        ...current,
-        [stateId]: state?.name ?? current[stateId] ?? '',
-      }));
-      return;
-    }
-
-    try {
-      setErrorMessage(null);
-      await updateWorkflowState(workspaceId, stateId, { name: nextName });
-    } catch (error) {
-      console.error('Error renombrando estado', error);
-      setErrorMessage('No se pudo guardar el nombre del estado.');
-      setStateDrafts((current) => ({
-        ...current,
-        [stateId]: state.name,
-      }));
-    }
-  };
 
   const handleCreateWorkflow = async () => {
     try {
@@ -340,18 +379,12 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
               <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
                 Workflow name
               </label>
-              <input
-                value={workflowNameDraft}
-                onChange={(event) => setWorkflowNameDraft(event.target.value)}
-                onBlur={() => void commitWorkflowName()}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void commitWorkflowName();
-                  }
-                }}
-                className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+              <WorkflowNameField
+                key={`${selectedWorkflow.id}:${selectedWorkflow.name}:${selectedWorkflow.updated_at}`}
+                workspaceId={workspaceId}
+                workflow={selectedWorkflow}
+                updateWorkflow={updateWorkflow}
+                setErrorMessage={setErrorMessage}
               />
             </div>
             <button
@@ -507,21 +540,12 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                     </div>
                   </div>
 
-                  <input
-                    value={stateDrafts[state.id] ?? state.name}
-                    onChange={(event) => setStateDrafts((current) => ({
-                      ...current,
-                      [state.id]: event.target.value,
-                    }))}
-                    onBlur={() => void commitStateName(state.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        void commitStateName(state.id);
-                      }
-                    }}
-                    className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+                  <WorkflowStateNameInput
+                    key={`${state.id}:${state.name}:${state.updated_at}`}
+                    workspaceId={workspaceId}
+                    state={state}
+                    updateWorkflowState={updateWorkflowState}
+                    setErrorMessage={setErrorMessage}
                   />
 
                   <div className="relative z-10">

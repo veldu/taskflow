@@ -57,12 +57,13 @@ export const flushPendingWidgetSaves = async () => {
 
 export const updateWidgetConfigWithPersistence = (
   widgetId: string,
-  configPatch: Record<string, unknown>,
+  configPatch: object,
   updateWidgetInStore: UpdateWidgetInStore,
   reportError?: PersistErrorReporter,
 ) => {
   updateWidgetInStore(widgetId, (widget) => {
-    const updatedConfig = { ...widget.config, ...configPatch };
+    const currentConfig = widget.config && typeof widget.config === 'object' ? widget.config : {};
+    const updatedConfig = { ...currentConfig, ...configPatch };
 
     const existing = pendingWidgetSaves.get(widgetId);
     if (existing) {

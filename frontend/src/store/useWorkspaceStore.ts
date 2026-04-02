@@ -70,9 +70,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         } else {
           useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         }
-      } catch (error: any) {
+      } catch (error) {
         console.error(error);
-        set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
+        const message = error instanceof Error ? error.message : 'Error desconocido';
+        set({ isLoading: false, error: message });
       }
     },
 

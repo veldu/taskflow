@@ -9,6 +9,7 @@ import { ChecklistItemRow } from './ChecklistItemRow';
 import { normalizeChecklistConfig, reorderChecklistItems } from './checklistUtils';
 import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
 import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
+import type { WorkflowEntity } from '../../types/workflow';
 
 interface ChecklistWidgetProps {
   widgetId: string;
@@ -22,7 +23,7 @@ interface ChecklistWidgetSettingsProps {
 }
 
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
-const EMPTY_WORKFLOWS = [];
+const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
 
 const isTaskDueToday = (task: KanbanTaskEntity): boolean => {
   if (!task.due_date) {

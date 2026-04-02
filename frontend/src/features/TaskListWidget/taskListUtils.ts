@@ -42,6 +42,7 @@ export type TaskTypeOption = {
 
 export type ActiveTaskListChip = {
   key: string;
+  prefix: string;
   label: string;
   tone: 'search' | 'focus' | 'filter';
   onRemove: () => void;
@@ -77,7 +78,7 @@ export type StateCategoryMeta = {
 };
 
 export const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
-  version: 4,
+  version: 5,
   filters: createDefaultTaskFilters(),
   sort: 'due_date_asc',
 });
@@ -143,7 +144,7 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
     : null;
 
   return {
-    version: 4,
+    version: 5,
     filters: {
       workflowIds: Array.isArray(rawFilters?.workflowIds)
         ? rawFilters.workflowIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
@@ -172,9 +173,10 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
         ? rawFilters.date
         : 'all',
     },
-    sort: config.sort === 'updated_desc' || config.sort === 'due_date_asc'
+    sort: config.sort === 'created_desc'
+      || config.sort === 'due_date_asc'
       ? config.sort
-      : 'due_date_asc',
+      : (config.sort === 'updated_desc' ? 'created_desc' : 'due_date_asc'),
   };
 };
 

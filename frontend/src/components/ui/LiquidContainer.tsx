@@ -32,7 +32,7 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
     ? "hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] active:scale-[0.98] active:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] cursor-pointer"
     : "";
 
-  const Component = motion[as] as any;
+  const Component = motion[as] as typeof motion.div;
 
   return (
     <Component

@@ -1,24 +1,14 @@
-import React, { useState, cloneElement, isValidElement } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { LiquidContainer } from "./LiquidContainer";
-import {
-  useFloating,
-  autoUpdate,
-  offset,
-  flip,
-  shift,
-  useHover,
-  useInteractions,
-  FloatingPortal,
-  useMergeRefs, // Necesitamos esto para no sobrescribir refs existentes
-} from "@floating-ui/react";
+import { FloatingPortal } from "@floating-ui/react";
 import type { Placement } from "@floating-ui/react";
+import { LiquidContainer } from "./LiquidContainer";
 
 interface TooltipProps {
   children: React.ReactNode;
   content: string;
   delay?: number;
-  position?: Placement; 
+  position?: Placement;
 }
 
 export const Tooltip: React.FC<TooltipProps> = ({
@@ -28,52 +18,98 @@ export const Tooltip: React.FC<TooltipProps> = ({
   position = "bottom",
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [floatingStyle, setFloatingStyle] = useState<React.CSSProperties>({});
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const openTimerRef = useRef<number | null>(null);
 
-  const { refs, floatingStyles, context } = useFloating({
-    open: isOpen,
-    onOpenChange: setIsOpen,
-    placement: position,
-    strategy: "fixed", 
-    middleware: [offset(10), flip(), shift({ padding: 12 })],
-    whileElementsMounted: autoUpdate, 
-  });
+  useEffect(() => () => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+    }
+  }, []);
 
-  const hover = useHover(context, { delay: { open: delay, close: 0 }, restMs: 40 });
-  const { getReferenceProps, getFloatingProps } = useInteractions([hover]);
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
 
-  // Validamos que el hijo sea un elemento válido de React
-  if (!isValidElement(children)) {
-    console.error("Tooltip child must be a valid React element");
-    return <>{children}</>;
-  }
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) {
+        return;
+      }
 
-  // Cast the child to ReactElement so TypeScript knows .props is an object
-  const child = children as React.ReactElement;
-  const childProps = child.props ?? {};
+      const gap = 10;
+      const nextStyle: React.CSSProperties = {
+        position: "fixed",
+        left: rect.left + rect.width / 2,
+      };
 
-  // Fusionamos las refs (la de FloatingUI + cualquier ref que ya tuviera el hijo)
-  // @ts-ignore - Typescript a veces se queja con refs genéricas, ignoramos seguro aquí
-  const ref = useMergeRefs([refs.setReference, (child as any).ref]);
+      if (position === "top") {
+        nextStyle.top = rect.top - gap;
+        nextStyle.transform = "translate(-50%, -100%)";
+      } else if (position === "left") {
+        nextStyle.left = rect.left - gap;
+        nextStyle.top = rect.top + rect.height / 2;
+        nextStyle.transform = "translate(-100%, -50%)";
+      } else if (position === "right") {
+        nextStyle.left = rect.right + gap;
+        nextStyle.top = rect.top + rect.height / 2;
+        nextStyle.transform = "translate(0, -50%)";
+      } else {
+        nextStyle.top = rect.bottom + gap;
+        nextStyle.transform = "translate(-50%, 0)";
+      }
+
+      setFloatingStyle(nextStyle);
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [isOpen, position]);
+
+  const openTooltip = () => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+    }
+
+    openTimerRef.current = window.setTimeout(() => {
+      setIsOpen(true);
+      openTimerRef.current = null;
+    }, delay);
+  };
+  const closeTooltip = () => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    setIsOpen(false);
+  };
 
   return (
     <>
-      {/* MAGIA: En lugar de envolver en un <div>, clonamos el hijo (LiquidContainer)
-        y le inyectamos las propiedades necesarias (ref, eventos de mouse).
-        Así el layout de la TitleBar ve directamente el botón, sin intermediarios.
-      */}
-      {cloneElement(child, {
-        ref,
-        ...getReferenceProps(),
-        ...childProps, // Mantenemos las props originales (onClick, className...)
-      } as any)}
+      <span
+        ref={triggerRef as React.RefObject<HTMLSpanElement>}
+        className="contents"
+        onMouseEnter={openTooltip}
+        onMouseLeave={closeTooltip}
+        onFocus={openTooltip}
+        onBlur={closeTooltip}
+      >
+        {children}
+      </span>
 
       <FloatingPortal>
         <AnimatePresence>
           {isOpen && (
             <motion.div
-              ref={refs.setFloating}
-              style={floatingStyles}
-              {...getFloatingProps()}
+              style={floatingStyle}
               initial={{ opacity: 0, scale: 0.9, y: 4 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9 }}

@@ -37,10 +37,11 @@ const normalizeWorkflowBuilderConfig = (rawConfig: unknown): WorkflowBuilderWidg
 };
 
 export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
-  widgetId: _widgetId,
+  widgetId,
   config,
   onConfigChange,
 }) => {
+  void widgetId;
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const loadWorkspaceWorkflows = useWorkflowStore((state) => state.loadWorkspaceWorkflows);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);

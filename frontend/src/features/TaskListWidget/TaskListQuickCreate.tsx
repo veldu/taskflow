@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import { FacetDropdown } from '../../components/ui/FacetDropdown';
-import { getTaskTypeIconOption } from '../../lib/taskTypeIcons';
+import { getTaskTypeIconOption } from '../../lib/taskTypeIconOptions';
 import type { CreateDestinationOption, TaskTypeOption } from './taskListUtils';
 
 const FIELD_LABEL_SPACER = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] opacity-0 select-none';

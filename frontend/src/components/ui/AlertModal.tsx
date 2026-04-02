@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
-import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/WorkspaceOverlayScaleContext';
+import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/useWorkspaceOverlay';
 
 interface AlertModalProps {
   isOpen: boolean;

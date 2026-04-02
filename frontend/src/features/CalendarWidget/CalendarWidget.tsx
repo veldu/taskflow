@@ -798,7 +798,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
         editorState={editorState}
         visibleTasks={visibleTasks}
         onClose={() => setEditorState(null)}
-        onEditorStateChange={setEditorState}
         onRefreshVisibleRange={async (range) => {
           await refreshVisibleRange(range);
         }}

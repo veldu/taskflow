@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEndEvent } from '@dnd-kit/core';
 import type { KanbanTaskEntity, KanbanWidgetConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
@@ -169,7 +169,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     () => selectedBoardTaskTypeIds
       .map((taskTypeId) => taskTypesById[taskTypeId])
       .filter((taskType): taskType is (typeof workspaceTaskTypes)[number] => taskType !== undefined),
-    [selectedBoardTaskTypeIds, taskTypesById, workspaceTaskTypes],
+    [selectedBoardTaskTypeIds, taskTypesById],
   );
   const isBoardDataLoading = Boolean(
     activeWorkspaceId
@@ -184,6 +184,17 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   );
   const defaultBoardTaskTypeId = selectedBoardTaskTypeIds[0] ?? null;
   const workflowBuilderTargetId = boardConfig.workflowId ?? reusableWorkflows[0]?.id ?? null;
+
+  const commitConfig = useCallback((updater: (prevConfig: KanbanWidgetConfig) => KanbanWidgetConfig) => {
+    const prevConfig = boardConfigRef.current;
+    const nextConfig = updater(prevConfig);
+    if (nextConfig === prevConfig) {
+      return;
+    }
+    boardConfigRef.current = nextConfig;
+    setBoardConfig(nextConfig);
+    onConfigChange(nextConfig);
+  }, [onConfigChange]);
 
   useEffect(() => {
     setBoardConfig(normalizeKanbanConfig(config));
@@ -204,7 +215,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     commitConfig(() => syncedConfig);
-  }, [selectedReusableWorkflow]);
+  }, [commitConfig, selectedReusableWorkflow]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -234,18 +245,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       ...prevConfig,
       tagCatalog: mergeKanbanTags(prevConfig.tagCatalog, kanbanTasks.flatMap((task) => task.tags)),
     }));
-  }, [boardConfig.tagCatalog, kanbanTasks]);
-
-  const commitConfig = (updater: (prevConfig: KanbanWidgetConfig) => KanbanWidgetConfig) => {
-    const prevConfig = boardConfigRef.current;
-    const nextConfig = updater(prevConfig);
-    if (nextConfig === prevConfig) {
-      return;
-    }
-    boardConfigRef.current = nextConfig;
-    setBoardConfig(nextConfig);
-    onConfigChange(nextConfig);
-  };
+  }, [boardConfig.tagCatalog, commitConfig, kanbanTasks]);
 
   const handleCreateColumn = () => {
     if (isReusableWorkflowLinked) {

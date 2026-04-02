@@ -1,5 +1,5 @@
 // Ruta: /frontend/src/components/ui/WidgetContainer.tsx
-import React, { forwardRef, useEffect, useState } from 'react';
+import React, { forwardRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { cn } from '../../lib/utils'; 
 
@@ -34,18 +34,6 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [draftTitle, setDraftTitle] = useState(title);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-
-    useEffect(() => {
-      if (!isEditingTitle) {
-        setDraftTitle(title);
-      }
-    }, [isEditingTitle, title]);
-
-    useEffect(() => {
-      if (!hasSettings) {
-        setIsSettingsOpen(false);
-      }
-    }, [hasSettings]);
 
     const commitTitle = () => {
       const trimmedTitle = draftTitle.trim();

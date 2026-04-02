@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
 
-import React, { useRef, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useDragControls, useMotionValue } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
@@ -52,7 +52,7 @@ export const WorkspaceCanvas: React.FC<{
     ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
     : { backgroundImage: 'none', backgroundSize: 'auto' as const };
 
-  const scheduleZoomPersistence = (nextScale: number) => {
+  const scheduleZoomPersistence = useCallback((nextScale: number) => {
     if (persistZoomTimeoutRef.current) {
       clearTimeout(persistZoomTimeoutRef.current);
     }
@@ -66,9 +66,9 @@ export const WorkspaceCanvas: React.FC<{
 
       useWorkspaceUIStore.getState().setWorkspaceZoom(nextScale);
     }, 140);
-  };
+  }, []);
 
-  const getBounds = (nextScale: number) => {
+  const getBounds = useCallback((nextScale: number) => {
     const { width, height } = containerSizeRef.current;
     const scaledWidth = CANVAS_SIZE * nextScale;
     const scaledHeight = CANVAS_SIZE * nextScale;
@@ -79,9 +79,9 @@ export const WorkspaceCanvas: React.FC<{
       right: 0,
       bottom: 0,
     };
-  };
+  }, []);
 
-  const clampPosition = (nextX: number, nextY: number, nextScale: number) => {
+  const clampPosition = useCallback((nextX: number, nextY: number, nextScale: number) => {
     const bounds = getBounds(nextScale);
 
     return {
@@ -89,9 +89,9 @@ export const WorkspaceCanvas: React.FC<{
       y: clamp(nextY, bounds.top, bounds.bottom),
       bounds,
     };
-  };
+  }, [getBounds]);
 
-  const reportCenter = (xVal: number, yVal: number) => {
+  const reportCenter = useCallback((xVal: number, yVal: number) => {
     if (!onViewportCenterChange) return;
     const { width, height } = containerSizeRef.current;
     if (!width || !height) return;
@@ -100,7 +100,7 @@ export const WorkspaceCanvas: React.FC<{
       x: (-xVal + width / 2) / currentScale,
       y: (-yVal + height / 2) / currentScale,
     });
-  };
+  }, [onViewportCenterChange, scale]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -136,7 +136,7 @@ export const WorkspaceCanvas: React.FC<{
       ro.disconnect();
       window.removeEventListener("resize", handleResize);
     };
-  }, [scale, x, y]);
+  }, [clampPosition, reportCenter, scale, x, y]);
 
   useEffect(() => {
     const unsubscribeX = x.on("change", (val) => reportCenter(val, y.get()));
@@ -145,7 +145,7 @@ export const WorkspaceCanvas: React.FC<{
       unsubscribeX();
       unsubscribeY();
     };
-  }, [scale, x, y]);
+  }, [reportCenter, x, y]);
 
   useEffect(() => () => {
     if (persistZoomTimeoutRef.current) {
@@ -158,7 +158,7 @@ export const WorkspaceCanvas: React.FC<{
     }
   }, [scale]);
 
-  const applyZoom = (targetScale: number, clientX: number, clientY: number) => {
+  const applyZoom = useCallback((targetScale: number, clientX: number, clientY: number) => {
     const container = containerRef.current;
     if (!container) {
       return;
@@ -184,7 +184,7 @@ export const WorkspaceCanvas: React.FC<{
     x.set(clampedX);
     y.set(clampedY);
     scheduleZoomPersistence(nextScale);
-  };
+  }, [clampPosition, scale, scheduleZoomPersistence, x, y]);
 
   useEffect(() => {
     const nextScale = clampWorkspaceZoom(workspaceZoom);
@@ -200,7 +200,7 @@ export const WorkspaceCanvas: React.FC<{
 
     const rect = container.getBoundingClientRect();
     applyZoom(nextScale, rect.left + rect.width / 2, rect.top + rect.height / 2);
-  }, [scale, workspaceZoom, x, y]);
+  }, [applyZoom, scale, workspaceZoom]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -228,7 +228,7 @@ export const WorkspaceCanvas: React.FC<{
     return () => {
       container.removeEventListener("wheel", handleWheel);
     };
-  }, [scale, x, y]);
+  }, [applyZoom, scale]);
 
   useEffect(() => {
     if (!viewportTargetWidgetId || !activeWorkspaceId) {
@@ -265,7 +265,7 @@ export const WorkspaceCanvas: React.FC<{
     setConstraints(nextPosition.bounds);
     reportCenter(nextPosition.x, nextPosition.y);
     setViewportTargetWidgetId(null);
-  }, [activeWorkspaceId, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
+  }, [activeWorkspaceId, clampPosition, reportCenter, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
 
   return (
     <div

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { clampWorkspaceZoom } from '../features/workspace/workspaceZoom';
+import type { KanbanTaskTag } from '../types/widget';
 
 export type WorkspaceTaskFocusFilter =
   | {
@@ -19,6 +20,18 @@ export type WorkspaceTaskFocusFilter =
     label: string;
   };
 
+export type TaskCreationDraft = {
+  title?: string;
+  description?: string;
+  due_date?: string | null;
+  tags?: KanbanTaskTag[];
+  workflow_id?: string | null;
+  current_state_id?: string | null;
+  task_type_id?: string | null;
+  initiative_id?: string | null;
+  estimate_minutes?: number | null;
+};
+
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
@@ -26,6 +39,7 @@ type WorkspaceUIStore = {
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
   openedTaskId: string | null;
+  taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
   trackerActiveTaskId: string | null;
@@ -36,6 +50,7 @@ type WorkspaceUIStore = {
   registerOpenedWorkspace: (workspaceId: string) => void;
   removeRecentWorkspace: (workspaceId: string) => void;
   openTaskDetails: (taskId: string) => void;
+  openTaskCreationDraft: (draft: TaskCreationDraft) => void;
   closeTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
   setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
@@ -52,6 +67,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
       openedTaskId: null,
+      taskCreationDraft: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
       trackerActiveTaskId: null,
@@ -67,8 +83,9 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         lastActiveWorkspaceId: state.lastActiveWorkspaceId === workspaceId ? null : state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds.filter((id) => id !== workspaceId),
       })),
-      openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
-      closeTaskDetails: () => set({ openedTaskId: null }),
+      openTaskDetails: (taskId) => set({ openedTaskId: taskId, taskCreationDraft: null }),
+      openTaskCreationDraft: (draft) => set({ openedTaskId: null, taskCreationDraft: draft }),
+      closeTaskDetails: () => set({ openedTaskId: null, taskCreationDraft: null }),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),

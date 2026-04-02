@@ -1,5 +1,4 @@
 import React from 'react';
-import { FacetDropdown } from '../../components/ui/FacetDropdown';
 import type { TaskListWidgetConfig } from '../../types/widget';
 import { cn } from '../../lib/utils';
 import type {
@@ -8,6 +7,7 @@ import type {
   TaskTypeOption,
   WorkflowOption,
 } from './taskListUtils';
+import { TaskListFilterDropdown, type TaskListFilterDropdownItem } from './TaskListFilterDropdown';
 
 interface StateOption {
   id: string;
@@ -18,7 +18,6 @@ interface StateOption {
 interface TaskListFilterPanelProps {
   className?: string;
   filters: TaskListWidgetConfig['filters'];
-  onClearWidgetFilters: () => void;
   onSetCompletion: (value: TaskListWidgetConfig['filters']['completion']) => void;
   onSetDate: (value: TaskListWidgetConfig['filters']['date']) => void;
   onSetExactState: (stateId: string | null) => void;
@@ -27,78 +26,46 @@ interface TaskListFilterPanelProps {
   onToggleTaskType: (taskTypeId: string) => void;
   onToggleWorkflow: (workflowId: string) => void;
   exactStateOptions: StateOption[];
-  selectedWorkflowId: string | null;
   stateTypeOptions: StateTypeOption[];
   tagOptions: TagOption[];
   taskTypeOptions: TaskTypeOption[];
   workflowOptions: WorkflowOption[];
 }
 
-type ToggleChipOption = {
-  id: string;
-  label: string;
-  color?: string;
-};
+const SECTION_CLASS = 'space-y-2.5';
 
-const SEGMENT_BUTTON_CLASS = 'rounded-full border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition';
-const SECTION_CLASS = 'rounded-[1.2rem] border p-3.5';
+const completionOptions: Array<{ id: TaskListWidgetConfig['filters']['completion']; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open' },
+  { id: 'completed', label: 'Done' },
+];
 
-const renderToggleSection = (
-  title: string,
-  selectedValues: string[],
-  options: ToggleChipOption[],
-  onToggle: (value: string) => void,
-) => {
-  if (options.length === 0) {
-    return null;
-  }
+const dateOptions: TaskListFilterDropdownItem[] = [
+  { id: 'all', label: 'All dates' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'today', label: 'Today' },
+  { id: 'this_week', label: 'This week' },
+  { id: 'unscheduled', label: 'Unscheduled' },
+];
 
-  return (
-    <div
-      className={SECTION_CLASS}
-      style={{
-        borderColor: 'rgba(255,255,255,0.07)',
-        background: 'rgba(255,255,255,0.035)',
-      }}
-    >
-      <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-        {title}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => {
-          const active = selectedValues.includes(option.id);
-          const borderColor = option.color
-            ? (active ? `${option.color}cc` : `${option.color}55`)
-            : (active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)' : 'rgba(255,255,255,0.12)');
-          const background = option.color
-            ? (active ? `${option.color}22` : 'transparent')
-            : (active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'transparent');
+const chipLabel = 'rounded-full border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] transition';
 
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onToggle(option.id)}
-              className={SEGMENT_BUTTON_CLASS}
-              style={{
-                borderColor,
-                background,
-                color: 'var(--text-primary)',
-              }}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
+const SectionHeader: React.FC<{ title: string }> = ({ title }) => (
+  <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+    {title}
+  </p>
+);
+
+const multiSelectItems = (items: Array<{ id: string; label: string; color?: string }>): TaskListFilterDropdownItem[] =>
+  items.map((item) => ({
+    id: item.id,
+    label: item.label,
+    color: item.color,
+  }));
 
 export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
   className,
   filters,
-  onClearWidgetFilters,
   onSetCompletion,
   onSetDate,
   onSetExactState,
@@ -107,231 +74,149 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
   onToggleTaskType,
   onToggleWorkflow,
   exactStateOptions,
-  selectedWorkflowId,
   stateTypeOptions,
   tagOptions,
   taskTypeOptions,
   workflowOptions,
 }) => {
-  const completionOptions: Array<{ id: TaskListWidgetConfig['filters']['completion']; label: string }> = [
-    { id: 'all', label: 'All tasks' },
-    { id: 'open', label: 'Open only' },
-    { id: 'completed', label: 'Completed' },
-  ];
-
-  const dateOptions: Array<{ id: TaskListWidgetConfig['filters']['date']; label: string }> = [
-    { id: 'all', label: 'All dates' },
-    { id: 'overdue', label: 'Overdue' },
-    { id: 'today', label: 'Today' },
-    { id: 'this_week', label: 'This week' },
-    { id: 'unscheduled', label: 'Unscheduled' },
-  ];
+  const exactStateDropdownItems = exactStateOptions.map((option) => ({
+    id: option.id,
+    label: option.label,
+    color: option.color,
+  }));
 
   return (
-    <div
-      className={cn('rounded-[1.7rem] border p-4 shadow-[0_24px_80px_rgba(0,0,0,0.32)] backdrop-blur-2xl', className)}
-      style={{
-        borderColor: 'rgba(255,255,255,0.08)',
-        background: 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.028))',
-        WebkitBackdropFilter: 'blur(var(--app-glass-blur, 20px))',
-        backdropFilter: 'blur(var(--app-glass-blur, 20px))',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
-      }}
-    >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Refine View
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Saved filters for this task list.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClearWidgetFilters}
-          className="rounded-[1rem] border px-3 py-2 text-sm font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+    <div className={cn('space-y-4', className)}>
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Completion" />
+        <div
+          className="grid grid-cols-3 rounded-full border p-1"
           style={{
             borderColor: 'rgba(255,255,255,0.12)',
             background: 'rgba(255,255,255,0.03)',
           }}
         >
-          Clear all
-        </button>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <div className="space-y-4">
-          <div
-            className={SECTION_CLASS}
-            style={{
-              borderColor: 'rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.035)',
-            }}
-          >
-            <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Completion
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {completionOptions.map((option) => {
-                const active = filters.completion === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => onSetCompletion(option.id)}
-                    className={SEGMENT_BUTTON_CLASS}
-                    style={{
-                      borderColor: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)' : 'rgba(255,255,255,0.12)',
-                      background: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'transparent',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div
-            className={SECTION_CLASS}
-            style={{
-              borderColor: 'rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.035)',
-            }}
-          >
-            <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Date
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {dateOptions.map((option) => {
-                const active = filters.date === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => onSetDate(option.id)}
-                    className={SEGMENT_BUTTON_CLASS}
-                    style={{
-                      borderColor: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)' : 'rgba(255,255,255,0.12)',
-                      background: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'transparent',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {renderToggleSection(
-            'State Type',
-            filters.stateTypes,
-            stateTypeOptions,
-            (stateTypeId) => onToggleStateType(stateTypeId as StateTypeOption['id']),
-          )}
-        </div>
-
-        <div className="space-y-4">
-          <div
-            className={SECTION_CLASS}
-            style={{
-              borderColor: 'rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.035)',
-            }}
-          >
-            <FacetDropdown
-              label="Workflows"
-              selectionMode="multiple"
-              emptyLabel="All workflows"
-              items={workflowOptions}
-              selectedIds={filters.workflowIds}
-              onToggle={onToggleWorkflow}
-            />
-          </div>
-
-          {filters.workflowIds.length === 0 ? (
-            <div
-              className={SECTION_CLASS}
-              style={{
-                borderColor: 'rgba(255,255,255,0.07)',
-                background: 'rgba(255,255,255,0.035)',
-              }}
-            >
-              <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                Exact State
-              </p>
-              <div
-                className="rounded-xl border px-3 py-2 text-sm text-[var(--text-secondary)]"
+          {completionOptions.map((option) => {
+            const active = filters.completion === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onSetCompletion(option.id)}
+                className="rounded-full px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em] transition"
                 style={{
-                  borderColor: 'rgba(255,255,255,0.07)',
-                  background: 'rgba(255,255,255,0.03)',
+                  background: active ? 'var(--surface-1)' : 'transparent',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.24)' : 'none',
                 }}
               >
-                Select one workflow first.
-              </div>
-            </div>
-          ) : null}
-
-          {selectedWorkflowId ? (
-            <div
-              className={SECTION_CLASS}
-              style={{
-                borderColor: 'rgba(255,255,255,0.07)',
-                background: 'rgba(255,255,255,0.035)',
-              }}
-            >
-              <FacetDropdown
-                label="Exact State"
-                emptyLabel={exactStateOptions.length > 0 ? 'All exact states' : 'No states in this workflow'}
-                items={exactStateOptions}
-                selectedId={filters.stateId}
-                onSelect={onSetExactState}
-              />
-            </div>
-          ) : null}
-
-          <div
-            className={SECTION_CLASS}
-            style={{
-              borderColor: 'rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.035)',
-            }}
-          >
-            <FacetDropdown
-              label="Task Types"
-              selectionMode="multiple"
-              emptyLabel="All task types"
-              items={taskTypeOptions.map((taskType) => ({
-                id: taskType.id,
-                label: taskType.label,
-                color: taskType.color,
-              }))}
-              selectedIds={filters.taskTypeIds}
-              onToggle={onToggleTaskType}
-            />
-          </div>
-
-          <div
-            className={SECTION_CLASS}
-            style={{
-              borderColor: 'rgba(255,255,255,0.07)',
-              background: 'rgba(255,255,255,0.035)',
-            }}
-          >
-            <FacetDropdown
-              label="Tags"
-              selectionMode="multiple"
-              emptyLabel="All tags"
-              items={tagOptions}
-              selectedIds={filters.tagIds}
-              onToggle={onToggleTag}
-            />
-          </div>
+                {option.label}
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Date" />
+        <TaskListFilterDropdown
+          dropdownId="task-list-date"
+          menuTitle="Date"
+          items={dateOptions}
+          selectedId={filters.date}
+          onSelect={(value) => onSetDate((value ?? 'all') as TaskListWidgetConfig['filters']['date'])}
+          emptyLabel="All dates"
+          label=""
+        />
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Workflows" />
+        <TaskListFilterDropdown
+          dropdownId="task-list-workflows"
+          menuTitle="Workflows"
+          selectionMode="multiple"
+          emptyLabel="All workflows"
+          items={multiSelectItems(workflowOptions)}
+          selectedIds={filters.workflowIds}
+          onToggle={onToggleWorkflow}
+          label=""
+          className="w-full"
+        />
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Exact State" />
+        {filters.workflowIds.length === 0 ? (
+          <div className="flex items-center justify-between rounded-2xl border px-4 py-3 text-sm text-[var(--text-secondary)]" style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.03)' }}>
+            <span>Select one workflow first</span>
+          </div>
+        ) : (
+          <TaskListFilterDropdown
+            dropdownId="task-list-exact-state"
+            menuTitle="Exact State"
+            items={exactStateDropdownItems}
+            selectedId={filters.stateId ?? ''}
+            onSelect={(value) => onSetExactState(value || null)}
+            emptyLabel={exactStateOptions.length > 0 ? 'All exact states' : 'No states available'}
+            label=""
+          />
+        )}
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Task Types" />
+        <TaskListFilterDropdown
+          dropdownId="task-list-task-types"
+          menuTitle="Task Types"
+          selectionMode="multiple"
+          emptyLabel="All task types"
+          items={multiSelectItems(taskTypeOptions)}
+          selectedIds={filters.taskTypeIds}
+          onToggle={onToggleTaskType}
+          label=""
+          className="w-full"
+        />
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Tags" />
+        <TaskListFilterDropdown
+          dropdownId="task-list-tags"
+          menuTitle="Tags"
+          selectionMode="multiple"
+          emptyLabel="All tags"
+          items={multiSelectItems(tagOptions)}
+          selectedIds={filters.tagIds}
+          onToggle={onToggleTag}
+          label=""
+          className="w-full"
+        />
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="State Type" />
+        <div className="flex flex-wrap gap-2">
+          {stateTypeOptions.map((option) => {
+            const active = filters.stateTypes.includes(option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onToggleStateType(option.id)}
+                className={chipLabel}
+                style={{
+                  borderColor: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)' : 'rgba(255,255,255,0.12)',
+                  background: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'rgba(255,255,255,0.03)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };

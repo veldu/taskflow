@@ -37,6 +37,7 @@ const OPAQUE_PANEL_BACKGROUND = 'color-mix(in srgb, rgb(var(--theme-r),var(--the
 const OPAQUE_PANEL_BACKGROUND_ACTIVE = 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 80%, var(--text-primary) 20%)';
 const OPAQUE_MENU_BACKGROUND = 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 82%, var(--text-primary) 18%)';
 const OPAQUE_MENU_ITEM_ACTIVE = 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 74%, var(--text-primary) 14%, rgb(var(--accent-r),var(--accent-g),var(--accent-b)) 12%)';
+const EMPTY_SELECTED_IDS: string[] = [];
 
 const getMultiSelectSummary = (
   selectedIds: string[],
@@ -70,7 +71,7 @@ export const FacetDropdown: React.FC<FacetDropdownProps> = (props) => {
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const isMultiple = props.selectionMode === 'multiple';
-  const selectedIds = isMultiple ? props.selectedIds : [];
+  const selectedIds = isMultiple ? props.selectedIds : EMPTY_SELECTED_IDS;
   const selectedId = isMultiple ? null : props.selectedId;
   const selectedItem = useMemo(
     () => (selectedId ? props.items.find((item) => item.id === selectedId) ?? null : null),

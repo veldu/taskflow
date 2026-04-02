@@ -8,7 +8,7 @@ import { GlassIconButton } from "../ui/GlassIconButton";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
-import { useTheme } from "../../context/ThemeContext";
+import { useTheme } from "../../context/theme-context";
 import {
   clampWorkspaceZoom,
   MAX_WORKSPACE_ZOOM,
@@ -79,11 +79,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     };
     updateSettings(nextSettings);
   };
-
-  useEffect(() => {
-    setThemeDraft(settings.appearance.themeColor);
-    latestThemeDraftRef.current = settings.appearance.themeColor;
-  }, [settings.appearance.themeColor]);
 
   useEffect(() => () => {
     if (persistThemeTimerRef.current !== null) {

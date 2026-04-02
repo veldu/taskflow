@@ -5,7 +5,7 @@ import { ThemePicker } from './ThemePicker';
 import {
   useWorkspaceOverlayScale,
   useWorkspaceOverlayZIndex,
-} from '../../features/workspace/WorkspaceOverlayScaleContext';
+} from '../../features/workspace/useWorkspaceOverlay';
 
 interface ColorPickerPopoverProps {
   color: string;

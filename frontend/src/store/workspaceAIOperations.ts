@@ -1,4 +1,4 @@
-import type { KanbanTaskEntity, WidgetInstance } from '../types/widget';
+import type { AIOperationPatch, KanbanTaskEntity, WidgetInstance } from '../types/widget';
 import {
   appendWidgetToWorkspace,
   removeWidgetFromWorkspaces,
@@ -13,6 +13,17 @@ import {
   getDefaultWidgetName,
 } from './workspaceStoreUtils';
 
+const asConfigRecord = (config: WidgetInstance['config']): Record<string, unknown> =>
+  config && typeof config === 'object' ? { ...config } : {};
+
+const asWidgetLayout = (
+  layout: AIOperationPatch['layout'] | undefined,
+  widgetType: string,
+) => ({
+  ...getDefaultWidgetLayout(widgetType),
+  ...(layout ?? {}),
+});
+
 const updateWidgetInDomainStore = (
   widgetId: string,
   updater: (widget: WidgetInstance) => WidgetInstance,
@@ -22,7 +33,7 @@ const updateWidgetInDomainStore = (
   }));
 };
 
-export const applyAIOperation = (operation: string, widgetId: string, patch: Record<string, any>) => {
+export const applyAIOperation = (operation: string, widgetId: string, patch: AIOperationPatch) => {
   const activeId = useWorkspaceStore.getState().activeWorkspaceId;
   if (!activeId) return;
 
@@ -32,7 +43,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
       type: patch.type || 'notes',
       name: patch.title || getDefaultWidgetName(patch.type || 'notes'),
       config: patch.config || getDefaultWidgetConfig(patch.type || 'notes'),
-      layout: patch.layout || getDefaultWidgetLayout(patch.type || 'notes'),
+      layout: asWidgetLayout(patch.layout, patch.type || 'notes'),
     };
 
     useWorkspaceStore.setState((state) => ({
@@ -51,7 +62,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
         };
       }
 
-      const newConfig = { ...widget.config };
+      const newConfig = asConfigRecord(widget.config);
       if (patch.content !== undefined) {
         newConfig.content = patch.content;
         if (widget.type === 'notes' && newConfig.content_format === undefined) {
@@ -152,7 +163,7 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: Rec
       type: patch.type || 'notes',
       name: patch.title || getDefaultWidgetName(patch.type || 'notes'),
       config: patch.config || getDefaultWidgetConfig(patch.type || 'notes'),
-      layout: patch.layout || getDefaultWidgetLayout(patch.type || 'notes'),
+      layout: asWidgetLayout(patch.layout, patch.type || 'notes'),
     };
 
     useWorkspaceStore.setState((state) => ({

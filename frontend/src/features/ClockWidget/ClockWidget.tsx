@@ -46,10 +46,6 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
     Math.round(clockConfig.countdownDurationMs / 60000),
   );
 
-  useEffect(() => {
-    setCountdownDraftMinutes(Math.round(clockConfig.countdownDurationMs / 60000));
-  }, [clockConfig.countdownDurationMs]);
-
   const updateConfig = (patch: Partial<ClockWidgetConfig>) => {
     onConfigChange({ ...clockConfig, ...patch });
   };

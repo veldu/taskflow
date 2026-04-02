@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { TaskListWidgetConfig, WidgetInstance, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
@@ -12,8 +12,6 @@ import { canToggleTaskCompletionWithSources, getWorkflowStateForTask, isTaskComp
 import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 import {
   type ActiveTaskListChip,
-  type CreateDestinationOption,
-  type CreateWorkflowContext,
   type StateOption,
   type StateTypeOption,
   type TagOption,
@@ -26,7 +24,6 @@ import {
   countActiveTaskFilters,
   getBoardWorkflowId,
   getSimpleTasksWorkflowId,
-  hasActiveTaskFilters,
   isSimpleKanbanBoard,
   normalizeTaskListConfig,
   toggleArrayValue,
@@ -75,11 +72,11 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   });
 
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
+  const openTaskCreationDraft = useWorkspaceUIStore((state) => state.openTaskCreationDraft);
   const taskSearchQuery = useWorkspaceUIStore((state) => state.taskSearchQuery);
   const taskFocusFilter = useWorkspaceUIStore((state) => state.taskFocusFilter);
   const setTaskSearchQuery = useWorkspaceUIStore((state) => state.setTaskSearchQuery);
   const setTaskFocusFilter = useWorkspaceUIStore((state) => state.setTaskFocusFilter);
-  const clearTaskFocus = useWorkspaceUIStore((state) => state.clearTaskFocus);
 
   const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
@@ -90,13 +87,9 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
   const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const createTask = useTaskStore((state) => state.createTask);
   const updateTask = useTaskStore((state) => state.updateTask);
 
   const workspaceTasks = activeWorkspaceId ? (tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS;
-  const [createTitle, setCreateTitle] = useState('');
-  const [selectedCreateTaskTypeId, setSelectedCreateTaskTypeId] = useState('');
-  const [selectedCreateWorkflowId, setSelectedCreateWorkflowId] = useState('');
 
   const isWorkspaceDataLoading = Boolean(
     activeWorkspaceId
@@ -110,21 +103,21 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     ),
   );
 
-  const updateConfig = (patch: Partial<TaskListWidgetConfig>) => {
+  const updateConfig = useCallback((patch: Partial<TaskListWidgetConfig>) => {
     onConfigChange({
       ...taskListConfig,
       ...patch,
     });
-  };
+  }, [onConfigChange, taskListConfig]);
 
-  const updateFilters = (patch: Partial<TaskListWidgetConfig['filters']>) => {
+  const updateFilters = useCallback((patch: Partial<TaskListWidgetConfig['filters']>) => {
     updateConfig({
       filters: {
         ...taskListConfig.filters,
         ...patch,
       },
     });
-  };
+  }, [taskListConfig.filters, updateConfig]);
 
   const kanbanBoards = useMemo(
     () => workspaceWidgets.filter((item) => item.type === 'kanban'),
@@ -162,38 +155,6 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     [workflowOptions],
   );
 
-  const reusableWorkflowOptions = useMemo<WorkflowOption[]>(
-    () => workspaceWorkflows
-      .filter((workflow) => workflow.mode === 'reusable')
-      .map((workflow) => ({
-        id: workflow.id,
-        label: workflow.name,
-      }))
-      .sort((left, right) => left.label.localeCompare(right.label)),
-    [workspaceWorkflows],
-  );
-
-  const createDestinationOptions = useMemo<CreateDestinationOption[]>(
-    () => [
-      ...simpleBoardOptions.map((board) => ({
-        id: board.id,
-        label: board.label,
-        group: 'simple_board' as const,
-      })),
-      ...reusableWorkflowOptions.map((workflow) => ({
-        id: workflow.id,
-        label: workflow.label,
-        group: 'workflow' as const,
-      })),
-    ],
-    [reusableWorkflowOptions, simpleBoardOptions],
-  );
-
-  const simpleBoardIds = useMemo(
-    () => new Set(simpleBoardOptions.map((board) => board.id)),
-    [simpleBoardOptions],
-  );
-
   const taskTypeOptions = useMemo<TaskTypeOption[]>(
     () => workspaceTaskTypes
       .map((taskType) => ({
@@ -228,69 +189,47 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     [],
   );
 
-  const filteredCreateTaskTypeId = taskListConfig.filters.taskTypeIds.length === 1 ? taskListConfig.filters.taskTypeIds[0] : '';
-  const effectiveCreateTaskTypeId = selectedCreateTaskTypeId || filteredCreateTaskTypeId;
-  const effectiveCreateTaskType = useMemo(
-    () => workspaceTaskTypes.find((taskType) => taskType.id === effectiveCreateTaskTypeId) ?? null,
-    [effectiveCreateTaskTypeId, workspaceTaskTypes],
-  );
-
-  const defaultCreateWorkflowId = effectiveCreateTaskType?.default_workflow_id ?? null;
+  const filteredCreateTaskTypeId = taskListConfig.filters.taskTypeIds.length === 1
+    ? taskListConfig.filters.taskTypeIds[0]
+    : '';
   const focusedWorkflowId = taskFocusFilter?.type === 'workflow' ? taskFocusFilter.value : null;
-  const filteredWorkflowId = taskListConfig.filters.workflowIds.length === 1 ? taskListConfig.filters.workflowIds[0] : null;
-  const defaultSimpleBoardId = simpleBoardOptions.length === 1 ? simpleBoardOptions[0].id : null;
-  const simpleWorkspaceWorkflow = activeWorkspaceId
-    ? reusableWorkflowOptions.find((workflow) => workflow.id === getSimpleTasksWorkflowId(activeWorkspaceId)) ?? null
+  const filteredWorkflowId = taskListConfig.filters.workflowIds.length === 1
+    ? taskListConfig.filters.workflowIds[0]
     : null;
+  const defaultCreateTaskType = filteredCreateTaskTypeId
+    ? workspaceTaskTypes.find((taskType) => taskType.id === filteredCreateTaskTypeId) ?? null
+    : null;
+  const defaultCreateWorkflowId = defaultCreateTaskType?.default_workflow_id ?? null;
+  const defaultSimpleBoardId = simpleBoardOptions.length === 1 ? simpleBoardOptions[0].id : null;
+  const simpleWorkspaceWorkflowId = activeWorkspaceId
+    ? getSimpleTasksWorkflowId(activeWorkspaceId)
+    : '';
 
-  const createWorkflowContext = useMemo<CreateWorkflowContext | null>(() => {
-    let workflowId = '';
-    let source: CreateWorkflowContext['source'] | null = null;
+  const createWorkflowId = defaultCreateWorkflowId
+    ?? filteredWorkflowId
+    ?? focusedWorkflowId
+    ?? defaultSimpleBoardId
+    ?? (simpleWorkspaceWorkflowId && workflowDefinitionsById.has(simpleWorkspaceWorkflowId) ? simpleWorkspaceWorkflowId : null);
+  const createWorkflowDefinition = createWorkflowId ? workflowDefinitionsById.get(createWorkflowId) ?? null : null;
+  const createStateId = createWorkflowDefinition?.columnOrder[0] ?? '';
 
-    if (selectedCreateWorkflowId) {
-      workflowId = selectedCreateWorkflowId;
-      source = simpleBoardIds.has(selectedCreateWorkflowId) ? 'manual_board' : 'manual_workflow';
-    } else if (defaultCreateWorkflowId) {
-      workflowId = defaultCreateWorkflowId;
-      source = 'task_type';
-    } else if (filteredWorkflowId) {
-      workflowId = filteredWorkflowId;
-      source = 'filter';
-    } else if (focusedWorkflowId) {
-      workflowId = focusedWorkflowId;
-      source = 'focus';
-    } else if (defaultSimpleBoardId) {
-      workflowId = defaultSimpleBoardId;
-      source = 'default_board';
-    } else if (simpleWorkspaceWorkflow) {
-      workflowId = simpleWorkspaceWorkflow.id;
-      source = 'default_simple_workspace';
+  const handleOpenCreateTask = useCallback(() => {
+    if (!activeWorkspaceId || !createWorkflowId || !createStateId) {
+      return;
     }
 
-    if (!workflowId || !source) {
-      return null;
-    }
-
-    const label = createDestinationOptions.find((workflow) => workflow.id === workflowId)?.label
-      ?? workflowLabelById.get(workflowId)
-      ?? `Workflow ${workflowId.slice(0, 8)}`;
-
-    return {
-      id: workflowId,
-      label,
-      source,
-    };
-  }, [
-    createDestinationOptions,
-    defaultCreateWorkflowId,
-    defaultSimpleBoardId,
-    filteredWorkflowId,
-    focusedWorkflowId,
-    simpleBoardIds,
-    simpleWorkspaceWorkflow,
-    selectedCreateWorkflowId,
-    workflowLabelById,
-  ]);
+    openTaskCreationDraft({
+      title: '',
+      description: '',
+      due_date: null,
+      tags: [],
+      workflow_id: createWorkflowId,
+      current_state_id: createStateId,
+      task_type_id: filteredCreateTaskTypeId || null,
+      initiative_id: null,
+      estimate_minutes: null,
+    });
+  }, [activeWorkspaceId, createStateId, createWorkflowId, filteredCreateTaskTypeId, openTaskCreationDraft]);
 
   const tasksForFacetOptions = useMemo(
     () => workspaceTasks.filter((task) => {
@@ -311,7 +250,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     ? taskListConfig.filters.workflowIds[0]
     : null;
 
-  const exactStateOptions = useMemo<StateOption[]>(() => {
+  const exactStateOptions: StateOption[] = (() => {
     if (!selectedWorkflowId) {
       return [];
     }
@@ -351,7 +290,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
       });
 
     return Array.from(stateMap.values()).sort((left, right) => left.label.localeCompare(right.label));
-  }, [selectedWorkflowId, workflowDefinitionsById, workspaceTasks]);
+  })();
 
   const stateLabelById = useMemo(
     () => {
@@ -400,7 +339,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     if (!exactStateOptions.some((state) => state.id === taskListConfig.filters.stateId)) {
       updateFilters({ stateId: null });
     }
-  }, [exactStateOptions, taskListConfig.filters.stateId, taskListConfig.filters.workflowIds]);
+  }, [exactStateOptions, taskListConfig.filters.stateId, taskListConfig.filters.workflowIds, updateFilters]);
 
   const filteredTasks = useMemo(() => {
     const widgetFilteredTasks = applyTaskFilters(workspaceTasks, taskListConfig.filters, { workflowDefinitionsById });
@@ -411,17 +350,16 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     );
   }, [taskFocusFilter, taskListConfig.filters, taskListConfig.sort, taskSearchQuery, workflowDefinitionsById, workspaceTasks]);
 
-  const hasActiveWorkspaceFocus = Boolean(taskSearchQuery.trim() || taskFocusFilter);
-  const hasAnyActiveFilters = hasActiveWorkspaceFocus || hasActiveTaskFilters(taskListConfig.filters);
   const activeWidgetFilterCount = countActiveTaskFilters(taskListConfig.filters);
 
-  const activeFilterChips = useMemo<ActiveTaskListChip[]>(() => {
+  const activeFilterChips: ActiveTaskListChip[] = (() => {
     const chips: ActiveTaskListChip[] = [];
 
     if (taskSearchQuery.trim()) {
       chips.push({
         key: `search-${taskSearchQuery.trim().toLowerCase()}`,
-        label: `Search: ${taskSearchQuery.trim()}`,
+        prefix: 'Search',
+        label: taskSearchQuery.trim(),
         tone: 'search',
         onRemove: () => setTaskSearchQuery(''),
       });
@@ -430,7 +368,8 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     if (taskFocusFilter) {
       chips.push({
         key: `focus-${taskFocusFilter.type}-${taskFocusFilter.value}`,
-        label: `Focus: ${taskFocusFilter.label}`,
+        prefix: 'Focus',
+        label: taskFocusFilter.label,
         tone: 'focus',
         onRemove: () => setTaskFocusFilter(null),
       });
@@ -439,6 +378,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskListConfig.filters.workflowIds.forEach((workflowId) => {
       chips.push({
         key: `workflow-${workflowId}`,
+        prefix: 'Workflow',
         label: workflowLabelById.get(workflowId) ?? `Workflow ${workflowId.slice(0, 8)}`,
         tone: 'filter',
         onRemove: () => updateFilters({
@@ -450,6 +390,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskListConfig.filters.taskTypeIds.forEach((taskTypeId) => {
       chips.push({
         key: `task-type-${taskTypeId}`,
+        prefix: 'Type',
         label: taskTypeLabelById.get(taskTypeId) ?? 'Task type',
         tone: 'filter',
         onRemove: () => updateFilters({
@@ -461,6 +402,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskListConfig.filters.stateTypes.forEach((stateType) => {
       chips.push({
         key: `state-type-${stateType}`,
+        prefix: 'State type',
         label: STATE_TYPE_LABELS[stateType],
         tone: 'filter',
         onRemove: () => updateFilters({
@@ -472,6 +414,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     if (taskListConfig.filters.stateId) {
       chips.push({
         key: `state-${taskListConfig.filters.stateId}`,
+        prefix: 'State',
         label: stateLabelById.get(taskListConfig.filters.stateId) ?? 'Exact state',
         tone: 'filter',
         onRemove: () => updateFilters({
@@ -483,6 +426,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskListConfig.filters.tagIds.forEach((tagId) => {
       chips.push({
         key: `tag-${tagId}`,
+        prefix: 'Tag',
         label: tagLabelById.get(tagId) ?? 'Tag',
         tone: 'filter',
         onRemove: () => updateFilters({
@@ -494,6 +438,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     if (taskListConfig.filters.completion !== DEFAULT_TASK_FILTERS.completion) {
       chips.push({
         key: `completion-${taskListConfig.filters.completion}`,
+        prefix: 'Completion',
         label: COMPLETION_FILTER_LABELS[taskListConfig.filters.completion],
         tone: 'filter',
         onRemove: () => updateFilters({ completion: DEFAULT_TASK_FILTERS.completion }),
@@ -503,6 +448,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     if (taskListConfig.filters.date !== DEFAULT_TASK_FILTERS.date) {
       chips.push({
         key: `date-${taskListConfig.filters.date}`,
+        prefix: 'Date',
         label: DATE_FILTER_LABELS[taskListConfig.filters.date],
         tone: 'filter',
         onRemove: () => updateFilters({ date: DEFAULT_TASK_FILTERS.date }),
@@ -510,25 +456,10 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     }
 
     return chips;
-  }, [
-    setTaskSearchQuery,
-    setTaskFocusFilter,
-    stateLabelById,
-    tagLabelById,
-    taskFocusFilter,
-    taskListConfig.filters,
-    taskSearchQuery,
-    taskTypeLabelById,
-    workflowLabelById,
-  ]);
+  })();
 
   const clearWidgetFilters = () => {
     updateFilters(DEFAULT_TASK_FILTERS);
-  };
-
-  const clearAllFilters = () => {
-    clearTaskFocus();
-    clearWidgetFilters();
   };
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
@@ -540,46 +471,18 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     void updateTask(activeWorkspaceId, task.id, { completed: !displayedCompleted });
   };
 
-  const handleCreateTask = async () => {
-    if (!activeWorkspaceId || !createTitle.trim() || !createWorkflowContext) {
-      return;
-    }
-
-    try {
-      const createdTask = await createTask(activeWorkspaceId, {
-        title: createTitle.trim(),
-        workflow_id: createWorkflowContext.id,
-        task_type_id: effectiveCreateTaskTypeId || null,
-      });
-      setCreateTitle('');
-      openTaskDetails(createdTask.id);
-    } catch (error) {
-      console.error('Error creating global task', error);
-    }
-  };
-
   return {
     activeWorkspaceId,
     activeFilterChips,
     activeWidgetFilterCount,
-    clearAllFilters,
+    canCreateTask: Boolean(activeWorkspaceId && createWorkflowId && createStateId),
     clearWidgetFilters,
-    createDestinationOptions,
-    createTitle,
-    createWorkflowContext,
     filteredCreateTaskTypeId,
-    effectiveCreateTaskTypeId,
     filteredTasks,
-    handleCreateTask,
     handleToggleTaskComplete,
-    hasAnyActiveFilters,
+    handleOpenCreateTask,
     isWorkspaceDataLoading,
     openTaskDetails,
-    setCreateTitle,
-    setSelectedCreateTaskTypeId,
-    setSelectedCreateWorkflowId,
-    selectedCreateTaskTypeId,
-    selectedCreateWorkflowId,
     setTaskFocusFilter,
     setTaskSearchQuery,
     exactStateOptions,
@@ -597,7 +500,6 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     workflowDefinitionsById,
     workflowOptions,
     workspaceTaskTypes,
-    canCreateTask: Boolean(activeWorkspaceId && createTitle.trim() && createWorkflowContext),
     toggleWorkflowFilter: (workflowId: string) => updateFilters({
       workflowIds: toggleArrayValue(taskListConfig.filters.workflowIds, workflowId),
     }),

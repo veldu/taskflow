@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
@@ -19,12 +19,26 @@ import {
 interface TaskDetailsModalProps {
   isOpen: boolean;
   task: TaskEntity | null;
+  isCreating?: boolean;
   availableTaskTypes: TaskTypeEntity[];
   availableWorkflows: WorkflowEntity[];
   availableInitiatives: InitiativeEntity[];
   recentTimeEntries: TaskTimeEntryEntity[];
   availableTags: KanbanTaskTag[];
   onClose: () => void;
+  onCreate: (
+    task: {
+      title: string;
+      description: string;
+      due_date: string | null;
+      tags: KanbanTaskTag[];
+      workflow_id: string;
+      current_state_id: string;
+      task_type_id: string | null;
+      initiative_id: string | null;
+      estimate_minutes: number | null;
+    },
+  ) => Promise<void> | void;
   onSave: (
     taskId: string,
     patch: {
@@ -41,66 +55,56 @@ interface TaskDetailsModalProps {
   ) => void;
 }
 
+type TaskDetailsModalContentProps = Omit<TaskDetailsModalProps, 'task'> & {
+  task: TaskEntity;
+};
+
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
 const FIELD_LABEL_CLASS = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
 const PANEL_CLASS = 'rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]';
 const PANEL_STYLE = { borderColor: 'var(--surface-border)', background: 'var(--surface-2)' } as const;
 
-export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
+const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   isOpen,
   task,
+  isCreating = false,
   availableTaskTypes,
   availableWorkflows,
   availableInitiatives,
   recentTimeEntries,
   availableTags,
   onClose,
+  onCreate,
   onSave,
 }) => {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [workflowId, setWorkflowId] = useState('');
-  const [stateId, setStateId] = useState('');
-  const [taskTypeId, setTaskTypeId] = useState('');
-  const [initiativeId, setInitiativeId] = useState('');
-  const [estimateHours, setEstimateHours] = useState('');
-  const [estimateMinutes, setEstimateMinutes] = useState('');
-  const [tags, setTags] = useState<KanbanTaskTag[]>([]);
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description);
+  const [dueDate, setDueDate] = useState(task.due_date ?? '');
+  const [workflowId, setWorkflowId] = useState(task.workflow_id);
+  const [stateId, setStateId] = useState(task.current_state_id ?? task.column_id);
+  const [taskTypeId, setTaskTypeId] = useState(task.task_type_id ?? '');
+  const [initiativeId, setInitiativeId] = useState(task.initiative_id ?? '');
+  const initialEstimateInput = splitMinutesForInputs(task.estimate_minutes);
+  const [estimateHours, setEstimateHours] = useState(initialEstimateInput.hours);
+  const [estimateMinutes, setEstimateMinutes] = useState(initialEstimateInput.minutes);
+  const [tags, setTags] = useState<KanbanTaskTag[]>(task.tags);
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (!task) {
-      return;
-    }
-    setTitle(task.title);
-    setDescription(task.description);
-    setDueDate(task.due_date ?? '');
-    setWorkflowId(task.workflow_id);
-    setStateId(task.current_state_id ?? task.column_id);
-    setTaskTypeId(task.task_type_id ?? '');
-    setInitiativeId(task.initiative_id ?? '');
-    const estimateInput = splitMinutesForInputs(task.estimate_minutes);
-    setEstimateHours(estimateInput.hours);
-    setEstimateMinutes(estimateInput.minutes);
-    setTags(task.tags);
-    setNewTagLabel('');
-    setNewTagColor(TAG_COLORS[0]);
-    setIsTagsModalOpen(false);
-  }, [task]);
 
   const selectableTags = useMemo(
     () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
     [availableTags, tags],
   );
-  const workflowColumns = task?.workflow.columns ?? {};
+  const workflowColumns = useMemo(
+    () => task.workflow.columns ?? {},
+    [task.workflow.columns],
+  );
   const orderedTaskWorkflowStates = useMemo(
-    () => (task?.workflow.column_order ?? Object.keys(workflowColumns))
+    () => (task.workflow.column_order ?? Object.keys(workflowColumns))
       .map((columnId) => workflowColumns[columnId])
       .filter((column): column is TaskWorkflowState => column !== undefined),
-    [task?.workflow.column_order, workflowColumns],
+    [task.workflow.column_order, workflowColumns],
   );
   const workflowOptions = useMemo<DropdownSelectItem[]>(
     () => availableWorkflows.map((workflow) => ({
@@ -133,47 +137,40 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     [orderedSelectedWorkflowStates],
   );
   const selectedWorkflowInitialState = orderedSelectedWorkflowStates[0] ?? null;
-  const isWorkflowChangePending = Boolean(task && workflowId && workflowId !== task.workflow_id);
-
-  useEffect(() => {
-    if (!task) {
-      return;
-    }
-
+  const isWorkflowChangePending = Boolean(!isCreating && workflowId && workflowId !== task.workflow_id);
+  const currentTaskStateId = task.current_state_id ?? task.column_id;
+  const effectiveStateId = useMemo(() => {
     if (isWorkflowChangePending) {
-      const nextStateId = selectedWorkflowInitialState?.id ?? '';
-      if (stateId !== nextStateId) {
-        setStateId(nextStateId);
-      }
-      return;
+      return selectedWorkflowInitialState?.id ?? '';
     }
 
-    const currentTaskStateId = task.current_state_id ?? task.column_id;
-    const fallbackStateId = selectedWorkflowStatesById[currentTaskStateId]
+    if (selectedWorkflowStatesById[stateId]) {
+      return stateId;
+    }
+
+    return selectedWorkflowStatesById[currentTaskStateId]
       ? currentTaskStateId
       : (selectedWorkflowInitialState?.id ?? currentTaskStateId);
-
-    if (!selectedWorkflowStatesById[stateId] && stateId !== fallbackStateId) {
-      setStateId(fallbackStateId);
-    }
-  }, [isWorkflowChangePending, selectedWorkflowInitialState?.id, selectedWorkflowStatesById, stateId, task]);
+  }, [
+    currentTaskStateId,
+    isWorkflowChangePending,
+    selectedWorkflowInitialState?.id,
+    selectedWorkflowStatesById,
+    stateId,
+  ]);
 
   const transitionTargets = useMemo(() => {
-    if (!task) {
-      return [];
-    }
-
     if (isWorkflowChangePending) {
       return selectedWorkflowInitialState ? [selectedWorkflowInitialState] : [];
     }
 
     const explicitAllowedStateIds = task.allowed_transition_state_ids ?? [];
     const allowedIds = explicitAllowedStateIds.length > 0
-      ? new Set([task.current_state_id, ...explicitAllowedStateIds])
+      ? new Set([currentTaskStateId, ...explicitAllowedStateIds])
       : null;
 
     return orderedSelectedWorkflowStates.filter((state) => !allowedIds || allowedIds.has(state.id));
-  }, [isWorkflowChangePending, orderedSelectedWorkflowStates, selectedWorkflowInitialState, task]);
+  }, [currentTaskStateId, isWorkflowChangePending, orderedSelectedWorkflowStates, selectedWorkflowInitialState, task.allowed_transition_state_ids]);
   const transitionOptions = useMemo<DropdownSelectItem[]>(
     () => transitionTargets.map((state) => ({
       id: state.id,
@@ -223,13 +220,28 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     [availableInitiatives, initiativeId],
   );
   const showsTaskTypeWorkflowMigrationHint = Boolean(
-    task
+    !isCreating
     && !isWorkflowChangePending
     && selectedTaskType?.default_workflow_id
     && selectedTaskType.default_workflow_id !== task.workflow_id,
   );
-  const currentState = selectedWorkflowStatesById[stateId]
-    ?? (task ? workflowColumns[task.current_state_id] ?? workflowColumns[task.column_id] ?? null : null);
+  const currentState = selectedWorkflowStatesById[effectiveStateId]
+    ?? workflowColumns[currentTaskStateId]
+    ?? workflowColumns[task.column_id]
+    ?? null;
+  const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
+  const handleWorkflowChange = (value: string) => {
+    setWorkflowId(value);
+
+    if (!isCreating) {
+      return;
+    }
+
+    const nextWorkflow = availableWorkflows.find((workflow) => workflow.id === value) ?? null;
+    const nextWorkflowInitialState = [...(nextWorkflow?.states ?? [])]
+      .sort((left, right) => left.position - right.position)[0];
+    setStateId(nextWorkflowInitialState?.id ?? '');
+  };
 
   const createOrAttachTag = () => {
     const label = newTagLabel.trim();
@@ -284,7 +296,9 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-xl font-black text-[var(--text-primary)]">Task Details</h2>
+                  <h2 className="text-xl font-black text-[var(--text-primary)]">
+                    {isCreating ? 'Create Task' : 'Task Details'}
+                  </h2>
                   {currentState ? (
                     <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}66`, backgroundColor: `${currentState.color}20` }}>
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
@@ -363,7 +377,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                               menuTitle="Workflow"
                               items={workflowOptions}
                               selectedId={workflowId}
-                              onSelect={setWorkflowId}
+                              onSelect={handleWorkflowChange}
                               emptyLabel="No workflows available"
                             />
                             {isWorkflowChangePending ? (
@@ -446,8 +460,14 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                         style={PANEL_STYLE}
                       >
                         <div className="mb-4">
-                          <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">Timing</p>
-                          <p className="mt-1 text-sm text-[var(--text-secondary)]">Plan effort and keep the deadline visible.</p>
+                          <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
+                            {isCreating ? 'Setup' : 'Timing'}
+                          </p>
+                          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                            {isCreating
+                              ? 'Pick the deadline and effort estimate before creating the task.'
+                              : 'Plan effort and keep the deadline visible.'}
+                          </p>
                         </div>
 
                         <div className="space-y-4">
@@ -503,59 +523,63 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                             </label>
                           </div>
 
-                          <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
-                            <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Tracked</p>
-                            <p className="mt-2 text-lg font-black text-[var(--text-primary)]">
-                              {formatMinutesAsHoursAndMinutes(task.tracked_minutes)}
-                            </p>
-                          </div>
+                          {!isCreating ? (
+                            <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
+                              <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Tracked</p>
+                              <p className="mt-2 text-lg font-black text-[var(--text-primary)]">
+                                {formatMinutesAsHoursAndMinutes(task.tracked_minutes)}
+                              </p>
+                            </div>
+                          ) : null}
 
-                          <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
-                            <div className="flex items-center justify-between gap-3">
-                              <div>
-                                <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Recent Timeline</p>
-                                <p className="mt-1 text-xs text-[var(--text-secondary)]">Latest tracked work for this task.</p>
-                              </div>
-                              {selectedInitiative ? (
-                                <span
-                                  className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
-                                  style={{
-                                    borderColor: `${selectedInitiative.color ?? '#94a3b8'}66`,
-                                    color: 'var(--text-primary)',
-                                  }}
-                                >
-                                  {selectedInitiative.title}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="mt-3 space-y-2">
-                              {recentTimeEntries.length > 0 ? recentTimeEntries.slice(0, 5).map((entry) => (
-                                <div
-                                  key={entry.id}
-                                  className="rounded-xl border border-[rgba(255,255,255,0.08)] px-3 py-2 text-sm"
-                                  style={{ background: 'rgba(255,255,255,0.04)' }}
-                                >
-                                  <div className="flex items-center justify-between gap-3">
-                                    <span className="font-semibold text-[var(--text-primary)]">
-                                      {new Date(entry.started_at).toLocaleString()}
-                                    </span>
-                                    <span className="text-[var(--text-secondary)]">
-                                      {entry.ended_at
-                                        ? formatMinutesAsHoursAndMinutes(
-                                          Math.max(
-                                            0,
-                                            Math.floor((new Date(entry.ended_at).getTime() - new Date(entry.started_at).getTime()) / 60000),
-                                          ),
-                                        )
-                                        : 'Running'}
-                                    </span>
-                                  </div>
+                          {!isCreating ? (
+                            <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Recent Timeline</p>
+                                  <p className="mt-1 text-xs text-[var(--text-secondary)]">Latest tracked work for this task.</p>
                                 </div>
-                              )) : (
-                                <p className="text-sm text-[var(--text-secondary)]">No tracked entries yet.</p>
-                              )}
+                                {selectedInitiative ? (
+                                  <span
+                                    className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
+                                    style={{
+                                      borderColor: `${selectedInitiative.color ?? '#94a3b8'}66`,
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {selectedInitiative.title}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="mt-3 space-y-2">
+                                {recentTimeEntries.length > 0 ? recentTimeEntries.slice(0, 5).map((entry) => (
+                                  <div
+                                    key={entry.id}
+                                    className="rounded-xl border border-[rgba(255,255,255,0.08)] px-3 py-2 text-sm"
+                                    style={{ background: 'rgba(255,255,255,0.04)' }}
+                                  >
+                                    <div className="flex items-center justify-between gap-3">
+                                      <span className="font-semibold text-[var(--text-primary)]">
+                                        {new Date(entry.started_at).toLocaleString()}
+                                      </span>
+                                      <span className="text-[var(--text-secondary)]">
+                                        {entry.ended_at
+                                          ? formatMinutesAsHoursAndMinutes(
+                                            Math.max(
+                                              0,
+                                              Math.floor((new Date(entry.ended_at).getTime() - new Date(entry.started_at).getTime()) / 60000),
+                                            ),
+                                          )
+                                          : 'Running'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )) : (
+                                  <p className="text-sm text-[var(--text-secondary)]">No tracked entries yet.</p>
+                                )}
+                              </div>
                             </div>
-                          </div>
+                          ) : null}
                         </div>
                       </section>
                     </div>
@@ -607,25 +631,37 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    disabled={!canSubmit}
+                    onClick={async () => {
                       const parsedEstimateMinutes = parseHoursMinutesToMinutes(estimateHours, estimateMinutes);
-
-                      onSave(task.id, {
+                      const payload = {
                         title: title.trim() || task.title,
                         description,
                         due_date: dueDate || null,
                         tags,
                         workflow_id: workflowId || task.workflow_id,
-                        current_state_id: stateId || task.current_state_id,
+                        current_state_id: effectiveStateId || currentTaskStateId,
                         task_type_id: taskTypeId || null,
                         initiative_id: initiativeId || null,
                         estimate_minutes: parsedEstimateMinutes,
-                      });
+                      };
+
+                      if (isCreating) {
+                        try {
+                          await onCreate(payload);
+                        } catch (error) {
+                          console.error('Error creating task', error);
+                          return;
+                        }
+                      } else {
+                        onSave(task.id, payload);
+                      }
+
                       onClose();
                     }}
-                    className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)]"
+                    className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Save Changes
+                    {isCreating ? 'Create task' : 'Save Changes'}
                   </button>
                 </div>
               </div>
@@ -789,5 +825,21 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
       ) : null}
     </AnimatePresence>,
     document.body,
+  );
+};
+
+export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = (props) => {
+  const { task } = props;
+
+  if (!task) {
+    return null;
+  }
+
+  return (
+    <TaskDetailsModalContent
+      key={`${task.id}:${task.updated_at}:${task.workflow_id}:${task.current_state_id}`}
+      {...props}
+      task={task}
+    />
   );
 };

@@ -2,9 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { TaskListActiveChips } from './TaskListActiveChips';
 import { TaskListFilterPanel } from './TaskListFilterPanel';
-import { TaskListQuickCreate } from './TaskListQuickCreate';
 import { TaskListRow } from './TaskListRow';
 import { TaskListToolbar } from './TaskListToolbar';
 import { useTaskListViewModel } from './useTaskListViewModel';
@@ -30,28 +28,16 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
   );
   const {
     activeWorkspaceId,
-    activeFilterChips,
     activeWidgetFilterCount,
     canCreateTask,
-    clearAllFilters,
     clearWidgetFilters,
-    createDestinationOptions,
-    createTitle,
     exactStateOptions,
-    filteredCreateTaskTypeId,
     filteredTasks,
-    handleCreateTask,
+    handleOpenCreateTask,
     handleToggleTaskComplete,
-    hasAnyActiveFilters,
     isWorkspaceDataLoading,
     openTaskDetails,
-    selectedCreateTaskTypeId,
-    selectedCreateWorkflowId,
-    selectedWorkflowId,
-    setCreateTitle,
     setExactStateFilter,
-    setSelectedCreateTaskTypeId,
-    setSelectedCreateWorkflowId,
     setTaskFocusFilter,
     setTaskSearchQuery,
     stateTypeOptions,
@@ -89,26 +75,12 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
         </div>
       ) : null}
 
-      <TaskListQuickCreate
-        canCreateTask={canCreateTask}
-        createDestinationOptions={createDestinationOptions}
-        createTitle={createTitle}
-        filteredCreateTaskTypeId={filteredCreateTaskTypeId}
-        onCreate={handleCreateTask}
-        onCreateTitleChange={setCreateTitle}
-        onSelectedTaskTypeIdChange={setSelectedCreateTaskTypeId}
-        onSelectedWorkflowIdChange={setSelectedCreateWorkflowId}
-        selectedCreateTaskTypeId={selectedCreateTaskTypeId}
-        selectedCreateWorkflowId={selectedCreateWorkflowId}
-        taskTypeOptions={taskTypeOptions}
-      />
-
       <TaskListToolbar
         activeWidgetFilterCount={activeWidgetFilterCount}
+        canCreateTask={canCreateTask}
         filterPanel={isFilterPanelOpen ? (
           <TaskListFilterPanel
             filters={taskListConfig.filters}
-            onClearWidgetFilters={clearWidgetFilters}
             onSetCompletion={(completion) => updateFilters({ completion })}
             onSetDate={(date) => updateFilters({ date })}
             onSetExactState={setExactStateFilter}
@@ -117,25 +89,21 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             onToggleTaskType={toggleTaskTypeFilter}
             onToggleWorkflow={toggleWorkflowFilter}
             exactStateOptions={exactStateOptions}
-            selectedWorkflowId={selectedWorkflowId}
             stateTypeOptions={stateTypeOptions}
             tagOptions={tagOptions}
             taskTypeOptions={taskTypeOptions}
             workflowOptions={workflowOptions}
           />
         ) : null}
-        hasAnyActiveFilters={hasAnyActiveFilters}
         isFilterPanelOpen={isFilterPanelOpen}
-        onClearFilters={clearAllFilters}
+        onClearWidgetFilters={clearWidgetFilters}
+        onOpenCreateTask={handleOpenCreateTask}
         onSearchChange={setTaskSearchQuery}
         onSortChange={(sort) => updateConfig({ sort })}
         onToggleFilters={() => setIsFilterPanelOpen((current) => !current)}
         sort={taskListConfig.sort}
-        taskCount={filteredTasks.length}
         taskSearchQuery={taskSearchQuery}
       />
-
-      <TaskListActiveChips chips={activeFilterChips} />
 
       <div className="space-y-2">
         {filteredTasks.length === 0 ? (

@@ -155,5 +155,5 @@ export const sortTasks = (
     });
   }
 
-  return nextTasks.sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+  return nextTasks.sort((left, right) => right.created_at.localeCompare(left.created_at));
 };

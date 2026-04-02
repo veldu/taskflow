@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
@@ -73,10 +73,6 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   canToggleComplete,
 }) => {
   const [draft, setDraft] = useState(task.title);
-
-  useEffect(() => {
-    setDraft(task.title);
-  }, [task.title]);
 
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: `task-${task.id}`,

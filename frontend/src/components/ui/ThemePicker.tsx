@@ -1,6 +1,6 @@
 import { Saturation, Hue } from '@uiw/react-color';
 import { colord } from 'colord';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme } from '../../context/theme-context';
 import type { HSVAColor } from '../../types/settings';
 
 interface ThemePickerProps {

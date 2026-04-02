@@ -102,7 +102,7 @@ export interface ChecklistWidgetConfig {
 
 export type TaskCompletionFilter = 'all' | 'open' | 'completed';
 export type TaskDateFilter = 'all' | 'overdue' | 'today' | 'this_week' | 'unscheduled';
-export type TaskSortMode = 'updated_desc' | 'due_date_asc';
+export type TaskSortMode = 'created_desc' | 'due_date_asc';
 
 export interface TaskFilterConfig {
   workflowIds: string[];
@@ -115,7 +115,7 @@ export interface TaskFilterConfig {
 }
 
 export interface TaskListWidgetConfig {
-  version: 4;
+  version: 5;
   filters: TaskFilterConfig;
   sort: TaskSortMode;
 }
@@ -163,13 +163,47 @@ export interface ClockWidgetConfig {
   pomodoroCompletedCycles: number;
 }
 
+export type WidgetConfig =
+  | NotesWidgetConfig
+  | KanbanWidgetConfig
+  | ChecklistWidgetConfig
+  | TaskListWidgetConfig
+  | TrackerWidgetConfig
+  | CalendarWidgetConfig
+  | WorkflowBuilderWidgetConfig
+  | ClockWidgetConfig;
+
+export type WidgetConfigRecord = Record<string, unknown>;
+export type WidgetConfigUpdate = object;
+
 export interface WidgetInstance {
   id: string;
   type: WidgetType | string;
   name: string;
-  config?: any;
-  layout?: WidgetLayout; 
-  
-  // Opcional: si en el futuro quieres saber a qué workspace pertenece
+  config?: WidgetConfigUpdate;
+  layout?: WidgetLayout;
   workspace_id?: string;
+}
+
+export interface AIOperationPatch extends WidgetConfigRecord {
+  task?: KanbanTaskEntity;
+  task_id?: string;
+  type?: string;
+  title?: string;
+  config?: WidgetConfigRecord;
+  layout?: WidgetLayout | Partial<WidgetLayout>;
+  content?: string;
+  target_type?: string;
+}
+
+export interface AIMutation {
+  operation: string;
+  widget_id: string;
+  patch: AIOperationPatch;
+}
+
+export interface AICommandResponse {
+  status: string;
+  mutations?: AIMutation[];
+  error_message?: string;
 }

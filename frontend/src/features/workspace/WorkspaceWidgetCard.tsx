@@ -5,7 +5,7 @@ import { AlertModal } from '../../components/ui/AlertModal';
 import { WidgetContainer } from '../../components/ui/WidgetContainer';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
-import type { WidgetInstance, WidgetLayout } from '../../types/widget';
+import type { WidgetConfigUpdate, WidgetInstance, WidgetLayout } from '../../types/widget';
 import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
 import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
 import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
@@ -15,24 +15,28 @@ import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
 import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
 import { WorkflowBuilderWidget } from '../workflows/WorkflowBuilderWidget';
 
+const getWidgetConfigRecord = (config: WidgetInstance['config']): Record<string, unknown> =>
+  config && typeof config === 'object' ? { ...config } : {};
+
 interface WorkspaceWidgetCardProps {
   widget: WidgetInstance;
   onWidgetMove?: (id: string, layout: WidgetLayout) => void;
-  onWidgetConfigUpdate?: (id: string, newConfig: any) => void;
+  onWidgetConfigUpdate?: (id: string, newConfig: WidgetConfigUpdate) => void;
   onWidgetMinimize?: (id: string) => void;
   getViewportCenter?: () => { x: number; y: number } | null;
 }
 
 const renderWidgetContent = (
   widget: WidgetInstance,
-  onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+  onWidgetConfigUpdate?: (id: string, newConfig: WidgetConfigUpdate) => void,
   getViewportCenter?: () => { x: number; y: number } | null,
 ) => {
   if (widget.type === 'notes') {
+    const widgetConfig = getWidgetConfigRecord(widget.config);
     return (
       <NotesWidget
         widgetId={widget.id}
-        content={widget.config?.content ?? ''}
+        content={typeof widgetConfig.content === 'string' ? widgetConfig.content : ''}
         onContentChange={(content) => onWidgetConfigUpdate?.(widget.id, { content })}
       />
     );
@@ -113,7 +117,7 @@ const renderWidgetContent = (
 
 const renderWidgetSettings = (
   widget: WidgetInstance,
-  onWidgetConfigUpdate?: (id: string, newConfig: any) => void,
+  onWidgetConfigUpdate?: (id: string, newConfig: WidgetConfigUpdate) => void,
   getViewportCenter?: () => { x: number; y: number } | null,
 ) => {
   if (widget.type === 'kanban') {

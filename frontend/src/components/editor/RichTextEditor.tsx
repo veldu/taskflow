@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   EditorContent,
   NodeViewContent,
+  type NodeViewProps,
   NodeViewWrapper,
   ReactNodeViewRenderer,
   useEditor,
@@ -40,9 +41,10 @@ const normalizeText = (text: string) => (
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 );
 
-const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, extension }: any) => {
+const CodeBlockComponent = ({ node, updateAttributes, extension }: NodeViewProps) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const language = typeof node.attrs.language === 'string' ? node.attrs.language : null;
   const languages = extension.options.lowlight.listLanguages();
 
   const filteredLanguages = languages.filter((lang: string) =>
@@ -153,6 +155,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const slashQueryRef = useRef('');
 
   const filteredCommands = SLASH_COMMANDS.filter((command) => {
     const normalizedQuery = normalizeText(slashState.query);
@@ -166,10 +169,6 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     return labelWords.some((word) => word.startsWith(normalizedQuery))
       || descWords.some((word) => word.startsWith(normalizedQuery));
   });
-
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [slashState.query]);
 
   useEffect(() => {
     if (slashState.isOpen && itemRefs.current[selectedIndex]) {
@@ -260,10 +259,15 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         const query = match[1];
         const from = $head.pos - query.length - 1;
         const to = $head.pos;
+        if (slashQueryRef.current !== query) {
+          slashQueryRef.current = query;
+          setSelectedIndex(0);
+        }
         setSlashState({ isOpen: true, query, range: { from, to } });
         return;
       }
 
+      slashQueryRef.current = '';
       setSlashState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
     },
     onUpdate: ({ editor: currentEditor }) => {

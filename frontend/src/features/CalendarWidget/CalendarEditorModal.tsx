@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import type {
   EventEntity,
@@ -15,7 +15,6 @@ type CalendarEditorModalProps = {
   editorState: CalendarEditorState;
   visibleTasks: TaskEntity[];
   onClose: () => void;
-  onEditorStateChange: (state: Exclude<CalendarEditorState, null>) => void;
   onRefreshVisibleRange: (range: { from: string; to: string }) => Promise<void>;
   createEvent: (
     workspaceId: string,
@@ -75,13 +74,33 @@ type CalendarEditorModalProps = {
   deleteTimeEntry: (workspaceId: string, entryId: string) => Promise<void>;
 };
 
-export const CalendarEditorModal = ({
+type CalendarEditorModalContentProps = Omit<CalendarEditorModalProps, 'activeWorkspaceId' | 'editorState'> & {
+  activeWorkspaceId: string;
+  editorState: Exclude<CalendarEditorState, null>;
+};
+
+const getCalendarEditorKey = (editorState: Exclude<CalendarEditorState, null>): string => {
+  if (editorState.mode === 'create') {
+    return `create:${editorState.itemType}:${editorState.startsAt}:${editorState.endsAt}:${editorState.taskId}:${editorState.title}`;
+  }
+
+  if (editorState.itemType === 'event') {
+    return `edit:event:${editorState.event?.id ?? 'unknown'}`;
+  }
+
+  if (editorState.itemType === 'block') {
+    return `edit:block:${editorState.block?.id ?? 'unknown'}`;
+  }
+
+  return `edit:time_entry:${editorState.entry?.id ?? 'unknown'}`;
+};
+
+const CalendarEditorModalContent = ({
   activeWorkspaceId,
   calendarConfig,
   editorState,
   visibleTasks,
   onClose,
-  onEditorStateChange,
   onRefreshVisibleRange,
   createEvent,
   updateEvent,
@@ -92,33 +111,32 @@ export const CalendarEditorModal = ({
   createTimeEntry,
   updateTimeEntry,
   deleteTimeEntry,
-}: CalendarEditorModalProps) => {
-  if (!editorState || !activeWorkspaceId) {
-    return null;
-  }
-
+}: CalendarEditorModalContentProps) => {
   const isCreate = editorState.mode === 'create';
   const itemType = editorState.itemType;
+  const eventToEdit = !isCreate && itemType === 'event' ? editorState.event ?? null : null;
+  const blockToEdit = !isCreate && itemType === 'block' ? editorState.block ?? null : null;
+  const entryToEdit = !isCreate && itemType === 'time_entry' ? editorState.entry ?? null : null;
   const startsAt = isCreate
     ? editorState.startsAt
-    : editorState.itemType === 'event'
-      ? editorState.event?.starts_at ?? formatLocalDateTime(new Date())
-      : editorState.itemType === 'block'
-        ? editorState.block?.starts_at ?? formatLocalDateTime(new Date())
-        : editorState.entry?.started_at ?? formatLocalDateTime(new Date());
+    : itemType === 'event'
+      ? eventToEdit?.starts_at ?? formatLocalDateTime(new Date())
+      : itemType === 'block'
+        ? blockToEdit?.starts_at ?? formatLocalDateTime(new Date())
+        : entryToEdit?.started_at ?? formatLocalDateTime(new Date());
   const endsAt = isCreate
     ? editorState.endsAt
-    : editorState.itemType === 'event'
-      ? editorState.event?.ends_at ?? formatLocalDateTime(new Date())
-      : editorState.itemType === 'block'
-        ? editorState.block?.ends_at ?? formatLocalDateTime(new Date())
-        : editorState.entry?.ended_at ?? formatLocalDateTime(new Date());
+    : itemType === 'event'
+      ? eventToEdit?.ends_at ?? formatLocalDateTime(new Date())
+      : itemType === 'block'
+        ? blockToEdit?.ends_at ?? formatLocalDateTime(new Date())
+        : entryToEdit?.ended_at ?? formatLocalDateTime(new Date());
   const allDay = isCreate
     ? editorState.allDay
-    : editorState.itemType === 'event'
-      ? editorState.event?.all_day ?? false
-      : editorState.itemType === 'block'
-        ? editorState.block?.all_day ?? false
+    : itemType === 'event'
+      ? eventToEdit?.all_day ?? false
+      : itemType === 'block'
+        ? blockToEdit?.all_day ?? false
         : false;
 
   const toAllDayDateInput = (value: string): string => formatLocalDateKey(new Date(value));
@@ -143,14 +161,14 @@ export const CalendarEditorModal = ({
     return addOneHourToDateTimeLocal(startValue);
   };
 
-  const [draftTitle, setDraftTitle] = useState(isCreate ? editorState.title : editorState.event?.title ?? '');
+  const [draftTitle, setDraftTitle] = useState(isCreate ? editorState.title : eventToEdit?.title ?? '');
   const [draftTaskId, setDraftTaskId] = useState(
     isCreate
       ? editorState.taskId
       : itemType === 'block'
-        ? editorState.block?.task_id ?? ''
+        ? blockToEdit?.task_id ?? ''
         : itemType === 'time_entry'
-          ? editorState.entry?.task_id ?? ''
+          ? entryToEdit?.task_id ?? ''
           : '',
   );
   const [draftAllDay, setDraftAllDay] = useState(allDay);
@@ -158,35 +176,18 @@ export const CalendarEditorModal = ({
   const [draftStart, setDraftStart] = useState(toDateTimeLocal(startsAt));
   const [draftEnd, setDraftEnd] = useState(toDateTimeLocal(endsAt));
 
-  useEffect(() => {
-    setDraftTitle(isCreate ? editorState.title : editorState.itemType === 'event' ? editorState.event?.title ?? '' : '');
-    setDraftTaskId(
-      isCreate
-        ? editorState.taskId
-        : editorState.itemType === 'block'
-          ? editorState.block?.task_id ?? ''
-          : editorState.itemType === 'time_entry'
-            ? editorState.entry?.task_id ?? ''
-            : '',
-    );
-    setDraftAllDay(allDay);
-    setDraftDate(toAllDayDateInput(startsAt));
-    setDraftStart(toDateTimeLocal(startsAt));
-    setDraftEnd(toDateTimeLocal(endsAt));
-  }, [allDay, editorState, endsAt, isCreate, startsAt]);
-
   const refreshCurrentRange = async () => {
     const range = getCalendarRange(calendarConfig.view, calendarConfig.focusDate);
     await onRefreshVisibleRange(range);
   };
 
   const handleDelete = async () => {
-    if (itemType === 'event' && editorState.event) {
-      await deleteEvent(activeWorkspaceId, editorState.event.id);
-    } else if (itemType === 'block' && editorState.block) {
-      await deleteScheduleBlock(activeWorkspaceId, editorState.block.id);
-    } else if (itemType === 'time_entry' && editorState.entry) {
-      await deleteTimeEntry(activeWorkspaceId, editorState.entry.id);
+    if (itemType === 'event' && eventToEdit) {
+      await deleteEvent(activeWorkspaceId, eventToEdit.id);
+    } else if (itemType === 'block' && blockToEdit) {
+      await deleteScheduleBlock(activeWorkspaceId, blockToEdit.id);
+    } else if (itemType === 'time_entry' && entryToEdit) {
+      await deleteTimeEntry(activeWorkspaceId, entryToEdit.id);
     }
 
     onClose();
@@ -235,20 +236,20 @@ export const CalendarEditorModal = ({
           metadata: {},
         });
       }
-    } else if (itemType === 'event' && editorState.event) {
-      await updateEvent(activeWorkspaceId, editorState.event.id, {
+    } else if (itemType === 'event' && eventToEdit) {
+      await updateEvent(activeWorkspaceId, eventToEdit.id, {
         starts_at: startsAtValue,
         ends_at: endsAtValue,
         all_day: draftAllDay,
       });
-    } else if (itemType === 'block' && editorState.block) {
-      await updateScheduleBlock(activeWorkspaceId, editorState.block.id, {
+    } else if (itemType === 'block' && blockToEdit) {
+      await updateScheduleBlock(activeWorkspaceId, blockToEdit.id, {
         starts_at: startsAtValue,
         ends_at: endsAtValue,
         all_day: draftAllDay,
       });
-    } else if (itemType === 'time_entry' && editorState.entry) {
-      await updateTimeEntry(activeWorkspaceId, editorState.entry.id, {
+    } else if (itemType === 'time_entry' && entryToEdit) {
+      await updateTimeEntry(activeWorkspaceId, entryToEdit.id, {
         started_at: startsAtValue,
         ended_at: endsAtValue,
       });
@@ -398,5 +399,22 @@ export const CalendarEditorModal = ({
         </div>
       </div>
     </div>
+  );
+};
+
+export const CalendarEditorModal = (props: CalendarEditorModalProps) => {
+  const { activeWorkspaceId, editorState } = props;
+
+  if (!editorState || !activeWorkspaceId) {
+    return null;
+  }
+
+  return (
+    <CalendarEditorModalContent
+      key={getCalendarEditorKey(editorState)}
+      {...props}
+      activeWorkspaceId={activeWorkspaceId}
+      editorState={editorState}
+    />
   );
 };

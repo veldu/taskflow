@@ -1,14 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { useThemeEngine } from '../hooks/useThemeEngine';
 import { useSettingsStore } from '../store/useSettingsStore';
-import type { HSVAColor } from '../types/settings';
-
-interface ThemeContextType {
-  hsva: HSVAColor;
-  setHsva: (color: HSVAColor) => void;
-}
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+import { ThemeContext } from './theme-context';
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const themeEngine = useThemeEngine();
@@ -34,10 +27,4 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
       {children}
     </ThemeContext.Provider>
   );
-};
-
-export const useTheme = () => {
-  const context = useContext(ThemeContext);
-  if (!context) throw new Error("useTheme must be used within a ThemeProvider");
-  return context;
 };

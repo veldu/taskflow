@@ -102,6 +102,7 @@ La UI trabaja con:
 - El motor compartido de filtros de tareas ya cubre también `taskTypeIds`, así que si añades filtros en otras vistas conviene reutilizar `taskFilterUtils` en vez de reimplementar esa lógica.
 - `useWorkspaceUIStore` puede alojar foco temporal compartido del workspace, como búsqueda de tareas o chips efímeros de filtro, siempre que no formen parte de una vista persistida.
   Hoy esa capa ligera ya soporta búsqueda global de tareas y un foco efímero por workflow/estado/tag usado por `TaskList`.
+- `useWorkspaceUIStore` también puede guardar drafts transitorios de creación para modales globales cuando una vista necesita abrir un editor sin persistir todavía el recurso; `TaskList` usa ese patrón para crear tareas.
 - Preferencia explícita de UX del usuario para el canvas: el arrastre de widgets debe sentirse 1:1 con el ratón, sin smoothing, sin retardo visual y sin introducir animaciones/inercia que hagan que el widget "persiga" al cursor.
   En Framer Motion, preservar especialmente `dragElastic={0}` y `dragMomentum={false}` en los widgets salvo petición explícita del usuario.
   Si el canvas usa zoom por `scale`, el drag del widget debe compensar esa escala. Si no, cursor y header se separan aunque `dragElastic` sea `0`.
