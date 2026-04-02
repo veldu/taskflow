@@ -92,7 +92,7 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
         <div
           className="grid grid-cols-3 rounded-full border p-1"
           style={{
-            borderColor: 'rgba(255,255,255,0.12)',
+            borderColor: 'var(--surface-border)',
             background: 'rgba(255,255,255,0.03)',
           }}
         >
@@ -148,7 +148,7 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
       <section className={SECTION_CLASS}>
         <SectionHeader title="Exact State" />
         {filters.workflowIds.length === 0 ? (
-          <div className="flex items-center justify-between rounded-2xl border px-4 py-3 text-sm text-[var(--text-secondary)]" style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.03)' }}>
+          <div className="flex items-center justify-between rounded-2xl border px-4 py-3 text-sm text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}>
             <span>Select one workflow first</span>
           </div>
         ) : (
@@ -206,7 +206,7 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
                 onClick={() => onToggleStateType(option.id)}
                 className={chipLabel}
                 style={{
-                  borderColor: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)' : 'rgba(255,255,255,0.12)',
+                  borderColor: 'var(--surface-border)',
                   background: active ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'rgba(255,255,255,0.03)',
                   color: 'var(--text-primary)',
                 }}

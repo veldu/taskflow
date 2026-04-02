@@ -150,7 +150,7 @@ export const TaskListFilterDropdown: React.FC<TaskListFilterDropdownProps> = (pr
         className={TRIGGER_CLASS}
         style={{
           borderColor: (isMultiple ? selectedIds.length > 0 : Boolean(selectedItem))
-            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.45)'
+            ? 'var(--surface-border)'
             : 'var(--surface-border)',
           background: (isMultiple ? selectedIds.length > 0 : Boolean(selectedItem))
             ? PANEL_BACKGROUND_ACTIVE
@@ -209,7 +209,7 @@ export const TaskListFilterDropdown: React.FC<TaskListFilterDropdownProps> = (pr
               style={!props.selectedId
                 ? {
                   background: MENU_ITEM_ACTIVE,
-                  border: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)',
+                  border: '1px solid var(--surface-border)',
                 }
                 : {
                   borderColor: 'transparent',
@@ -247,7 +247,7 @@ export const TaskListFilterDropdown: React.FC<TaskListFilterDropdownProps> = (pr
                 style={active
                   ? {
                     background: MENU_ITEM_ACTIVE,
-                    border: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)',
+                    border: '1px solid var(--surface-border)',
                   }
                   : {
                     borderColor: 'transparent',

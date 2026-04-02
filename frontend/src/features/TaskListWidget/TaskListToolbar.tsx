@@ -22,27 +22,27 @@ const SORT_OPTIONS: Array<{
   label: string;
   description: string;
 }> = [
-  {
-    id: 'due_date_asc',
-    label: 'Deadline',
-    description: 'Soonest deadlines first',
-  },
-  {
-    id: 'created_desc',
-    label: 'Creation date',
-    description: 'Newest tasks first',
-  },
-];
+    {
+      id: 'due_date_asc',
+      label: 'Deadline',
+      description: 'Soonest deadlines first',
+    },
+    {
+      id: 'created_desc',
+      label: 'Creation date',
+      description: 'Newest tasks first',
+    },
+  ];
 
 const ACTION_BUTTON_CLASS =
   'flex h-8 w-8 items-center justify-center rounded-full border text-[var(--text-secondary)] transition duration-200';
 const ACTION_BUTTON_ACTIVE_STYLE = {
-  borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.45)',
+  borderColor: 'var(--surface-border)',
   background: 'rgba(255,255,255,0.06)',
   color: 'var(--text-primary)',
 } as const;
 const ACTION_BUTTON_INACTIVE_STYLE = {
-  borderColor: 'rgba(255,255,255,0.12)',
+  borderColor: 'var(--surface-border)',
   background: 'rgba(255,255,255,0.04)',
 } as const;
 
@@ -109,7 +109,7 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
           placeholder="Search tasks"
           className="w-full rounded-full border py-2.5 pl-10 pr-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
           style={{
-            borderColor: 'rgba(255,255,255,0.12)',
+            borderColor: 'var(--surface-border)',
             background: 'rgba(255,255,255,0.04)',
           }}
         />
@@ -227,22 +227,22 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
             backdropFilter: 'blur(26px) saturate(1.12)',
             WebkitBackdropFilter: 'blur(26px) saturate(1.12)',
           }}
-          >
-            <div className="mb-3 flex items-center justify-between gap-3 border-b border-[rgba(255,255,255,0.08)] pb-3">
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                  Filters
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClearWidgetFilters}
-                className="rounded-full border border-transparent px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-              >
-                Clear all
-              </button>
+        >
+          <div className="mb-3 flex items-center justify-between gap-3 border-b border-[rgba(255,255,255,0.08)] pb-3">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                Filters
+              </p>
             </div>
-            {filterPanel}
+            <button
+              type="button"
+              onClick={onClearWidgetFilters}
+              className="rounded-full border border-transparent px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+            >
+              Clear all
+            </button>
+          </div>
+          {filterPanel}
         </div>
       ) : null}
     </div>
