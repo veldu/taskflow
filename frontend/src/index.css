@@ -35,6 +35,21 @@
   --accent-r: 59;
   --accent-g: 130;
   --accent-b: 246;
+  --calendar-event-bg: rgb(229, 236, 248);
+  --calendar-event-border: rgb(156, 179, 223);
+  --calendar-event-label: rgb(70, 96, 156);
+  --calendar-planned-r: 147;
+  --calendar-planned-g: 101;
+  --calendar-planned-b: 191;
+  --calendar-tracked-r: 74;
+  --calendar-tracked-g: 163;
+  --calendar-tracked-b: 184;
+  --calendar-planned-bg: rgb(239, 232, 247);
+  --calendar-planned-border: rgb(191, 165, 219);
+  --calendar-planned-label: rgb(108, 78, 140);
+  --calendar-tracked-bg: rgb(230, 240, 243);
+  --calendar-tracked-border: rgb(154, 184, 192);
+  --calendar-tracked-label: rgb(74, 108, 118);
   --accent-foreground: #ffffff;
   --accent-soft-bg: rgba(59, 130, 246, 0.18);
 

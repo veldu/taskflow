@@ -165,12 +165,13 @@ export const getDateMinutes = (value: Date): number =>
 export const getItemDayKey = (value: string): string =>
   formatLocalDateKey(new Date(value));
 
-export const getNowMarker = (day: Date, hourHeight: number): { isToday: boolean; top: number } => {
+export const getNowMarker = (day: Date, hourHeight: number): { isToday: boolean; top: number; label: string } => {
   const now = new Date();
   const isToday = formatLocalDateKey(day) === formatLocalDateKey(now);
   return {
     isToday,
     top: (getDateMinutes(now) / 60) * hourHeight,
+    label: `${padHour(now.getHours())}:${padHour(now.getMinutes())}`,
   };
 };
 
