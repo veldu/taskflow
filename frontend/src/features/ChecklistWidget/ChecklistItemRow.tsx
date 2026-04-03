@@ -46,25 +46,16 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
   return (
     <div
       ref={setNodeRef}
-      className="flex items-center gap-3 rounded-[1.25rem] border px-3 py-3"
+      className="group flex items-center gap-3 rounded-full px-3 py-2.5 transition-colors hover:bg-[var(--accent-color-transparent)]"
       style={{
         transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
         opacity: isDragging ? 0.6 : 1,
-        borderColor: isOver
-          ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.52)'
-          : item.completed
-            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)'
-            : 'var(--surface-border)',
-        background: isOver
-          ? 'var(--surface-3)'
-          : item.completed
-            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)'
-            : 'rgba(255,255,255,0.04)',
+        background: isOver ? 'var(--accent-color-transparent)' : 'transparent',
       }}
     >
       <button
         type="button"
-        className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+        className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)]"
         onPointerDown={(event) => event.stopPropagation()}
         aria-label="Reorder item"
         {...listeners}
@@ -106,10 +97,10 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
       <button
         type="button"
         onClick={() => onDelete(item.id)}
-        className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+        className="rounded-full p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)] group-hover:opacity-100"
         aria-label="Delete item"
       >
-        <Trash2 size={16} />
+        <Trash2 size={13} />
       </button>
     </div>
   );

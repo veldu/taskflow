@@ -32,8 +32,8 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Checklist',
     description: 'Track small task lists with progress and quick completion states.',
     icon: ListChecks,
-    defaultWidth: 500,
-    defaultHeight: 620
+    defaultWidth: 440,
+    defaultHeight: 580
   },
   {
     type: 'clock',
@@ -56,7 +56,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Tracker',
     description: 'Focus on one active task, run a timer and log time quickly.',
     icon: Timer,
-    defaultWidth: 420,
+    defaultWidth: 360,
     defaultHeight: 380
   },
   {
