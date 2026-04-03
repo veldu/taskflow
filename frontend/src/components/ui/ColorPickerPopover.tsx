@@ -12,7 +12,7 @@ interface ColorPickerPopoverProps {
   onChange: (color: string) => void;
   title?: string;
   className?: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'state' | 'md';
   overlayScale?: number;
 }
 
@@ -100,7 +100,11 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
         onClick={() => setIsOpen((current) => !current)}
         className={[
           'flex items-center justify-center rounded-full transition hover:scale-105',
-          size === 'sm' ? 'h-2.5 w-2.5 border' : 'h-8 w-8 border-2',
+          size === 'sm'
+            ? 'h-2.5 w-2.5 border'
+            : size === 'state'
+              ? 'h-4 w-4 border-2'
+              : 'h-8 w-8 border-2',
         ].join(' ')}
         style={{ backgroundColor: color, borderColor: 'rgba(255,255,255,0.55)' }}
         title={title}

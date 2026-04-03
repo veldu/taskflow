@@ -23,6 +23,7 @@ interface DropdownSelectProps {
   overlayScale?: number;
   searchable?: boolean;
   searchPlaceholder?: string;
+  triggerClassName?: string;
 }
 
 export const DropdownSelect: React.FC<DropdownSelectProps> = ({
@@ -35,6 +36,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   overlayScale,
   searchable = false,
   searchPlaceholder = 'Search...',
+  triggerClassName,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -155,7 +157,10 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
           }
           setIsOpen(true);
         }}
-        className="flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition hover:brightness-105"
+        className={cn(
+          'flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition hover:brightness-105',
+          triggerClassName,
+        )}
         style={{
           borderColor: 'var(--surface-border)',
           background: 'var(--surface-1)',

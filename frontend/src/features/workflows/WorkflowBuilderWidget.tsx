@@ -97,53 +97,41 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="grid gap-3 md:grid-cols-2">
+    <div className="flex h-full min-h-0 flex-col gap-5">
+      <div className="flex flex-wrap gap-2">
         <div
-          className="rounded-[1.5rem] border px-4 py-3"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+          className="inline-flex items-center gap-2 rounded-full border px-3 py-2"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
         >
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl border p-3" style={{ borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)' }}>
-              <GitBranch size={18} className="text-[var(--text-primary)]" />
-            </div>
-            <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                Reusable workflows
-              </p>
-              <p className="mt-1 text-lg font-black text-[var(--text-primary)]">
-                {reusableWorkflows.length}
-              </p>
-            </div>
+          <GitBranch size={14} className="text-[var(--text-secondary)]" />
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            Workflows
+          </p>
+          <div className="text-sm font-bold text-[var(--text-primary)]">
+            {reusableWorkflows.length}
           </div>
         </div>
 
         <div
-          className="rounded-[1.5rem] border px-4 py-3"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+          className="inline-flex items-center gap-2 rounded-full border px-3 py-2"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
         >
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl border p-3" style={{ borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)' }}>
-              <Shapes size={18} className="text-[var(--text-primary)]" />
-            </div>
-            <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                Task types
-              </p>
-              <p className="mt-1 text-lg font-black text-[var(--text-primary)]">
-                {workspaceTaskTypes.length}
-              </p>
-            </div>
+          <Shapes size={14} className="text-[var(--text-secondary)]" />
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            Task Types
+          </p>
+          <div className="text-sm font-bold text-[var(--text-primary)]">
+            {workspaceTaskTypes.length}
           </div>
         </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="space-y-5">
+        <div className="space-y-8">
           {isWorkspaceDataLoading ? (
             <div
-              className="rounded-[1.5rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
-              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+              className="rounded-[12px] px-3 py-2 text-sm text-[var(--text-secondary)]"
+              style={{ background: 'var(--bg-surface-hover)' }}
             >
               Loading workflow data...
             </div>

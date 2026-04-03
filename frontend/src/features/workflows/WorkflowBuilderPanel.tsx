@@ -1,10 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Ban, Check, Plus, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { ChevronDown, ChevronRight, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
-import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { useWorkflowStore } from '../../store/useWorkflowStore';
 import type { WorkflowEntity, WorkflowStateCategory } from '../../types/workflow';
+import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { WorkflowPreviewDiagram } from './WorkflowPreviewDiagram';
 
 const CATEGORY_ITEMS: DropdownSelectItem[] = [
@@ -14,36 +23,7 @@ const CATEGORY_ITEMS: DropdownSelectItem[] = [
   { id: 'cancelled', label: 'Cancelled', description: 'Terminal discarded state.' },
 ];
 
-const TERMINAL_CATEGORY_COPY: Record<WorkflowStateCategory, string | null> = {
-  pending: null,
-  active: null,
-  done: 'Completes task',
-  cancelled: 'Ends without completion',
-};
-
-const getCategoryAccent = (category: WorkflowStateCategory) => {
-  if (category === 'done') {
-    return {
-      border: 'rgba(34,197,94,0.22)',
-      background: 'rgba(34,197,94,0.08)',
-      label: 'rgba(34,197,94,0.16)',
-    };
-  }
-
-  if (category === 'cancelled') {
-    return {
-      border: 'rgba(239,68,68,0.2)',
-      background: 'rgba(239,68,68,0.07)',
-      label: 'rgba(239,68,68,0.14)',
-    };
-  }
-
-  return {
-    border: 'var(--surface-border)',
-    background: 'var(--surface-2)',
-    label: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
-  };
-};
+const sectionTitleClassName = 'text-[12px] font-bold uppercase tracking-[0.16em] text-[var(--text-secondary)]';
 
 interface WorkflowBuilderPanelProps {
   workspaceId: string;
@@ -59,6 +39,36 @@ type WorkflowNameFieldProps = {
   updateWorkflow: ReturnType<typeof useWorkflowStore.getState>['updateWorkflow'];
   setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
 };
+
+type WorkflowStateNameInputProps = {
+  workspaceId: string;
+  state: WorkflowEntity['states'][number];
+  updateWorkflowState: ReturnType<typeof useWorkflowStore.getState>['updateWorkflowState'];
+  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+};
+
+type WorkflowStateMatrixRowProps = {
+  workspaceId: string;
+  state: WorkflowEntity['states'][number];
+  index: number;
+  orderedStates: WorkflowEntity['states'];
+  transitionIdByPair: Map<string, string>;
+  updateWorkflowState: ReturnType<typeof useWorkflowStore.getState>['updateWorkflowState'];
+  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+  onDeleteState: (stateId: string) => void;
+  onChangeColor: (stateId: string, color: string) => void;
+  onChangeCategory: (stateId: string, category: WorkflowStateCategory) => void;
+  onToggleTransition: (fromStateId: string, toStateId: string) => void;
+};
+
+type CompactStateCategorySelectProps = {
+  stateName: string;
+  value: WorkflowStateCategory;
+  onChange: (category: WorkflowStateCategory) => void;
+};
+
+const sortStates = (states: WorkflowEntity['states']) =>
+  states.slice().sort((left, right) => left.position - right.position);
 
 const WorkflowNameField: React.FC<WorkflowNameFieldProps> = ({
   workspaceId,
@@ -96,17 +106,12 @@ const WorkflowNameField: React.FC<WorkflowNameFieldProps> = ({
           void commitWorkflowName();
         }
       }}
-      className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+      aria-label="Workflow name"
+      placeholder="Workflow name"
+      className="w-full rounded-full border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)]"
+      style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
     />
   );
-};
-
-type WorkflowStateNameInputProps = {
-  workspaceId: string;
-  state: WorkflowEntity['states'][number];
-  updateWorkflowState: ReturnType<typeof useWorkflowStore.getState>['updateWorkflowState'];
-  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
 };
 
 const WorkflowStateNameInput: React.FC<WorkflowStateNameInputProps> = ({
@@ -145,9 +150,179 @@ const WorkflowStateNameInput: React.FC<WorkflowStateNameInputProps> = ({
           void commitStateName();
         }
       }}
-      className="w-full rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+      aria-label={`State name for ${state.name}`}
+      className="min-w-0 flex-1 bg-transparent text-[15px] font-bold text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+      placeholder="State name"
     />
+  );
+};
+
+const CompactStateCategorySelect: React.FC<CompactStateCategorySelectProps> = ({
+  stateName,
+  value,
+  onChange,
+}) => (
+  <label className="relative inline-flex items-center">
+    <span className="sr-only">{`State category ${stateName}`}</span>
+    <select
+      aria-label={`State category ${stateName}`}
+      value={value}
+      onChange={(event) => onChange(event.target.value as WorkflowStateCategory)}
+      className="h-8 appearance-none rounded-full border px-3 pr-10 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-primary)] outline-none"
+      style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
+    >
+      {CATEGORY_ITEMS.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.label}
+        </option>
+      ))}
+    </select>
+    <ChevronDown
+      size={14}
+      className="pointer-events-none absolute right-3 text-[var(--text-secondary)]"
+    />
+  </label>
+);
+
+const WorkflowStateMatrixRow: React.FC<WorkflowStateMatrixRowProps> = ({
+  workspaceId,
+  state,
+  index,
+  orderedStates,
+  transitionIdByPair,
+  updateWorkflowState,
+  setErrorMessage,
+  onDeleteState,
+  onChangeColor,
+  onChangeCategory,
+  onToggleTransition,
+}) => {
+  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
+    id: `workflow-state-${state.id}`,
+    data: {
+      type: 'workflow-state',
+      stateId: state.id,
+      index,
+    },
+  });
+
+  const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
+    id: `workflow-state-drop-${state.id}`,
+    data: {
+      type: 'workflow-state',
+      stateId: state.id,
+      index,
+    },
+  });
+
+  const setNodeRef = useCallback((node: HTMLDivElement | null) => {
+    setDraggableNodeRef(node);
+    setDroppableNodeRef(node);
+  }, [setDraggableNodeRef, setDroppableNodeRef]);
+
+  return (
+    <div
+      ref={setNodeRef}
+      className="grid items-stretch gap-px"
+      style={{
+        gridTemplateColumns: `minmax(300px, 1.2fr) repeat(${Math.max(orderedStates.length, 1)}, minmax(96px, 1fr))`,
+        transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+        opacity: isDragging ? 0.56 : 1,
+      }}
+    >
+      <div
+        className="flex min-h-[116px] items-start gap-3 px-4 py-3 transition-colors"
+        style={{
+          background: isOver ? 'var(--bg-surface-hover)' : 'var(--bg-surface)',
+        }}
+      >
+        <button
+          type="button"
+          className="mt-1 rounded-full p-1 text-[var(--text-secondary)]"
+          aria-label={`Reorder state ${state.name}`}
+          {...listeners}
+          {...attributes}
+        >
+          <GripVertical size={15} />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-3">
+            <ColorPickerPopover
+              color={state.color}
+              onChange={(color) => onChangeColor(state.id, color)}
+              title="State color"
+              size="state"
+            />
+
+            <WorkflowStateNameInput
+              key={`${state.id}:${state.name}:${state.updated_at}`}
+              workspaceId={workspaceId}
+              state={state}
+              updateWorkflowState={updateWorkflowState}
+              setErrorMessage={setErrorMessage}
+            />
+
+            <button
+              type="button"
+              onClick={() => onDeleteState(state.id)}
+              className="rounded-full p-1 text-[var(--text-secondary)] hover:text-red-400"
+              aria-label={`Delete state ${state.name}`}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <CompactStateCategorySelect
+              stateName={state.name}
+              value={state.category}
+              onChange={(category) => onChangeCategory(state.id, category)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {orderedStates.map((toState) => {
+        const isSelf = state.id === toState.id;
+        const active = transitionIdByPair.has(`${state.id}:${toState.id}`);
+        const activeTextColor = getTagTextColor(toState.color);
+
+        return (
+          <div
+            key={`${state.id}:${toState.id}`}
+            className="flex min-h-[116px] items-stretch justify-center px-2 py-2"
+            style={{ background: 'var(--bg-surface)' }}
+          >
+            {isSelf ? (
+              <div
+                className="flex h-full min-h-[100px] w-full items-center justify-center rounded-[14px] border border-dashed text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]"
+                style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}
+              >
+                Self
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onToggleTransition(state.id, toState.id)}
+                aria-pressed={active}
+                aria-label={`Toggle transition from ${state.name} to ${toState.name}`}
+                className="flex h-full min-h-[100px] w-full items-center justify-center rounded-[14px] border px-2 text-center text-[11px] font-bold uppercase tracking-[0.12em] transition-all hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)]"
+                style={{
+                  borderColor: active ? toState.color : `${toState.color}55`,
+                  background: active ? toState.color : 'transparent',
+                  color: active ? activeTextColor : 'var(--text-primary)',
+                  boxShadow: active ? `0 10px 24px ${toState.color}22` : 'none',
+                  opacity: active ? 1 : 0.92,
+                }}
+              >
+                {toState.name}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 };
 
@@ -168,24 +343,22 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
   const deleteWorkflowTransition = useWorkflowStore((state) => state.deleteWorkflowTransition);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [newStateDraft, setNewStateDraft] = useState('');
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+  );
 
   const selectedWorkflow = useMemo(
     () => workflows.find((workflow) => workflow.id === selectedWorkflowId) ?? workflows[0] ?? null,
     [selectedWorkflowId, workflows],
   );
   const orderedStates = useMemo(
-    () => selectedWorkflow?.states.slice().sort((left, right) => left.position - right.position) ?? [],
+    () => sortStates(selectedWorkflow?.states ?? []),
     [selectedWorkflow],
   );
-  const doneStates = useMemo(
-    () => orderedStates.filter((state) => state.category === 'done'),
-    [orderedStates],
-  );
-  const cancelledStates = useMemo(
-    () => orderedStates.filter((state) => state.category === 'cancelled'),
-    [orderedStates],
-  );
-  const completionMode = doneStates.length > 0 ? 'workflow_terminal' : 'manual';
   const transitionIdByPair = useMemo(() => {
     const pairs = new Map<string, string>();
     selectedWorkflow?.transitions.forEach((transition) => {
@@ -200,25 +373,6 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       description: `${workflow.states.length} states`,
     })),
     [workflows],
-  );
-  const shouldUseTransitionMatrix = orderedStates.length >= 5;
-  const outgoingCountByState = useMemo(
-    () => Object.fromEntries(
-      orderedStates.map((state) => [
-        state.id,
-        orderedStates.filter((candidate) => candidate.id !== state.id && transitionIdByPair.has(`${state.id}:${candidate.id}`)).length,
-      ]),
-    ),
-    [orderedStates, transitionIdByPair],
-  );
-  const incomingCountByState = useMemo(
-    () => Object.fromEntries(
-      orderedStates.map((state) => [
-        state.id,
-        orderedStates.filter((candidate) => candidate.id !== state.id && transitionIdByPair.has(`${candidate.id}:${state.id}`)).length,
-      ]),
-    ),
-    [orderedStates, transitionIdByPair],
   );
 
   useEffect(() => {
@@ -254,14 +408,9 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
     }
   };
 
-  const handleReorderState = async (stateId: string, direction: -1 | 1) => {
+  const handleReorderState = async (stateId: string, targetIndex: number) => {
     const currentIndex = orderedStates.findIndex((state) => state.id === stateId);
-    if (currentIndex === -1) {
-      return;
-    }
-
-    const targetIndex = currentIndex + direction;
-    if (targetIndex < 0 || targetIndex >= orderedStates.length) {
+    if (currentIndex === -1 || currentIndex === targetIndex) {
       return;
     }
 
@@ -274,19 +423,45 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
     }
   };
 
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) {
+      return;
+    }
+
+    const activeData = active.data.current;
+    const overData = over.data.current;
+    if (activeData?.type !== 'workflow-state' || !activeData.stateId) {
+      return;
+    }
+
+    const targetIndex = Number(overData?.index ?? -1);
+    if (targetIndex < 0) {
+      return;
+    }
+
+    void handleReorderState(String(activeData.stateId), targetIndex);
+  };
+
   const handleCreateState = async () => {
     if (!selectedWorkflow) {
+      return;
+    }
+
+    const trimmedName = newStateDraft.trim();
+    if (!trimmedName) {
+      setNewStateDraft('');
       return;
     }
 
     try {
       setErrorMessage(null);
       await createWorkflowState(workspaceId, selectedWorkflow.id, {
-        name: 'New State',
+        name: trimmedName,
         color: '#94a3b8',
         position: orderedStates.length,
         category: 'pending',
       });
+      setNewStateDraft('');
     } catch (error) {
       console.error('Error creando estado', error);
       setErrorMessage('No se pudo crear el estado.');
@@ -348,460 +523,221 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className={sectionTitleClassName}>
           Reusable workflows
         </p>
         <button
           type="button"
           onClick={() => void handleCreateWorkflow()}
-          className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
-          style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
+          className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+          style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface)' }}
         >
           <Plus size={14} />
           New Workflow
         </button>
       </div>
 
-      <DropdownSelect
-        menuTitle="Reusable Workflows"
-        items={workflowItems}
-        selectedId={selectedWorkflow?.id ?? ''}
-        onSelect={(workflowId) => onSelectWorkflow(workflowId || null)}
-        emptyLabel="No reusable workflows"
-      />
+      <div className="space-y-5">
+        <DropdownSelect
+          menuTitle="Reusable Workflows"
+          items={workflowItems}
+          selectedId={selectedWorkflow?.id ?? ''}
+          onSelect={(workflowId) => onSelectWorkflow(workflowId || null)}
+          emptyLabel="No reusable workflows"
+          triggerClassName="rounded-full"
+        />
 
-      {selectedWorkflow ? (
-        <div className="space-y-4 rounded-[1.5rem] border p-4" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}>
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                Workflow name
-              </label>
-              <WorkflowNameField
-                key={`${selectedWorkflow.id}:${selectedWorkflow.name}:${selectedWorkflow.updated_at}`}
-                workspaceId={workspaceId}
-                workflow={selectedWorkflow}
-                updateWorkflow={updateWorkflow}
-                setErrorMessage={setErrorMessage}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleDeleteWorkflow()}
-              disabled={selectedWorkflow.id === currentBoardWorkflowId}
-              className="mt-7 inline-flex items-center gap-2 rounded-xl border px-3 py-3 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-              style={{ borderColor: 'rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)' }}
-            >
-              <Trash2 size={14} />
-              Delete
-            </button>
+        {errorMessage ? (
+          <div
+            className="rounded-[12px] px-3 py-2 text-sm"
+            style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--text-primary)' }}
+          >
+            {errorMessage}
           </div>
+        ) : null}
 
-          <div className="space-y-3">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Completion rule
-            </p>
-            <div
-              className="rounded-[1.25rem] border p-4"
-              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
-                  style={{
-                    borderColor: completionMode === 'workflow_terminal' ? 'rgba(34,197,94,0.4)' : 'rgba(148,163,184,0.4)',
-                    background: completionMode === 'workflow_terminal' ? 'rgba(34,197,94,0.12)' : 'rgba(148,163,184,0.12)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  {completionMode === 'workflow_terminal' ? 'Workflow Terminal' : 'Manual'}
-                </span>
-                <span className="text-xs text-[var(--text-secondary)]">
-                  {completionMode === 'workflow_terminal'
-                    ? 'Tasks become completed automatically when they enter a done state.'
-                    : 'This workflow has no done state yet, so completion stays manual in consuming views.'}
-                </span>
-              </div>
-
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <div
-                  className="rounded-[1rem] border p-3"
-                  style={{ borderColor: 'rgba(34,197,94,0.2)', background: 'rgba(34,197,94,0.06)' }}
-                >
-                  <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                    Done states
-                  </p>
-                  {doneStates.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {doneStates.map((state) => (
-                        <span
-                          key={state.id}
-                          className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
-                          style={{
-                            borderColor: `${state.color}88`,
-                            background: `${state.color}22`,
-                            color: 'var(--text-primary)',
-                          }}
-                        >
-                          {state.name}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                      No done states yet.
-                    </p>
-                  )}
-                </div>
-
-                <div
-                  className="rounded-[1rem] border p-3"
-                  style={{ borderColor: 'rgba(239,68,68,0.16)', background: 'rgba(239,68,68,0.05)' }}
-                >
-                  <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                    Cancelled states
-                  </p>
-                  {cancelledStates.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {cancelledStates.map((state) => (
-                        <span
-                          key={state.id}
-                          className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
-                          style={{
-                            borderColor: `${state.color}88`,
-                            background: `${state.color}22`,
-                            color: 'var(--text-primary)',
-                          }}
-                        >
-                          {state.name}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                      Cancelled states stay terminal-looking in the workflow, but they do not mark tasks as completed.
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                States
+        {selectedWorkflow ? (
+          <>
+            <div className="space-y-3">
+              <p className={sectionTitleClassName}>
+                Workflow configuration
               </p>
-              <button
-                type="button"
-                onClick={() => void handleCreateState()}
-                className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
-                style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}
+
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <WorkflowNameField
+                    key={`${selectedWorkflow.id}:${selectedWorkflow.name}:${selectedWorkflow.updated_at}`}
+                    workspaceId={workspaceId}
+                    workflow={selectedWorkflow}
+                    updateWorkflow={updateWorkflow}
+                    setErrorMessage={setErrorMessage}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteWorkflow()}
+                  disabled={selectedWorkflow.id === currentBoardWorkflowId}
+                  className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Delete workflow"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className={sectionTitleClassName}>
+                    States and transitions
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    Define each state in the left column and click the matrix to allow transitions.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="overflow-x-auto rounded-[18px] border"
+                style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}
               >
-                <Plus size={14} />
-                Add State
-              </button>
+                <div className="min-w-[760px]">
+                  <div
+                    className="grid gap-px"
+                    style={{
+                      gridTemplateColumns: `minmax(300px, 1.2fr) repeat(${Math.max(orderedStates.length, 1)}, minmax(96px, 1fr))`,
+                      background: 'rgba(255,255,255,0.05)',
+                    }}
+                  >
+                    <div className="px-4 py-3" style={{ background: 'var(--bg-surface)' }}>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                        State
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        Name, category, color and order.
+                      </p>
+                    </div>
+
+                    {orderedStates.length > 0 ? orderedStates.map((toState) => (
+                      <div key={`header:${toState.id}`} className="px-3 py-3" style={{ background: 'var(--bg-surface)' }}>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: toState.color }} />
+                          <p className="min-w-0 truncate text-[15px] font-bold text-[var(--text-primary)]">
+                            {toState.name}
+                          </p>
+                        </div>
+                      </div>
+                    )) : (
+                      <div className="px-3 py-3" style={{ background: 'var(--bg-surface)' }}>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          Add the first state below to begin the matrix.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+                    <div
+                      className="grid gap-px"
+                      style={{
+                        background: 'rgba(255,255,255,0.05)',
+                      }}
+                    >
+                      {orderedStates.map((state, index) => (
+                        <WorkflowStateMatrixRow
+                          key={`${state.id}:${state.updated_at}:${state.name}`}
+                          workspaceId={workspaceId}
+                          state={state}
+                          index={index}
+                          orderedStates={orderedStates}
+                          transitionIdByPair={transitionIdByPair}
+                          updateWorkflowState={updateWorkflowState}
+                          setErrorMessage={setErrorMessage}
+                          onDeleteState={(stateId) => void handleDeleteState(stateId)}
+                          onChangeColor={(stateId, color) => void handleUpdateStateColor(stateId, color)}
+                          onChangeCategory={(stateId, category) => void handleUpdateStateCategory(stateId, category)}
+                          onToggleTransition={(fromStateId, toStateId) => void handleToggleTransition(fromStateId, toStateId)}
+                        />
+                      ))}
+
+                      <div
+                        className="grid gap-px"
+                        style={{
+                          gridTemplateColumns: `minmax(300px, 1.2fr) repeat(${Math.max(orderedStates.length, 1)}, minmax(96px, 1fr))`,
+                        }}
+                      >
+                        <div
+                          className="flex min-h-[116px] items-center gap-3 px-4 py-3"
+                          style={{ background: 'var(--bg-surface)' }}
+                        >
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)]">
+                            <Plus size={14} />
+                          </span>
+                          <input
+                            value={newStateDraft}
+                            onChange={(event) => setNewStateDraft(event.target.value)}
+                            onBlur={() => void handleCreateState()}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                void handleCreateState();
+                              }
+                            }}
+                            placeholder="Add new state..."
+                            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-secondary)] placeholder:opacity-70 focus:text-[var(--text-primary)]"
+                          />
+                        </div>
+
+                        {Array.from({ length: Math.max(orderedStates.length, 1) }).map((_, columnIndex) => (
+                          <div
+                            key={`new-row-placeholder:${columnIndex}`}
+                            className="flex min-h-[116px] items-stretch justify-center px-2 py-2"
+                            style={{ background: 'var(--bg-surface)' }}
+                          >
+                            <div
+                              className="h-full min-h-[100px] w-full rounded-[14px] border border-dashed"
+                              style={{ borderColor: 'rgba(148,163,184,0.18)', background: 'rgba(255,255,255,0.02)' }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </DndContext>
+                </div>
+              </div>
             </div>
 
             <div className="space-y-3">
-              {orderedStates.map((state, index) => (
-                <div
-                  key={state.id}
-                  className="grid gap-3 rounded-[1.25rem] border p-3 lg:grid-cols-[auto_minmax(0,1fr)_12rem_auto_auto]"
-                  style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                >
-                  <div className="flex items-center gap-2">
-                    <ColorPickerPopover
-                      color={state.color}
-                      onChange={(color) => void handleUpdateStateColor(state.id, color)}
-                      title="State color"
-                    />
-                    <div className="flex flex-col gap-1">
-                      <button
-                        type="button"
-                        onClick={() => void handleReorderState(state.id, -1)}
-                        disabled={index === 0}
-                        className="rounded-lg border p-1 text-[var(--text-primary)] disabled:opacity-30"
-                        style={{ borderColor: 'var(--surface-border)' }}
-                      >
-                        <ArrowUp size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleReorderState(state.id, 1)}
-                        disabled={index === orderedStates.length - 1}
-                        className="rounded-lg border p-1 text-[var(--text-primary)] disabled:opacity-30"
-                        style={{ borderColor: 'var(--surface-border)' }}
-                      >
-                        <ArrowDown size={12} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <WorkflowStateNameInput
-                    key={`${state.id}:${state.name}:${state.updated_at}`}
-                    workspaceId={workspaceId}
-                    state={state}
-                    updateWorkflowState={updateWorkflowState}
-                    setErrorMessage={setErrorMessage}
-                  />
-
-                  <div className="relative z-10">
-                    <DropdownSelect
-                      menuTitle="State category"
-                      items={CATEGORY_ITEMS}
-                      selectedId={state.category}
-                      onSelect={(value) => void handleUpdateStateCategory(state.id, value as WorkflowStateCategory)}
-                    />
-                  </div>
-
-                  <div className="flex items-center text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                    {state.id.slice(0, 8)}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteState(state.id)}
-                    className="inline-flex items-center justify-center rounded-xl border p-3 text-[var(--text-primary)] transition"
-                    style={{ borderColor: 'rgba(239,68,68,0.28)', background: 'rgba(239,68,68,0.08)' }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                  Allowed transitions
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  {shouldUseTransitionMatrix
-                    ? 'Large workflows switch to a matrix so origin and destination stay readable at a glance.'
-                    : 'Choose which destination states are reachable from each origin state.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
-                  style={{ borderColor: 'rgba(34,197,94,0.25)', background: 'rgba(34,197,94,0.08)', color: 'var(--text-primary)' }}
-                >
-                  <Check size={12} />
-                  Done completes task
-                </span>
-                <span
-                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
-                  style={{ borderColor: 'rgba(239,68,68,0.22)', background: 'rgba(239,68,68,0.07)', color: 'var(--text-primary)' }}
-                >
-                  <Ban size={12} />
-                  Cancelled stops flow
-                </span>
-              </div>
-            </div>
-
-            {shouldUseTransitionMatrix ? (
-              <div
-                className="overflow-x-auto rounded-[1.25rem] border"
-                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+              <button
+                type="button"
+                onClick={() => setIsPreviewOpen((current) => !current)}
+                className="flex w-full items-center justify-between rounded-full px-3 py-2 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
+                aria-expanded={isPreviewOpen}
               >
-                <div className="min-w-[720px]">
-                  <div
-                    className="grid gap-px p-3"
-                    style={{
-                      gridTemplateColumns: `minmax(220px, 1.4fr) repeat(${orderedStates.length}, minmax(112px, 1fr))`,
-                      background: 'rgba(255,255,255,0.04)',
-                    }}
-                  >
-                    <div
-                      className="rounded-[1rem] px-4 py-3"
-                      style={{ background: 'var(--surface-1)' }}
-                    >
-                      <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                        From / To
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                        Toggle each cell to allow that transition.
-                      </p>
-                    </div>
-
-                    {orderedStates.map((toState) => (
-                      <div
-                        key={`header:${toState.id}`}
-                        className="rounded-[1rem] px-3 py-3"
-                        style={{ background: 'var(--surface-1)' }}
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: toState.color }} />
-                          <p className="min-w-0 truncate text-xs font-black text-[var(--text-primary)]">{toState.name}</p>
-                        </div>
-                        <p className="mt-2 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                          {toState.category}
-                        </p>
-                      </div>
-                    ))}
-
-                    {orderedStates.map((fromState) => (
-                      <React.Fragment key={`row:${fromState.id}`}>
-                        <div
-                          className="rounded-[1rem] px-4 py-3"
-                          style={{ background: 'var(--surface-1)' }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fromState.color }} />
-                            <p className="text-sm font-black text-[var(--text-primary)]">{fromState.name}</p>
-                          </div>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
-                              {outgoingCountByState[fromState.id] ?? 0} outgoing
-                            </span>
-                            <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
-                              {incomingCountByState[fromState.id] ?? 0} incoming
-                            </span>
-                            {TERMINAL_CATEGORY_COPY[fromState.category] ? (
-                              <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: getCategoryAccent(fromState.category).border, background: getCategoryAccent(fromState.category).label }}>
-                                {TERMINAL_CATEGORY_COPY[fromState.category]}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {orderedStates.map((toState) => {
-                          const isSameState = fromState.id === toState.id;
-                          const active = transitionIdByPair.has(`${fromState.id}:${toState.id}`);
-                          const activeTextColor = getTagTextColor(toState.color);
-                          const semanticCopy = TERMINAL_CATEGORY_COPY[toState.category];
-
-                          return (
-                            <div
-                              key={`${fromState.id}:${toState.id}`}
-                              className="flex items-center justify-center rounded-[1rem] p-2"
-                              style={{ background: 'var(--surface-1)' }}
-                            >
-                              {isSameState ? (
-                                <div className="flex h-full min-h-[72px] w-full items-center justify-center rounded-[0.9rem] border border-dashed text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}>
-                                  Self
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleToggleTransition(fromState.id, toState.id)}
-                                  aria-pressed={active}
-                                  className="flex min-h-[72px] w-full flex-col items-center justify-center rounded-[0.9rem] border px-2 py-3 text-center shadow-sm transition duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]"
-                                  style={{
-                                    borderColor: active ? toState.color : `${toState.color}80`,
-                                    background: active ? toState.color : 'transparent',
-                                    color: active ? activeTextColor : 'var(--text-primary)',
-                                    boxShadow: active ? `0 10px 24px ${toState.color}33` : 'none',
-                                    opacity: active ? 1 : 0.92,
-                                  }}
-                                  title={semanticCopy ? `${toState.name}: ${semanticCopy}` : toState.name}
-                                >
-                                  <span className="text-[11px] font-black uppercase tracking-[0.12em]">
-                                    {toState.name}
-                                  </span>
-                                  <span className="mt-1 text-[10px] font-semibold opacity-80">
-                                    {semanticCopy ?? toState.category}
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </React.Fragment>
-                    ))}
-                  </div>
+                <div className="flex items-center gap-2">
+                  {isPreviewOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                  <span className={sectionTitleClassName}>
+                    Workflow preview
+                  </span>
                 </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {orderedStates.map((fromState) => (
-                  <div
-                    key={fromState.id}
-                    className="rounded-[1.25rem] border p-3"
-                    style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: fromState.color }} />
-                        <p className="text-sm font-black text-[var(--text-primary)]">{fromState.name}</p>
-                        <span className="rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
-                          {outgoingCountByState[fromState.id] ?? 0} destinations
-                        </span>
-                      </div>
-                      {TERMINAL_CATEGORY_COPY[fromState.category] ? (
-                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                          {TERMINAL_CATEGORY_COPY[fromState.category]}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                          Select destination states
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {orderedStates
-                        .filter((toState) => toState.id !== fromState.id)
-                        .map((toState) => {
-                          const active = transitionIdByPair.has(`${fromState.id}:${toState.id}`);
-                          const activeTextColor = getTagTextColor(toState.color);
-                          const semanticCopy = TERMINAL_CATEGORY_COPY[toState.category];
-                          const semanticIcon = toState.category === 'done'
-                            ? <Check size={12} />
-                            : toState.category === 'cancelled'
-                              ? <Ban size={12} />
-                              : null;
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Optional read-only map
+                </span>
+              </button>
 
-                          return (
-                            <button
-                              key={`${fromState.id}:${toState.id}`}
-                              type="button"
-                              onClick={() => void handleToggleTransition(fromState.id, toState.id)}
-                              aria-pressed={active}
-                              className="rounded-[1rem] border px-3 py-2 text-left shadow-sm transition duration-150 hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)]"
-                              style={{
-                                borderColor: active ? toState.color : `${toState.color}80`,
-                                background: active ? toState.color : 'transparent',
-                                color: active ? activeTextColor : 'var(--text-primary)',
-                                boxShadow: active ? `0 10px 24px ${toState.color}33` : 'none',
-                                opacity: active ? 1 : 0.92,
-                              }}
-                              title={semanticCopy ? `${toState.name}: ${semanticCopy}` : toState.name}
-                            >
-                              <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.12em]">
-                                {semanticIcon}
-                                {toState.name}
-                              </span>
-                              <span className="mt-1 block text-[10px] font-semibold opacity-80">
-                                {semanticCopy ?? 'Intermediate state'}
-                              </span>
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <WorkflowPreviewDiagram workflow={selectedWorkflow} />
-
-          {errorMessage ? (
-            <div className="rounded-[1rem] border px-3 py-2 text-sm text-[var(--text-primary)]" style={{ borderColor: 'rgba(239,68,68,0.28)', background: 'rgba(239,68,68,0.08)' }}>
-              {errorMessage}
+              {isPreviewOpen ? (
+                <WorkflowPreviewDiagram workflow={selectedWorkflow} />
+              ) : null}
             </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="rounded-[1.5rem] border border-dashed p-4 text-sm text-[var(--text-secondary)]" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}>
-          Create a reusable workflow to start editing states and transitions.
-        </div>
-      )}
+          </>
+        ) : (
+          <div className="rounded-[12px] px-3 py-2 text-sm text-[var(--text-secondary)]" style={{ background: 'var(--bg-surface-hover)' }}>
+            No reusable workflows yet. Create one to start defining states and transitions.
+          </div>
+        )}
+      </div>
     </div>
   );
 };
