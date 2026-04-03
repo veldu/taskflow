@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
+import { AlertModal } from '../../components/ui/AlertModal';
 import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { InitiativeEntity, TaskTimeEntryEntity } from '../../types/temporal';
@@ -53,6 +54,7 @@ interface TaskDetailsModalProps {
       estimate_minutes: number | null;
     },
   ) => void;
+  onDeleteTimeEntry: (entryId: string) => Promise<void> | void;
 }
 
 type TaskDetailsModalContentProps = Omit<TaskDetailsModalProps, 'task'> & {
@@ -76,6 +78,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onClose,
   onCreate,
   onSave,
+  onDeleteTimeEntry,
 }) => {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
@@ -91,6 +94,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
+  const [timeEntryToDelete, setTimeEntryToDelete] = useState<TaskTimeEntryEntity | null>(null);
 
   const selectableTags = useMemo(
     () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
@@ -559,10 +563,10 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                                     style={{ background: 'rgba(255,255,255,0.04)' }}
                                   >
                                     <div className="flex items-center justify-between gap-3">
-                                      <span className="font-semibold text-[var(--text-primary)]">
+                                      <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
                                         {new Date(entry.started_at).toLocaleString()}
                                       </span>
-                                      <span className="text-[var(--text-secondary)]">
+                                      <span className="shrink-0 text-[var(--text-secondary)]">
                                         {entry.ended_at
                                           ? formatMinutesAsHoursAndMinutes(
                                             Math.max(
@@ -572,6 +576,15 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                                           )
                                           : 'Running'}
                                       </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setTimeEntryToDelete(entry)}
+                                        className="shrink-0 rounded-full p-1.5 text-[var(--text-secondary)] transition hover:bg-[rgba(239,68,68,0.12)] hover:text-red-300"
+                                        aria-label="Delete tracked time entry"
+                                        title="Delete tracked time entry"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
                                     </div>
                                   </div>
                                 )) : (
@@ -819,6 +832,32 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                   </>
                 ) : null}
               </AnimatePresence>
+
+              <AlertModal
+                isOpen={timeEntryToDelete !== null}
+                onClose={() => setTimeEntryToDelete(null)}
+                onConfirm={async () => {
+                  if (!timeEntryToDelete) {
+                    return;
+                  }
+
+                  try {
+                    await onDeleteTimeEntry(timeEntryToDelete.id);
+                  } catch (error) {
+                    console.error('Error deleting tracked time entry', error);
+                  } finally {
+                    setTimeEntryToDelete(null);
+                  }
+                }}
+                title="Delete tracked time?"
+                description={timeEntryToDelete
+                  ? `This will permanently remove the entry started at ${new Date(timeEntryToDelete.started_at).toLocaleString()}. The task's tracked total will be recalculated.`
+                  : 'This will permanently remove the tracked time entry.'}
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+                variant="danger"
+                Icon={Trash2}
+              />
             </motion.section>
           </div>
         </WorkspaceOverlayLayerProvider>

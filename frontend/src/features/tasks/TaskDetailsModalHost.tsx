@@ -40,6 +40,7 @@ export const TaskDetailsModalHost: React.FC = () => {
   const updateTask = useTaskStore((state) => state.updateTask);
   const createTask = useTaskStore((state) => state.createTask);
   const loadRecentTaskTimeline = useCalendarStore((state) => state.loadRecentTaskTimeline);
+  const deleteTimeEntry = useCalendarStore((state) => state.deleteTimeEntry);
   const [recentTimeEntries, setRecentTimeEntries] = useState<TaskTimeEntryEntity[]>(EMPTY_TIME_ENTRIES);
   const workflowDefinitionsById = useMemo(
     () => createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets),
@@ -181,6 +182,15 @@ export const TaskDetailsModalHost: React.FC = () => {
 
   const activeTask = task ?? draftTask;
   const isCreating = Boolean(taskCreationDraft && draftTask);
+  const handleDeleteTimeEntry = async (entryId: string) => {
+    if (!task) {
+      return;
+    }
+
+    await deleteTimeEntry(activeWorkspaceId, entryId);
+    const entries = await loadRecentTaskTimeline(activeWorkspaceId, task.id);
+    setRecentTimeEntries(entries);
+  };
 
   return (
     <TaskDetailsModal
@@ -198,6 +208,9 @@ export const TaskDetailsModalHost: React.FC = () => {
       }}
       onSave={(taskId, patch) => {
         void updateTask(activeWorkspaceId, taskId, patch);
+      }}
+      onDeleteTimeEntry={(entryId) => {
+        void handleDeleteTimeEntry(entryId);
       }}
     />
   );
