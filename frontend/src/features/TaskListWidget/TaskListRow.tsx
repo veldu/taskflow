@@ -1,11 +1,12 @@
 import React from 'react';
 import { CalendarClock, Check, Circle } from 'lucide-react';
+import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkspaceTaskFocusFilter } from '../../store/useWorkspaceUIStore';
 import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
 import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
-import { getDueDateMeta, getStateCategoryMeta, getStateLabel, stripHtml } from './taskListUtils';
+import { getDueDateMeta, getStateColor, getStateLabel } from './taskListUtils';
 
 interface TaskListRowProps {
   onOpenTaskDetails: (taskId: string) => void;
@@ -30,7 +31,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
 }) => {
   const workflowSources = { workflowDefinitionsById };
   const stateLabel = getStateLabel(task, workflowSources);
-  const stateCategoryMeta = getStateCategoryMeta(task, workflowSources);
+  const stateColor = getStateColor(task, workflowSources);
   const dueDateMeta = getDueDateMeta(task.due_date);
   const completed = isTaskCompletedWithSources(task, workflowSources);
   const canToggleCompleted = canToggleTaskCompletionWithSources(task, workflowSources);
@@ -63,12 +64,12 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
         </button>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <button
                 type="button"
                 onClick={() => onOpenTaskDetails(task.id)}
-                className="block min-w-0 text-left"
+                className="block min-w-0 flex-1 text-left"
               >
                 <h3
                   className={[
@@ -80,7 +81,43 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                 </h3>
               </button>
 
-              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSetTaskFocusFilter({
+                      type: 'state',
+                      value: task.current_state_id,
+                      label: stateLabel,
+                    });
+                  }}
+                  className="rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] transition hover:brightness-110"
+                  style={{
+                    color: stateColor,
+                    borderColor: `${stateColor}4d`,
+                    background: `${stateColor}14`,
+                  }}
+                >
+                  {stateLabel}
+                </button>
+
+                {taskType ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
+                    style={{
+                      color: taskType.color,
+                      borderColor: `${taskType.color}4d`,
+                      background: `${taskType.color}14`,
+                    }}
+                  >
+                    <TaskTypeIcon iconId={taskType.icon} size={11} />
+                    {taskType.name}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="mt-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--text-secondary)]">
                 <button
                   type="button"
                   onClick={(event) => {
@@ -112,59 +149,30 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                     </span>
                   </>
                 ) : null}
+
+                {task.tags.length > 0 ? (
+                  <>
+                    <span className="text-[var(--surface-border)]">|</span>
+                    {task.tags.map((tag) => (
+                      <span
+                        key={tag.id}
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
+                        style={{
+                          color: tag.color,
+                          background: `${tag.color}18`,
+                        }}
+                      >
+                        {tag.label}
+                      </span>
+                    ))}
+                  </>
+                ) : null}
               </div>
 
               {initiativeLabel ? (
                 <div className="mt-2 text-[12px] text-[var(--text-secondary)] opacity-75">
                   {initiativeLabel}
                 </div>
-              ) : null}
-
-              {task.description ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenTaskDetails(task.id)}
-                  className="mt-2 block min-w-0 text-left"
-                >
-                  <p className={['line-clamp-1 text-[13px] text-[var(--text-secondary)]', completed ? 'opacity-55' : 'opacity-85'].join(' ')}>
-                    {stripHtml(task.description)}
-                  </p>
-                </button>
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSetTaskFocusFilter({
-                    type: 'state',
-                    value: task.current_state_id,
-                    label: stateLabel,
-                  });
-                }}
-                className="rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] transition hover:brightness-110"
-                style={{
-                  color: stateCategoryMeta.color,
-                  borderColor: stateCategoryMeta.borderColor,
-                  background: stateCategoryMeta.backgroundColor,
-                }}
-              >
-                {stateLabel}
-              </button>
-
-              {taskType ? (
-                <span
-                  className="rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
-                  style={{
-                    color: taskType.color,
-                    borderColor: `${taskType.color}4d`,
-                    background: `${taskType.color}14`,
-                  }}
-                >
-                  {taskType.name}
-                </span>
               ) : null}
             </div>
           </div>

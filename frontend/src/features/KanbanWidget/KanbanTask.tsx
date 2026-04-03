@@ -1,13 +1,12 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
-import { getTagTextColor } from './kanbanUtils';
 
 const KANBAN_TASK_CARD_CLASS =
-  'rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
+  'group rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
 
 const KANBAN_TASK_CARD_IDLE_CLASS =
   '';
@@ -33,16 +32,12 @@ const getDueDateMeta = (dueDate: string | null) => {
   if (daysUntilDue <= 0) {
     return {
       color: 'rgb(var(--accent-r), var(--accent-g), var(--accent-b))',
-      borderColor: 'rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.9)',
-      backgroundColor: 'var(--accent-soft-bg)',
       label: targetDate.toLocaleDateString(),
     };
   }
 
   return {
     color: 'var(--text-secondary)',
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
     label: targetDate.toLocaleDateString(),
   };
 };
@@ -73,6 +68,8 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   canToggleComplete,
 }) => {
   const [draft, setDraft] = useState(task.title);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const titleTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: `task-${task.id}`,
@@ -106,13 +103,21 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
     const nextValue = draft.trim();
     if (nextValue && nextValue !== task.title) {
       onUpdateTask(task.id, nextValue);
+    } else if (!nextValue) {
+      setDraft(task.title);
+    }
+
+    setIsEditingTitle(false);
+  };
+
+  useEffect(() => {
+    if (!isEditingTitle) {
       return;
     }
 
-    if (!nextValue) {
-      setDraft(task.title);
-    }
-  };
+    titleTextareaRef.current?.focus();
+    titleTextareaRef.current?.setSelectionRange(draft.length, draft.length);
+  }, [draft.length, isEditingTitle]);
 
   const dueDateMeta = getDueDateMeta(task.due_date);
 
@@ -132,7 +137,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         isCompleted ? 'opacity-85' : '',
       ].join(' ')}
     >
-      <div className="mb-2 flex items-center gap-2">
+      <div className="flex items-start gap-1">
         <button
           type="button"
           className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
@@ -142,55 +147,97 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         >
           <GripVertical size={14} />
         </button>
-        <input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commitDraft}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              (event.currentTarget as HTMLInputElement).blur();
-            }
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleComplete(task);
           }}
-          className={[
-            'min-w-0 flex-1 bg-transparent text-sm font-medium leading-5 text-[var(--text-primary)] outline-none',
-            isCompleted ? 'line-through opacity-70' : '',
-          ].join(' ')}
-        />
-        <div className="flex shrink-0 items-center gap-1">
+          onPointerDown={(event) => event.stopPropagation()}
+          disabled={!canToggleComplete}
+          className="shrink-0 self-start rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          title={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
+          aria-label={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
+        >
+          {isCompleted ? <Check size={15} /> : <Circle size={15} />}
+        </button>
+        {isEditingTitle ? (
+          <textarea
+            ref={titleTextareaRef}
+            value={draft}
+            rows={2}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commitDraft}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setDraft(task.title);
+                setIsEditingTitle(false);
+              }
+            }}
+            className={[
+              'min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[14px] font-bold leading-5 text-[var(--text-primary)] outline-none',
+              isCompleted ? 'line-through opacity-70' : '',
+            ].join(' ')}
+          />
+        ) : (
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation();
-              onToggleComplete(task);
+              setDraft(task.title);
+              setIsEditingTitle(true);
             }}
-            onPointerDown={(event) => event.stopPropagation()}
-            disabled={!canToggleComplete}
-            className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-            title={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
-            aria-label={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
+            className={[
+              'min-w-0 flex-1 bg-transparent text-left text-[14px] font-bold leading-5 text-[var(--text-primary)]',
+              isCompleted ? 'line-through opacity-70' : '',
+            ].join(' ')}
           >
-            {isCompleted ? <Check size={15} /> : <Circle size={15} />}
+            <span
+              className="block overflow-hidden text-ellipsis"
+              style={{
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+              }}
+            >
+              {task.title}
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={() => onDeleteTask(task.id)}
-            className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={() => onDeleteTask(task.id)}
+          className="ml-auto shrink-0 self-center rounded-md p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] group-hover:opacity-100"
+          aria-label="Delete task"
+        >
+          <Trash2 size={14} />
+        </button>
       </div>
-      {task.tags.length > 0 ? (
-        <div className="mb-3 flex flex-wrap gap-2">
+
+      {(taskType || task.tags.length > 0) ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {taskType ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]"
+              style={{ background: 'var(--bg-surface-hover)' }}
+            >
+              <TaskTypeIcon iconId={taskType.icon} size={11} />
+              <span>{taskType.name}</span>
+            </span>
+          ) : null}
           {task.tags.map((tag) => (
             <span
               key={tag.id}
-              className="rounded-full border px-2.5 py-1 text-[11px] font-black"
+              className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
               style={{
-                backgroundColor: tag.color,
-                color: getTagTextColor(tag.color),
-                borderColor: 'rgba(255,255,255,0.22)',
+                backgroundColor: `${tag.color}26`,
+                color: tag.color,
               }}
             >
               {tag.label}
@@ -198,33 +245,14 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
           ))}
         </div>
       ) : null}
-      {taskType ? (
-        <div className="mb-3 flex flex-wrap gap-2">
-          <span
-            className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-black uppercase tracking-[0.08em]"
-            style={{
-              borderColor: `${taskType.color}66`,
-              backgroundColor: `${taskType.color}22`,
-              color: 'var(--text-primary)',
-            }}
-          >
-            <TaskTypeIcon iconId={taskType.icon} size={13} />
-            <span>{taskType.name}</span>
-          </span>
-        </div>
-      ) : null}
-      <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-        <p>{new Date(task.created_at).toLocaleDateString()}</p>
+
+      <div className="mt-3 flex items-center justify-end">
         {dueDateMeta ? (
           <div
-            className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black tracking-[0.08em]"
-            style={{
-              color: dueDateMeta.color,
-              borderColor: dueDateMeta.borderColor,
-              backgroundColor: dueDateMeta.backgroundColor,
-            }}
+            className="inline-flex items-center gap-1 text-[12px] font-medium"
+            style={{ color: dueDateMeta.color }}
           >
-            <CalendarDays size={11} />
+            <CalendarDays size={12} />
             <span>{dueDateMeta.label}</span>
           </div>
         ) : null}

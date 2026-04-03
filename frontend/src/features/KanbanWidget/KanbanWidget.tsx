@@ -622,7 +622,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
             color: 'var(--text-primary)',
           }}
         >
-          {isReusableWorkflowLinked ? 'Shared workflow' : 'Simple board'}
+          {isReusableWorkflowLinked ? (selectedReusableWorkflow?.name ?? 'Shared workflow') : 'Simple board'}
         </span>
         {boardTaskTypes.map((taskType) => (
           <span

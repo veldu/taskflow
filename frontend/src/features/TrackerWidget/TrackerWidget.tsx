@@ -205,7 +205,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
         </p>
 
         {activeTask ? (
-          <div className={activeTimeEntry ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
+          <div className={activeTimeEntry ? 'mt-3 min-h-8 pointer-events-none opacity-60' : 'mt-3 min-h-8'}>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -243,9 +243,9 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
             </div>
           </div>
         ) : (
-          <div className={activeTimeEntry ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
+          <div className={activeTimeEntry ? 'mt-3 min-h-8 pointer-events-none opacity-60' : 'mt-3 min-h-8'}>
             <label
-              className="flex items-center gap-2 rounded-2xl border px-3 py-2.5 transition focus-within:border-[var(--surface-border)]"
+              className="flex h-8 items-center gap-2 rounded-2xl border px-3 transition focus-within:border-[var(--surface-border)]"
               style={{
                 borderColor: 'var(--surface-border)',
                 background: 'rgba(255,255,255,0.03)',

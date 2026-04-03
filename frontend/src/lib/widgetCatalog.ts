@@ -48,7 +48,7 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Task List',
     description: 'Browse the same tasks in a compact list with quick state changes.',
     icon: Rows3,
-    defaultWidth: 720,
+    defaultWidth: 620,
     defaultHeight: 820
   },
   {
