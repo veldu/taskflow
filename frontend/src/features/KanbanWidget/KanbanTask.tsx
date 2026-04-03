@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
+import React, { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
@@ -42,11 +41,152 @@ const getDueDateMeta = (dueDate: string | null) => {
   };
 };
 
+interface KanbanTaskMetaProps {
+  task: KanbanTaskEntity;
+  taskType: TaskTypeEntity | null;
+  dueDateMeta: ReturnType<typeof getDueDateMeta>;
+}
+
+const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDateMeta }) => (
+  <>
+    {(taskType || task.tags.length > 0) ? (
+      <div className="mt-2 flex flex-wrap gap-1">
+        {taskType ? (
+          <span
+            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]"
+            style={{ background: 'var(--bg-surface-hover)' }}
+          >
+            <TaskTypeIcon iconId={taskType.icon} size={11} />
+            <span>{taskType.name}</span>
+          </span>
+        ) : null}
+        {task.tags.map((tag) => (
+          <span
+            key={tag.id}
+            className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
+            style={{
+              backgroundColor: `${tag.color}26`,
+              color: tag.color,
+            }}
+          >
+            {tag.label}
+          </span>
+        ))}
+      </div>
+    ) : null}
+
+    <div className="mt-3 flex items-center justify-end">
+      {dueDateMeta ? (
+        <div
+          className="inline-flex items-center gap-1 text-[12px] font-medium"
+          style={{ color: dueDateMeta.color }}
+        >
+          <CalendarDays size={12} />
+          <span>{dueDateMeta.label}</span>
+        </div>
+      ) : null}
+    </div>
+  </>
+);
+
+interface KanbanTaskPlaceholderProps {
+  task: KanbanTaskEntity | null;
+}
+
+export const KanbanTaskPlaceholder: React.FC<KanbanTaskPlaceholderProps> = ({ task }) => (
+  <div
+    className="rounded-2xl border border-dashed px-3 py-4"
+    style={{
+      minHeight: task && (task.tags.length > 0 || task.due_date || task.task_type_id) ? 112 : 92,
+      borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)',
+      background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
+      boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
+    }}
+  >
+    <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.18)]">
+      <span className="px-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+        Drop Here
+      </span>
+    </div>
+  </div>
+);
+
+interface KanbanTaskDragGhostProps {
+  task: KanbanTaskEntity;
+  taskType: TaskTypeEntity | null;
+  isCompleted: boolean;
+  width?: number;
+}
+
+export const KanbanTaskDragGhost: React.FC<KanbanTaskDragGhostProps> = ({
+  task,
+  taskType,
+  isCompleted,
+  width,
+}) => {
+  const dueDateMeta = getDueDateMeta(task.due_date);
+
+  return (
+    <div
+      className={[
+        KANBAN_TASK_CARD_CLASS,
+        KANBAN_TASK_CARD_ACTIVE_CLASS,
+        isCompleted ? 'opacity-90' : '',
+        'rotate-[1.1deg] shadow-[0_16px_40px_rgba(0,0,0,0.22)]',
+      ].join(' ')}
+      style={{
+        width: width ?? 248,
+        borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.42)',
+        background: 'var(--surface-1)',
+      }}
+    >
+      <div className="flex items-start gap-2">
+        <span className="rounded-md p-1 text-[var(--text-secondary)]">
+          <GripVertical size={14} />
+        </span>
+        <span className="shrink-0 rounded-md p-1 text-[var(--text-secondary)]">
+          {isCompleted ? <Check size={15} /> : <Circle size={15} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <span
+            className={[
+              'block text-[14px] font-bold leading-5 text-[var(--text-primary)]',
+              isCompleted ? 'line-through opacity-70' : '',
+            ].join(' ')}
+            style={{
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {task.title}
+          </span>
+        </div>
+      </div>
+
+      <KanbanTaskMeta task={task} taskType={taskType} dueDateMeta={dueDateMeta} />
+    </div>
+  );
+};
+
 interface KanbanTaskProps {
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
   columnId: string;
   index: number;
+  onMovePointerDown?: (payload: {
+    pointerId: number;
+    taskId: string;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => void;
   onUpdateTask: (taskId: string, title: string) => void;
   onToggleComplete: (task: KanbanTaskEntity) => void;
   onDeleteTask: (taskId: string) => void;
@@ -60,6 +200,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   taskType,
   columnId,
   index,
+  onMovePointerDown,
   onUpdateTask,
   onToggleComplete,
   onDeleteTask,
@@ -70,34 +211,6 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   const [draft, setDraft] = useState(task.title);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const titleTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
-    id: `task-${task.id}`,
-    data: {
-      type: 'task',
-      taskId: task.id,
-      columnId,
-      index,
-    },
-  });
-
-  const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
-    id: `drop-task-${task.id}`,
-    data: {
-      type: 'task',
-      taskId: task.id,
-      columnId,
-      index,
-    },
-  });
-
-  const setNodeRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      setDraggableNodeRef(node);
-      setDroppableNodeRef(node);
-    },
-    [setDraggableNodeRef, setDroppableNodeRef],
-  );
 
   const commitDraft = () => {
     const nextValue = draft.trim();
@@ -123,17 +236,17 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
 
   return (
     <div
-      ref={setNodeRef}
+      data-kanban-task-card="true"
+      data-kanban-task-id={task.id}
+      data-kanban-task-index={index}
       onDoubleClick={() => onOpenDetails(task)}
       style={{
-        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-        opacity: isDragging ? 0.6 : 1,
-        borderColor: isOver ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.52)' : 'var(--surface-border)',
-        background: isOver ? 'var(--surface-3)' : 'var(--surface-1)',
+        borderColor: 'var(--surface-border)',
+        background: 'var(--surface-1)',
       }}
       className={[
         KANBAN_TASK_CARD_CLASS,
-        isOver ? KANBAN_TASK_CARD_ACTIVE_CLASS : KANBAN_TASK_CARD_IDLE_CLASS,
+        KANBAN_TASK_CARD_IDLE_CLASS,
         isCompleted ? 'opacity-85' : '',
       ].join(' ')}
     >
@@ -141,9 +254,32 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         <button
           type="button"
           className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-          onPointerDown={(event) => event.stopPropagation()}
-          {...listeners}
-          {...attributes}
+          onPointerDownCapture={(event) => {
+            const card = event.currentTarget.closest('[data-kanban-task-card="true"]');
+            if (!(card instanceof HTMLElement)) {
+              return;
+            }
+
+            const rect = card.getBoundingClientRect();
+            const scaleX = rect.width > 0 ? rect.width / Math.max(card.offsetWidth, 1) : 1;
+            const scaleY = rect.height > 0 ? rect.height / Math.max(card.offsetHeight, 1) : 1;
+
+            onMovePointerDown?.({
+              pointerId: event.pointerId,
+              taskId: task.id,
+              columnId,
+              index,
+              clientX: event.clientX,
+              clientY: event.clientY,
+              pointerOffsetX: (event.clientX - rect.left) / (scaleX > 0 ? scaleX : 1),
+              pointerOffsetY: (event.clientY - rect.top) / (scaleY > 0 ? scaleY : 1),
+              cardWidth: card.offsetWidth,
+              cardHeight: card.offsetHeight,
+            });
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          aria-label="Move task"
         >
           <GripVertical size={14} />
         </button>
@@ -220,43 +356,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         </button>
       </div>
 
-      {(taskType || task.tags.length > 0) ? (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {taskType ? (
-            <span
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]"
-              style={{ background: 'var(--bg-surface-hover)' }}
-            >
-              <TaskTypeIcon iconId={taskType.icon} size={11} />
-              <span>{taskType.name}</span>
-            </span>
-          ) : null}
-          {task.tags.map((tag) => (
-            <span
-              key={tag.id}
-              className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
-              style={{
-                backgroundColor: `${tag.color}26`,
-                color: tag.color,
-              }}
-            >
-              {tag.label}
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="mt-3 flex items-center justify-end">
-        {dueDateMeta ? (
-          <div
-            className="inline-flex items-center gap-1 text-[12px] font-medium"
-            style={{ color: dueDateMeta.color }}
-          >
-            <CalendarDays size={12} />
-            <span>{dueDateMeta.label}</span>
-          </div>
-        ) : null}
-      </div>
+      <KanbanTaskMeta task={task} taskType={taskType} dueDateMeta={dueDateMeta} />
     </div>
   );
 };

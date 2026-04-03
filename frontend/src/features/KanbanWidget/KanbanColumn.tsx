@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { Fragment, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
-import { KanbanTask } from './KanbanTask';
+import { KanbanTask, KanbanTaskPlaceholder } from './KanbanTask';
 
 const KANBAN_NEW_TASK_BUTTON_CLASS =
   'mt-3 flex items-center justify-center gap-2 rounded-2xl border px-3 py-2 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -25,12 +25,28 @@ interface KanbanColumnProps {
   onUpdateColumnColor: (columnId: string, color: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
+  onMovePointerDown?: (payload: {
+    pointerId: number;
+    taskId: string;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => void;
   onUpdateTask: (taskId: string, title: string) => void;
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
   isTaskCompleted: (task: KanbanTaskEntity) => boolean;
   canToggleTaskComplete: (task: KanbanTaskEntity) => boolean;
   onDeleteTask: (taskId: string) => void;
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
+  placeholderIndex: number | null;
+  draggedTask: KanbanTaskEntity | null;
+  isTaskDragOrigin: boolean;
+  isTaskDragTargetInvalid: boolean;
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
@@ -43,12 +59,17 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onUpdateColumnColor,
   onDeleteColumn,
   onCreateTask,
+  onMovePointerDown,
   onUpdateTask,
   onToggleTaskComplete,
   isTaskCompleted,
   canToggleTaskComplete,
   onDeleteTask,
   onOpenTaskDetails,
+  placeholderIndex,
+  draggedTask,
+  isTaskDragOrigin,
+  isTaskDragTargetInvalid,
 }) => {
   const [titleDraft, setTitleDraft] = useState(column.title);
   const { isOver, setNodeRef: setDroppableNodeRef } = useDroppable({
@@ -86,17 +107,31 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
     }
   };
 
+  const shouldRenderPlaceholderAt = (index: number) => placeholderIndex === index;
+  const shouldRenderPlaceholderAtEnd = placeholderIndex === tasks.length;
+
   return (
     <section
       ref={setNodeRef}
+      data-kanban-column-id={column.id}
       style={{
         transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
         opacity: isDragging ? 0.7 : 1,
-        borderColor: isOver ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.5)' : 'var(--surface-border)',
-        background: isOver ? 'var(--surface-3)' : 'var(--surface-2)',
+        borderColor: isTaskDragTargetInvalid || isOver
+          ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.56)'
+          : 'var(--surface-border)',
+        background: isTaskDragTargetInvalid
+          ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)'
+          : isOver
+            ? 'var(--surface-3)'
+            : 'var(--surface-2)',
+        boxShadow: isTaskDragTargetInvalid
+          ? '0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08), inset 0 1px 0 rgba(255,255,255,0.16)'
+          : undefined,
       }}
       className={[
         'flex h-full min-h-0 w-[280px] min-w-[280px] flex-col rounded-[1.5rem] border p-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition',
+        isTaskDragOrigin ? 'ring-1 ring-white/6' : '',
       ].join(' ')}
     >
       <div className="mb-3 flex items-center gap-2">
@@ -154,20 +189,24 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         style={{ touchAction: 'pan-y' }}
       >
         {tasks.map((task, index) => (
-          <KanbanTask
-            key={task.id}
-            task={task}
-            columnId={column.id}
-            index={index}
-            taskType={task.task_type_id ? (taskTypesById[task.task_type_id] ?? null) : null}
-            onUpdateTask={onUpdateTask}
-            onToggleComplete={onToggleTaskComplete}
-            onDeleteTask={onDeleteTask}
-            onOpenDetails={onOpenTaskDetails}
-            isCompleted={isTaskCompleted(task)}
-            canToggleComplete={canToggleTaskComplete(task)}
-          />
+          <Fragment key={task.id}>
+            {shouldRenderPlaceholderAt(index) ? <KanbanTaskPlaceholder task={draggedTask} /> : null}
+            <KanbanTask
+              task={task}
+              columnId={column.id}
+              index={index}
+              taskType={task.task_type_id ? (taskTypesById[task.task_type_id] ?? null) : null}
+              onMovePointerDown={onMovePointerDown}
+              onUpdateTask={onUpdateTask}
+              onToggleComplete={onToggleTaskComplete}
+              onDeleteTask={onDeleteTask}
+              onOpenDetails={onOpenTaskDetails}
+              isCompleted={isTaskCompleted(task)}
+              canToggleComplete={canToggleTaskComplete(task)}
+            />
+          </Fragment>
         ))}
+        {shouldRenderPlaceholderAtEnd ? <KanbanTaskPlaceholder task={draggedTask} /> : null}
       </div>
 
       <button
@@ -180,7 +219,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         ].join(' ')}
         style={{
           borderColor: 'var(--surface-border)',
-          background: 'var(--surface-3)',
+          background: isTaskDragTargetInvalid ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)' : 'var(--surface-3)',
         }}
       >
         <Plus size={14} />

@@ -16,6 +16,7 @@ import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
 import { ErrorToast } from '../ui/ErrorToast';
+import { FloatingFeedbackPill } from '../ui/FloatingFeedbackPill';
 import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -44,6 +45,7 @@ export const MainLayout = () => {
   const isLoading = useWorkspaceStore((state) => state.isLoading);
   const error = useWorkspaceStore((state) => state.error);
   const recentWorkspaceIds = useWorkspaceUIStore((state) => state.recentWorkspaceIds);
+  const feedbackPill = useWorkspaceUIStore((state) => state.feedbackPill);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
@@ -52,6 +54,7 @@ export const MainLayout = () => {
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
   const clearError = useWorkspaceStore((state) => state.clearError);
+  const clearFeedbackPill = useWorkspaceUIStore((state) => state.clearFeedbackPill);
   const addWidget = useWidgetStore((state) => state.addWidget);
   const getViewportCenter = useCallback(() => viewportCenterRef.current, []);
   const handleViewportCenterChange = useCallback((center: { x: number; y: number }) => {
@@ -268,11 +271,20 @@ export const MainLayout = () => {
           </main>
 
           {appView === 'workspace' ? (
-            <AIInputBar
-              isSidebarOpen={isSidebarOpen}
-              isVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
-              onSubmit={submitPrompt}
-            />
+            <>
+              <FloatingFeedbackPill
+                isSidebarOpen={isSidebarOpen}
+                isInputBarVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
+                message={feedbackPill?.message ?? null}
+                messageKey={feedbackPill?.id ?? null}
+                onDismiss={clearFeedbackPill}
+              />
+              <AIInputBar
+                isSidebarOpen={isSidebarOpen}
+                isVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
+                onSubmit={submitPrompt}
+              />
+            </>
           ) : null}
         </div>
 

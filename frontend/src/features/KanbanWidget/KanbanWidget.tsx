@@ -6,6 +6,8 @@ import type { WorkflowEntity } from '../../types/workflow';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import { KanbanBoard } from './KanbanBoard';
+import { buildKanbanTaskPreviewLayout, type KanbanTaskDragState } from './kanbanDragPreview';
+import { isKanbanTaskTransitionAllowed } from './kanbanTransitionRules';
 import { getOrderedKanbanColumns, groupTasksByColumn, mergeKanbanTags, normalizeKanbanConfig } from './kanbanUtils';
 import {
   canToggleTaskCompletionForDefinition,
@@ -84,6 +86,16 @@ const hasSameLinkedWorkflowProjection = (
   return true;
 };
 
+type KanbanTaskInteractionState = KanbanTaskDragState & {
+  pointerId: number;
+  currentClientX: number;
+  currentClientY: number;
+  pointerOffsetX: number;
+  pointerOffsetY: number;
+  cardWidth: number;
+  cardHeight: number;
+};
+
 export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   widgetId,
   config,
@@ -92,7 +104,10 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   getViewportCenter,
 }) => {
   const [boardConfig, setBoardConfig] = useState<KanbanWidgetConfig>(() => normalizeKanbanConfig(config));
+  const [taskDragState, setTaskDragState] = useState<KanbanTaskInteractionState | null>(null);
+  const [taskDragGhostStyle, setTaskDragGhostStyle] = useState<React.CSSProperties | null>(null);
   const boardConfigRef = useRef(boardConfig);
+  const boardScrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workflowBuilderWidget = useWorkspaceStore((state) => {
     if (!activeWorkspaceId) {
@@ -106,6 +121,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
+  const showFeedbackPill = useWorkspaceUIStore((state) => state.showFeedbackPill);
+  const clearFeedbackPill = useWorkspaceUIStore((state) => state.clearFeedbackPill);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
@@ -203,6 +220,18 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   useEffect(() => {
     boardConfigRef.current = boardConfig;
   }, [boardConfig]);
+
+  useEffect(() => {
+    if (!taskDragState) {
+      return;
+    }
+
+    const activeTaskStillVisible = kanbanTasks.some((task) => task.id === taskDragState.activeTaskId);
+    if (!activeTaskStillVisible) {
+      setTaskDragState(null);
+      setTaskDragGhostStyle(null);
+    }
+  }, [kanbanTasks, taskDragState]);
 
   useEffect(() => {
     if (!selectedReusableWorkflow) {
@@ -366,6 +395,33 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }, selectedReusableWorkflow),
     [boardConfig, effectiveCompletionMode, selectedReusableWorkflow, widgetId],
   );
+  const orderedColumns = useMemo(
+    () => getOrderedKanbanColumns({
+      ...boardConfig,
+      columns: taskWorkflowDefinition.columns,
+      columnOrder: taskWorkflowDefinition.columnOrder,
+    }),
+    [boardConfig, taskWorkflowDefinition.columns, taskWorkflowDefinition.columnOrder],
+  );
+  const tasksByColumn = useMemo(
+    () => groupTasksByColumn(orderedColumns, kanbanTasks),
+    [kanbanTasks, orderedColumns],
+  );
+  const {
+    previewTasksByColumn,
+    placeholderColumnId,
+    placeholderIndex,
+  } = useMemo(
+    () => buildKanbanTaskPreviewLayout(tasksByColumn, taskDragState),
+    [taskDragState, tasksByColumn],
+  );
+  const isTaskDragTargetInvalid = useMemo(() => {
+    if (!taskDragState) {
+      return false;
+    }
+
+    return !isKanbanTaskTransitionAllowed(taskDragState.activeTask, taskDragState.targetColumnId);
+  }, [taskDragState]);
 
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
     if (!canToggleTaskCompletionForDefinition(taskWorkflowDefinition)) {
@@ -428,13 +484,223 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }));
   };
 
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over) {
+  const computeDragGhostStyle = useCallback((dragState: KanbanTaskInteractionState): React.CSSProperties | null => {
+    const container = boardScrollContainerRef.current;
+    if (!container) {
+      return null;
+    }
+
+    const rect = container.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? rect.width / Math.max(container.clientWidth, 1) : 1;
+    const scaleY = rect.height > 0 ? rect.height / Math.max(container.clientHeight, 1) : 1;
+    const scrollLeft = container.scrollLeft / (scaleX > 0 ? scaleX : 1);
+    const scrollTop = container.scrollTop / (scaleY > 0 ? scaleY : 1);
+
+    return {
+      transform: `translate3d(${((dragState.currentClientX - rect.left) / (scaleX > 0 ? scaleX : 1)) + scrollLeft - dragState.pointerOffsetX}px, ${((dragState.currentClientY - rect.top) / (scaleY > 0 ? scaleY : 1)) + scrollTop - dragState.pointerOffsetY}px, 0)`,
+    };
+  }, []);
+
+  const resolveTaskDragTarget = useCallback((clientX: number, clientY: number, activeTaskId: string) => {
+    const container = boardScrollContainerRef.current;
+    if (!container) {
+      return null;
+    }
+
+    const columnElements = Array.from(container.querySelectorAll<HTMLElement>('[data-kanban-column-id]'));
+    if (columnElements.length === 0) {
+      return null;
+    }
+
+    const hoveredColumn = columnElements.find((column) => {
+      const rect = column.getBoundingClientRect();
+      return clientX >= rect.left && clientX <= rect.right;
+    });
+
+    const targetColumn = hoveredColumn ?? columnElements.reduce((closest, column) => {
+      const rect = column.getBoundingClientRect();
+      const distance = clientX < rect.left
+        ? rect.left - clientX
+        : clientX > rect.right
+          ? clientX - rect.right
+          : 0;
+
+      if (!closest || distance < closest.distance) {
+        return { element: column, distance };
+      }
+
+      return closest;
+    }, null as { element: HTMLElement; distance: number } | null)?.element;
+
+    if (!targetColumn) {
+      return null;
+    }
+
+    const targetColumnId = targetColumn.dataset.kanbanColumnId;
+    if (!targetColumnId) {
+      return null;
+    }
+
+    const taskElements = Array.from(
+      targetColumn.querySelectorAll<HTMLElement>('[data-kanban-task-card="true"]'),
+    ).filter((taskElement) => taskElement.dataset.kanbanTaskId !== activeTaskId);
+
+    let targetIndex = taskElements.length;
+    for (const taskElement of taskElements) {
+      const rect = taskElement.getBoundingClientRect();
+      const taskIndex = Number(taskElement.dataset.kanbanTaskIndex ?? targetIndex);
+      if (clientY < rect.top + (rect.height / 2)) {
+        targetIndex = Number.isNaN(taskIndex) ? targetIndex : taskIndex;
+        break;
+      }
+    }
+
+    return { targetColumnId, targetIndex };
+  }, []);
+
+  const handleTaskMovePointerDown = useCallback((payload: {
+    pointerId: number;
+    taskId: string;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => {
+    const activeTask = kanbanTasks.find((task) => task.id === payload.taskId);
+    if (!activeTask) {
       return;
     }
 
+    clearFeedbackPill();
+
+    setTaskDragState({
+      activeTaskId: payload.taskId,
+      activeTask,
+      sourceColumnId: payload.columnId,
+      sourceIndex: payload.index,
+      targetColumnId: payload.columnId,
+      targetIndex: payload.index,
+      pointerId: payload.pointerId,
+      currentClientX: payload.clientX,
+      currentClientY: payload.clientY,
+      pointerOffsetX: payload.pointerOffsetX,
+      pointerOffsetY: payload.pointerOffsetY,
+      cardWidth: payload.cardWidth,
+      cardHeight: payload.cardHeight,
+    });
+    setTaskDragGhostStyle(computeDragGhostStyle({
+      activeTaskId: payload.taskId,
+      activeTask,
+      sourceColumnId: payload.columnId,
+      sourceIndex: payload.index,
+      targetColumnId: payload.columnId,
+      targetIndex: payload.index,
+      pointerId: payload.pointerId,
+      currentClientX: payload.clientX,
+      currentClientY: payload.clientY,
+      pointerOffsetX: payload.pointerOffsetX,
+      pointerOffsetY: payload.pointerOffsetY,
+      cardWidth: payload.cardWidth,
+      cardHeight: payload.cardHeight,
+    }));
+  }, [clearFeedbackPill, computeDragGhostStyle, kanbanTasks]);
+
+  useEffect(() => {
+    if (!taskDragState) {
+      return;
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== taskDragState.pointerId) {
+        return;
+      }
+
+      event.preventDefault();
+      const target = resolveTaskDragTarget(event.clientX, event.clientY, taskDragState.activeTaskId);
+      setTaskDragGhostStyle(computeDragGhostStyle({
+        ...taskDragState,
+        currentClientX: event.clientX,
+        currentClientY: event.clientY,
+      }));
+      setTaskDragState((current) => {
+        if (!current || current.pointerId !== event.pointerId) {
+          return current;
+        }
+
+        const nextTargetColumnId = target?.targetColumnId ?? current.targetColumnId;
+        const nextTargetIndex = target?.targetIndex ?? current.targetIndex;
+        if (
+          current.currentClientX === event.clientX
+          && current.currentClientY === event.clientY
+          && current.targetColumnId === nextTargetColumnId
+          && current.targetIndex === nextTargetIndex
+        ) {
+          return current;
+        }
+
+        return {
+          ...current,
+          currentClientX: event.clientX,
+          currentClientY: event.clientY,
+          targetColumnId: nextTargetColumnId,
+          targetIndex: nextTargetIndex,
+        };
+      });
+    };
+
+    const finishDrag = (pointerId: number) => {
+      if (pointerId !== taskDragState.pointerId) {
+        return;
+      }
+
+      const current = taskDragState;
+      setTaskDragState(null);
+      setTaskDragGhostStyle(null);
+
+      if (
+        current.sourceColumnId === current.targetColumnId
+        && current.sourceIndex === current.targetIndex
+      ) {
+        return;
+      }
+
+      if (!isKanbanTaskTransitionAllowed(current.activeTask, current.targetColumnId)) {
+        showFeedbackPill('No puedes mover esta tarea a ese estado porque no existe una transición directa.');
+        return;
+      }
+
+      void moveKanbanTask(current.activeTaskId, widgetId, current.targetColumnId, current.targetIndex);
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      finishDrag(event.pointerId);
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (event.pointerId === taskDragState.pointerId) {
+        setTaskDragState(null);
+        setTaskDragGhostStyle(null);
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: false });
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [computeDragGhostStyle, moveKanbanTask, resolveTaskDragTarget, showFeedbackPill, taskDragState, widgetId]);
+
+  const handleColumnDragEnd = ({ active, over }: DragEndEvent) => {
     const activeData = active.data.current;
-    const overData = over.data.current;
+    const overData = over?.data.current;
 
     if (activeData?.type === 'column' && activeData.columnId && overData?.type === 'column' && overData.columnId) {
       if (isReusableWorkflowLinked) {
@@ -467,37 +733,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       });
       return;
     }
-
-    if (activeData?.type !== 'task' || !activeData.taskId || !activeData.columnId || !overData?.columnId) {
-      return;
-    }
-
-    const sourceColumnId = String(activeData.columnId);
-    const targetColumnId = String(overData.columnId);
-    const sourceIndex = Number(activeData.index ?? -1);
-    const targetIndex = overData.type === 'task'
-      ? Number(overData.index ?? 0)
-      : Number(overData.taskIndex ?? tasksByColumn[targetColumnId]?.length ?? 0);
-
-    if (overData.type === 'task' && overData.taskId === activeData.taskId) {
-      return;
-    }
-    if (sourceColumnId === targetColumnId && sourceIndex === targetIndex) {
-      return;
-    }
-
-    void moveKanbanTask(String(activeData.taskId), widgetId, targetColumnId, targetIndex);
   };
-
-  const orderedColumns = useMemo(
-    () => getOrderedKanbanColumns({
-      ...boardConfig,
-      columns: taskWorkflowDefinition.columns,
-      columnOrder: taskWorkflowDefinition.columnOrder,
-    }),
-    [boardConfig, taskWorkflowDefinition.columns, taskWorkflowDefinition.columnOrder],
-  );
-  const tasksByColumn = groupTasksByColumn(orderedColumns, kanbanTasks);
   if (renderSettings) {
     return (
       <div className="space-y-4">
@@ -642,14 +878,16 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       <div className="min-h-0 flex-1">
         <KanbanBoard
           columns={orderedColumns}
-          tasksByColumn={tasksByColumn}
+          tasksByColumn={previewTasksByColumn}
           taskTypesById={taskTypesById}
           isLoading={isBoardDataLoading}
+          scrollContainerRef={boardScrollContainerRef}
           onCreateColumn={handleCreateColumn}
           onRenameColumn={handleRenameColumn}
           onUpdateColumnColor={handleUpdateColumnColor}
           onDeleteColumn={handleDeleteColumn}
           onCreateTask={handleCreateTask}
+          onMovePointerDown={handleTaskMovePointerDown}
           onUpdateTask={handleUpdateTask}
           canEditColumns={!isReusableWorkflowLinked}
           onToggleTaskComplete={handleToggleTaskComplete}
@@ -657,7 +895,15 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
           canToggleTaskComplete={() => canToggleTaskCompletionForDefinition(taskWorkflowDefinition)}
           onDeleteTask={handleDeleteTask}
           onOpenTaskDetails={(task) => openTaskDetails(task.id)}
-          onDragEnd={handleDragEnd}
+          activeDragTask={taskDragState?.activeTask ?? null}
+          dragGhostStyle={taskDragGhostStyle}
+          dragCardWidth={taskDragState?.cardWidth ?? null}
+          dragSourceColumnId={taskDragState?.sourceColumnId ?? null}
+          dragTargetColumnId={taskDragState?.targetColumnId ?? null}
+          isTaskDragTargetInvalid={isTaskDragTargetInvalid}
+          placeholderColumnId={placeholderColumnId}
+          placeholderIndex={placeholderIndex}
+          onColumnDragEnd={handleColumnDragEnd}
         />
       </div>
     </div>

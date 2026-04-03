@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import { KanbanColumn } from './KanbanColumn';
+import { KanbanTaskDragGhost } from './KanbanTask';
 
 interface KanbanBoardProps {
   columns: KanbanColumnData[];
@@ -11,18 +12,39 @@ interface KanbanBoardProps {
   taskTypesById: Record<string, TaskTypeEntity>;
   isLoading: boolean;
   canEditColumns: boolean;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   onCreateColumn: () => void;
   onRenameColumn: (columnId: string, title: string) => void;
   onUpdateColumnColor: (columnId: string, color: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
+  onMovePointerDown?: (payload: {
+    pointerId: number;
+    taskId: string;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => void;
   onUpdateTask: (taskId: string, title: string) => void;
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
   isTaskCompleted: (task: KanbanTaskEntity) => boolean;
   canToggleTaskComplete: (task: KanbanTaskEntity) => boolean;
   onDeleteTask: (taskId: string) => void;
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
-  onDragEnd: (event: DragEndEvent) => void;
+  activeDragTask: KanbanTaskEntity | null;
+  dragGhostStyle: React.CSSProperties | null;
+  dragCardWidth: number | null;
+  dragSourceColumnId: string | null;
+  dragTargetColumnId: string | null;
+  isTaskDragTargetInvalid: boolean;
+  placeholderColumnId: string | null;
+  placeholderIndex: number | null;
+  onColumnDragEnd: (event: DragEndEvent) => void;
 }
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
@@ -31,20 +53,29 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   taskTypesById,
   isLoading,
   canEditColumns,
+  scrollContainerRef,
   onCreateColumn,
   onRenameColumn,
   onUpdateColumnColor,
   onDeleteColumn,
   onCreateTask,
+  onMovePointerDown,
   onUpdateTask,
   onToggleTaskComplete,
   isTaskCompleted,
   canToggleTaskComplete,
   onDeleteTask,
   onOpenTaskDetails,
-  onDragEnd,
+  activeDragTask,
+  dragGhostStyle,
+  dragCardWidth,
+  dragSourceColumnId,
+  dragTargetColumnId,
+  isTaskDragTargetInvalid,
+  placeholderColumnId,
+  placeholderIndex,
+  onColumnDragEnd,
 }) => {
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -94,13 +125,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     return () => {
       container.removeEventListener('wheel', handleBoardWheel);
     };
-  }, []);
+  }, [scrollContainerRef]);
+
+  const activeDragTaskType = activeDragTask?.task_type_id
+    ? (taskTypesById[activeDragTask.task_type_id] ?? null)
+    : null;
 
   return (
-    <DndContext sensors={sensors} onDragEnd={onDragEnd}>
+    <DndContext sensors={sensors} onDragEnd={onColumnDragEnd}>
       <div
         ref={scrollContainerRef}
-        className="custom-scrollbar flex h-full overflow-x-auto overflow-y-hidden pb-1"
+        className="custom-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1"
       >
         <div className="flex h-full min-w-max gap-4">
           {columns.map((column, columnIndex) => (
@@ -115,12 +150,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onUpdateColumnColor={onUpdateColumnColor}
               onDeleteColumn={onDeleteColumn}
               onCreateTask={onCreateTask}
+              onMovePointerDown={onMovePointerDown}
               onUpdateTask={onUpdateTask}
               onToggleTaskComplete={onToggleTaskComplete}
               isTaskCompleted={isTaskCompleted}
               canToggleTaskComplete={canToggleTaskComplete}
               onDeleteTask={onDeleteTask}
               onOpenTaskDetails={onOpenTaskDetails}
+              placeholderIndex={placeholderColumnId === column.id ? placeholderIndex : null}
+              draggedTask={activeDragTask}
+              isTaskDragOrigin={dragSourceColumnId === column.id}
+              isTaskDragTargetInvalid={isTaskDragTargetInvalid && dragTargetColumnId === column.id}
             />
           ))}
 
@@ -138,6 +178,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             {canEditColumns ? 'Add Column' : 'Shared Workflow'}
           </button>
         </div>
+
+        {dragGhostStyle && activeDragTask ? (
+          <div
+            className="pointer-events-none absolute left-0 top-0 z-[80]"
+            style={dragGhostStyle}
+          >
+            <KanbanTaskDragGhost
+              task={activeDragTask}
+              taskType={activeDragTaskType}
+              isCompleted={isTaskCompleted(activeDragTask)}
+              width={dragCardWidth ?? undefined}
+            />
+          </div>
+        ) : null}
       </div>
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { height: 5px; }

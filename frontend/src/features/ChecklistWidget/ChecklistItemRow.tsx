@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { Check, GripVertical, Trash2 } from 'lucide-react';
+import { Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import type { ChecklistItem } from '../../types/widget';
 
 interface ChecklistItemRowProps {
@@ -68,20 +68,15 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
         type="button"
         onClick={() => onToggle(item.id)}
         className={[
-          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition',
-          item.completed ? 'text-[var(--text-primary)]' : 'text-transparent',
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] hover:text-[var(--text-primary)]',
         ].join(' ')}
         style={{
-          borderColor: item.completed
-            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)'
-            : 'var(--surface-border)',
-          background: item.completed
-            ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)'
-            : 'transparent',
+          borderColor: item.completed ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.1)',
+          background: item.completed ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.03)',
         }}
         aria-label={item.completed ? 'Mark as pending' : 'Mark as complete'}
       >
-        <Check size={14} strokeWidth={3} />
+        {item.completed ? <Check size={14} strokeWidth={2.5} /> : <Circle size={17} />}
       </button>
 
       <input

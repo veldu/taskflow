@@ -21,11 +21,10 @@ const WIDGET_ICON_BY_TYPE = Object.fromEntries(
 const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisible = true, onSubmit }) => {
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [unrecognizedInput, setUnrecognizedInput] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const unrecognizedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusedWidgetId = useWorkspaceUIStore((state) => state.focusedWidgetId);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const showFeedbackPill = useWorkspaceUIStore((state) => state.showFeedbackPill);
 
   const focusedWidgetType = useWorkspaceStore((state) => {
     if (!state.activeWorkspaceId || !focusedWidgetId) {
@@ -52,7 +51,7 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
     try {
       const result = await onSubmit(trimmedValue);
       if (result?.unrecognizedMessage) {
-        setUnrecognizedInput(result.unrecognizedMessage);
+        showFeedbackPill(result.unrecognizedMessage);
       }
     } finally {
       setIsSubmitting(false);
@@ -81,27 +80,6 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
       inputRef.current.style.height = 'auto';
     }
   }, [inputValue]);
-
-  useEffect(() => {
-    if (unrecognizedTimeoutRef.current) {
-      clearTimeout(unrecognizedTimeoutRef.current);
-      unrecognizedTimeoutRef.current = null;
-    }
-
-    if (!unrecognizedInput) return;
-
-    unrecognizedTimeoutRef.current = setTimeout(() => {
-      setUnrecognizedInput(null);
-      unrecognizedTimeoutRef.current = null;
-    }, 4000);
-
-    return () => {
-      if (unrecognizedTimeoutRef.current) {
-        clearTimeout(unrecognizedTimeoutRef.current);
-        unrecognizedTimeoutRef.current = null;
-      }
-    };
-  }, [unrecognizedInput]);
 
   // Para que el input se foquee y no se superponga la UI
   useEffect(() => {
@@ -133,23 +111,6 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
             className="pointer-events-auto flex flex-col items-center gap-3"
             style={{ willChange: 'transform' }}
           >
-            <AnimatePresence>
-              {unrecognizedInput && (
-                <LiquidContainer
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
-                  className="w-[320px] sm:w-[420px] md:w-[520px] rounded-[24px] shadow-[0_12px_32px_rgba(0,0,0,0.08)]"
-                  contentClassName="px-4 py-3"
-                >
-                  <p className="text-[13px] leading-relaxed font-medium text-[var(--text-primary)]">
-                    {unrecognizedInput}
-                  </p>
-                </LiquidContainer>
-              )}
-            </AnimatePresence>
-
             <div className="flex items-end gap-3">
               <GlassIconButton
                 size="md"

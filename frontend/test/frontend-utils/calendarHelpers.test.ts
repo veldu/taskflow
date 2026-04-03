@@ -47,6 +47,11 @@ describe('calendarHelpers', () => {
       [visibleTask, hiddenCompletedTask, hiddenWorkflowTask],
       config,
     ).map((task) => task.id)).toEqual(['task-visible']);
+    expect(filterTasksForCalendar(
+      [visibleTask, hiddenCompletedTask, hiddenWorkflowTask],
+      config,
+      { includeCompletedTasks: true },
+    ).map((task) => task.id)).toEqual(['task-visible', 'task-completed']);
   });
 
   it('builds deadline items inside the visible range and reconciles time metadata', () => {

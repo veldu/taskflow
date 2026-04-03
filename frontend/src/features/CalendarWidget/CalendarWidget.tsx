@@ -109,10 +109,19 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     () => filterTasksForCalendar(workspaceTasks, calendarConfig),
     [calendarConfig, workspaceTasks],
   );
+  const trackedVisibleTasks = useMemo(
+    () => filterTasksForCalendar(workspaceTasks, calendarConfig, { includeCompletedTasks: true }),
+    [calendarConfig, workspaceTasks],
+  );
   const visibleTaskIds = useMemo(() => new Set(visibleTasks.map((task) => task.id)), [visibleTasks]);
+  const trackedVisibleTaskIds = useMemo(() => new Set(trackedVisibleTasks.map((task) => task.id)), [trackedVisibleTasks]);
   const visibleTaskById = useMemo(
     () => new Map(visibleTasks.map((task) => [task.id, task])),
     [visibleTasks],
+  );
+  const trackedVisibleTaskById = useMemo(
+    () => new Map(trackedVisibleTasks.map((task) => [task.id, task])),
+    [trackedVisibleTasks],
   );
   const calendarTitle = useMemo(
     () => getCalendarTitle(calendarConfig.view, calendarConfig.focusDate),
@@ -625,8 +634,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
     : [];
   const visibleTimeEntries = snapshotHasLayer(calendarConfig, 'tracked')
     ? syncTimeEntriesWithTasks(
-      snapshot.time_entries.filter((entry) => visibleTaskIds.has(entry.task_id)),
-      visibleTaskById,
+      snapshot.time_entries.filter((entry) => trackedVisibleTaskIds.has(entry.task_id)),
+      trackedVisibleTaskById,
     )
     : [];
   const openFocusDatePicker = () => {

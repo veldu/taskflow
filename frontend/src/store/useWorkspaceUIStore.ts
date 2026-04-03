@@ -32,12 +32,18 @@ export type TaskCreationDraft = {
   estimate_minutes?: number | null;
 };
 
+type FeedbackPillState = {
+  id: number;
+  message: string;
+};
+
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
   workspaceZoom: number;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
+  feedbackPill: FeedbackPillState | null;
   openedTaskId: string | null;
   taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
@@ -49,6 +55,8 @@ type WorkspaceUIStore = {
   setLastActiveWorkspaceId: (id: string | null) => void;
   registerOpenedWorkspace: (workspaceId: string) => void;
   removeRecentWorkspace: (workspaceId: string) => void;
+  showFeedbackPill: (message: string) => void;
+  clearFeedbackPill: () => void;
   openTaskDetails: (taskId: string) => void;
   openTaskCreationDraft: (draft: TaskCreationDraft) => void;
   closeTaskDetails: () => void;
@@ -66,6 +74,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       workspaceZoom: 1,
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
+      feedbackPill: null,
       openedTaskId: null,
       taskCreationDraft: null,
       taskSearchQuery: '',
@@ -83,6 +92,13 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         lastActiveWorkspaceId: state.lastActiveWorkspaceId === workspaceId ? null : state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds.filter((id) => id !== workspaceId),
       })),
+      showFeedbackPill: (message) => set({
+        feedbackPill: {
+          id: Date.now() + Math.random(),
+          message,
+        },
+      }),
+      clearFeedbackPill: () => set({ feedbackPill: null }),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId, taskCreationDraft: null }),
       openTaskCreationDraft: (draft) => set({ openedTaskId: null, taskCreationDraft: draft }),
       closeTaskDetails: () => set({ openedTaskId: null, taskCreationDraft: null }),

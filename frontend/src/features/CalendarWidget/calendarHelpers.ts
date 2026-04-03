@@ -41,8 +41,12 @@ export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig 
 export const filterTasksForCalendar = (
   tasks: TaskEntity[],
   config: CalendarWidgetConfig,
+  options?: {
+    includeCompletedTasks?: boolean;
+  },
 ): TaskEntity[] => tasks.filter((task) => {
-  if (!config.filters.includeCompletedTasks && task.completed) {
+  const includeCompletedTasks = options?.includeCompletedTasks ?? config.filters.includeCompletedTasks;
+  if (!includeCompletedTasks && task.completed) {
     return false;
   }
   if (config.filters.workflowIds.length > 0 && !config.filters.workflowIds.includes(task.workflow_id)) {
