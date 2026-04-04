@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo } from 'react';
-import { GitBranch, Shapes } from 'lucide-react';
 import type { WorkflowBuilderWidgetConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
@@ -98,34 +97,6 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-5">
-      <div className="flex flex-wrap gap-2">
-        <div
-          className="inline-flex items-center gap-2 rounded-full border px-3 py-2"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
-        >
-          <GitBranch size={14} className="text-[var(--text-secondary)]" />
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Workflows
-          </p>
-          <div className="text-sm font-bold text-[var(--text-primary)]">
-            {reusableWorkflows.length}
-          </div>
-        </div>
-
-        <div
-          className="inline-flex items-center gap-2 rounded-full border px-3 py-2"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--bg-surface-hover)' }}
-        >
-          <Shapes size={14} className="text-[var(--text-secondary)]" />
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Task Types
-          </p>
-          <div className="text-sm font-bold text-[var(--text-primary)]">
-            {workspaceTaskTypes.length}
-          </div>
-        </div>
-      </div>
-
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <div className="space-y-8">
           {isWorkspaceDataLoading ? (

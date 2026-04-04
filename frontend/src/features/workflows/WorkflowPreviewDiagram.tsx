@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Ban, Check, CircleDot, GitBranch, Rows3 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Ban, Check, CircleDot } from 'lucide-react';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import type { WorkflowEntity, WorkflowStateCategory } from '../../types/workflow';
 import type { WorkflowPreviewEdgeLayout, WorkflowPreviewNodeLayout } from './workflowPreviewLayout';
@@ -250,20 +250,10 @@ const renderEdges = (
 };
 
 export const WorkflowPreviewDiagram: React.FC<WorkflowPreviewDiagramProps> = ({ workflow }) => {
-  const orderedStates = useMemo(
-    () => workflow.states.slice().sort((left, right) => left.position - right.position),
-    [workflow],
-  );
   const layout = useMemo(() => buildWorkflowPreviewLayout(workflow), [workflow]);
   const [focusedStateId, setFocusedStateId] = useState<string | null>(null);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-
-  const hasStates = orderedStates.length > 0;
+  const hasStates = workflow.states.length > 0;
   const nodeHeight = layout.nodes[0]?.height ?? 92;
-  const unreachableCount = layout.nodes.filter((node) => node.isUnreachable).length;
-  const overflowLevelCount = layout.columnGroups.filter(
-    (group) => group.kind !== 'unreachable' && group.displayColumnEnd > group.displayColumnStart,
-  ).length;
 
   const connectedStateIds = useMemo(() => {
     if (!focusedStateId) {
@@ -294,114 +284,11 @@ export const WorkflowPreviewDiagram: React.FC<WorkflowPreviewDiagramProps> = ({ 
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Workflow preview
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Read-only grid driven by workflow transitions, with one visual node per state.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <span className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}>
-            {orderedStates.length} states
-          </span>
-          <span className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}>
-            {layout.edges.length} transitions
-          </span>
-          <span className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}>
-            {layout.rowCount} row{layout.rowCount === 1 ? '' : 's'}
-          </span>
-        </div>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-[1rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}>
-          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Start state
-          </p>
-          <p className="mt-2 text-sm font-black text-[var(--text-primary)]">
-            {orderedStates[0]?.name ?? 'No states yet'}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            The first state in workflow order anchors column `0`.
-          </p>
-        </div>
-
-        <div className="rounded-[1rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}>
-          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Grid rules
-          </p>
-          <p className="mt-2 text-sm font-black text-[var(--text-primary)]">
-            {overflowLevelCount > 0 ? `${overflowLevelCount} overflow level${overflowLevelCount === 1 ? '' : 's'}` : 'No overflow split'}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Levels reuse sibling subcolumns instead of adding more rows.
-          </p>
-        </div>
-
-        <div className="rounded-[1rem] border p-3" style={{ borderColor: unreachableCount > 0 ? 'rgba(245,158,11,0.24)' : 'var(--surface-border)', background: unreachableCount > 0 ? 'rgba(245,158,11,0.07)' : 'var(--surface-2)' }}>
-          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Reachability
-          </p>
-          <p className="mt-2 text-sm font-black text-[var(--text-primary)]">
-            {unreachableCount > 0 ? `${unreachableCount} unreachable` : 'All states reachable'}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Unreachable states move to the final attenuated zone.
-          </p>
-        </div>
-      </div>
-
+    hasStates ? (
       <div
-        className="rounded-[1.5rem] border p-4"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+        className="h-[620px] overflow-auto rounded-[1.25rem] border xl:h-[700px]"
+        style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}
       >
-        {!hasStates ? (
-          <div className="flex min-h-[280px] items-center justify-center rounded-[1.25rem] border border-dashed px-6 text-center" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}>
-            <div>
-              <p className="text-sm font-black text-[var(--text-primary)]">
-                No states yet
-              </p>
-              <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Add workflow states first. The preview grid will appear automatically.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}>
-                  <GitBranch size={12} />
-                  Click a state
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}>
-                  <Rows3 size={12} />
-                  Cards stay above connectors
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => viewportRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' })}
-                className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
-                style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.05)' }}
-              >
-                Reset scroll
-              </button>
-            </div>
-
-            <div className="mt-2 text-xs text-[var(--text-secondary)]">
-              Scroll horizontally to inspect larger workflows. Connected transitions stay focused until you click another state or click the same one again.
-            </div>
-
-            <div
-              ref={viewportRef}
-              className="mt-4 h-[620px] overflow-auto rounded-[1.25rem] border xl:h-[700px]"
-              style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}
-            >
               <div
                 className="relative"
                 style={{ width: layout.width, height: layout.height, minWidth: '100%' }}
@@ -443,29 +330,6 @@ export const WorkflowPreviewDiagram: React.FC<WorkflowPreviewDiagramProps> = ({ 
                     style={{ left: layout.unreachableSeparatorX, borderColor: 'rgba(245,158,11,0.22)' }}
                   />
                 ) : null}
-
-                {layout.columnGroups.map((group) => (
-                  <div
-                    key={group.id}
-                    className="pointer-events-none absolute top-3 flex justify-center"
-                    style={{ left: group.x, width: group.width }}
-                  >
-                    <span
-                      className="inline-flex rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em]"
-                      style={{
-                        borderColor: group.kind === 'unreachable'
-                          ? 'rgba(245,158,11,0.28)'
-                          : 'var(--surface-border)',
-                        background: group.kind === 'unreachable'
-                          ? 'rgba(245,158,11,0.08)'
-                          : 'rgba(255,255,255,0.06)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {group.label}
-                    </span>
-                  </div>
-                ))}
 
                 <svg
                   width={layout.width}
@@ -617,10 +481,7 @@ export const WorkflowPreviewDiagram: React.FC<WorkflowPreviewDiagramProps> = ({ 
                   );
                 })}
               </div>
-            </div>
-          </>
-        )}
       </div>
-    </div>
+    ) : null
   );
 };

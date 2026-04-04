@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
@@ -76,98 +76,98 @@ const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
     }
   };
 
+  const handleSelectDefaultWorkflow = async (workflowId: string) => {
+    try {
+      setErrorMessage(null);
+      await updateTaskType(workspaceId, taskType.id, {
+        default_workflow_id: workflowId || null,
+      });
+    } catch (error) {
+      console.error('Error updating default workflow', error);
+      setErrorMessage('The default workflow could not be saved.');
+    }
+  };
+
   return (
-    <div
-      className="space-y-3 rounded-[1.5rem] border p-4"
-      style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-    >
-      <div className="flex items-center gap-3">
-        <ColorPickerPopover
-          color={taskType.color}
-          onChange={(color) => {
-            void updateTaskType(workspaceId, taskType.id, { color })
-              .then(() => setErrorMessage(null))
-              .catch((error) => {
-                console.error('Error updating task type color', error);
-                setErrorMessage('The task type color could not be saved.');
-              });
+    <div className="flex flex-wrap items-center gap-3">
+      <ColorPickerPopover
+        color={taskType.color}
+        onChange={(color) => {
+          void updateTaskType(workspaceId, taskType.id, { color })
+            .then(() => setErrorMessage(null))
+            .catch((error) => {
+              console.error('Error updating task type color', error);
+              setErrorMessage('The task type color could not be saved.');
+            });
+        }}
+        title="Select task type color"
+        className="shrink-0"
+      />
+
+      <div className="relative z-20 shrink-0">
+        <DropdownSelect
+          menuTitle="Task Type Icon"
+          items={iconOptions}
+          selectedId={taskType.icon}
+          onSelect={(icon) => {
+            void handleSelectIcon(icon);
           }}
-          title="Select task type color"
+          searchable
+          searchPlaceholder="Search icons..."
+          emptyLabel="No icon"
+          triggerAriaLabel="Select task type icon"
+          triggerClassName="h-10 w-12 rounded-[999px] px-2 py-0"
+          renderTriggerContent={({ isOpen }) => (
+            <span className="flex w-full items-center justify-center gap-1 text-[var(--text-primary)]">
+              <TaskTypeIcon iconId={taskType.icon} size={17} />
+              <ChevronDown
+                size={14}
+                className={`shrink-0 text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+          )}
         />
-        <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border text-[var(--text-primary)]"
-          style={{ borderColor: `${taskType.color}55`, background: `${taskType.color}22` }}
-        >
-          <TaskTypeIcon iconId={taskType.icon} size={18} />
-        </div>
-        <input
-          value={nameDraft}
-          onChange={(event) => {
-            setNameDraft(event.target.value);
-          }}
-          onBlur={() => void commitName()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              (event.currentTarget as HTMLInputElement).blur();
-            }
-          }}
-          className="min-w-0 flex-1 rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-          placeholder="Task type name"
-        />
-        <button
-          type="button"
-          onClick={() => void handleDeleteTaskType()}
-          className="shrink-0 rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
-          title="Delete task type"
-        >
-          <Trash2 size={16} />
-        </button>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,0.55fr)_minmax(0,1fr)]">
-        <div>
-          <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Icon
-          </label>
-          <div className="relative z-20">
-            <DropdownSelect
-              menuTitle="Task Type Icon"
-              items={iconOptions}
-              selectedId={taskType.icon}
-              onSelect={(icon) => {
-                void handleSelectIcon(icon);
-              }}
-              searchable
-              searchPlaceholder="Search icons..."
-              emptyLabel="No icon"
-            />
-          </div>
-        </div>
+      <input
+        value={nameDraft}
+        onChange={(event) => {
+          setNameDraft(event.target.value);
+        }}
+        onBlur={() => void commitName()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            (event.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+        className="min-w-[12rem] flex-[1_1_15rem] rounded-[999px] border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
+        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+        placeholder="Task type name"
+      />
 
-        <div className="relative z-20">
-          <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Default workflow
-          </label>
-          <DropdownSelect
-            menuTitle="Default Workflow"
-            items={workflowOptions}
-            selectedId={taskType.default_workflow_id ?? ''}
-            onSelect={(workflowId) => {
-              void updateTaskType(workspaceId, taskType.id, {
-                default_workflow_id: workflowId || null,
-              })
-                .then(() => setErrorMessage(null))
-                .catch((error) => {
-                  console.error('Error updating default workflow', error);
-                  setErrorMessage('The default workflow could not be saved.');
-                });
-            }}
-            emptyLabel="No reusable workflows"
-          />
-        </div>
+      <div className="min-w-[13.5rem] flex-none">
+        <DropdownSelect
+          menuTitle="Select default workflow"
+          items={workflowOptions}
+          selectedId={taskType.default_workflow_id ?? ''}
+          onSelect={(workflowId) => {
+            void handleSelectDefaultWorkflow(workflowId);
+          }}
+          emptyLabel="Select default workflow"
+          triggerAriaLabel="Select default workflow"
+          triggerClassName="min-h-11 rounded-[999px] px-3 py-2.5"
+        />
       </div>
+
+      <button
+        type="button"
+        onClick={() => void handleDeleteTaskType()}
+        className="shrink-0 rounded-[999px] p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
+        title="Delete task type"
+      >
+        <Trash2 size={16} />
+      </button>
     </div>
   );
 };
@@ -190,7 +190,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
   const workflowOptions = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
-      label: 'No default workflow',
+      label: 'No workflow',
       description: 'This type does not suggest a workflow.',
     },
     ...reusableWorkflows.map((workflow) => ({
@@ -237,7 +237,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
         <button
           type="button"
           onClick={() => void handleCreateTaskType()}
-          className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
+          className="inline-flex items-center gap-2 rounded-[999px] border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
           style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
         >
           <Plus size={14} />

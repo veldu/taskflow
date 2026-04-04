@@ -24,6 +24,11 @@ interface DropdownSelectProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   triggerClassName?: string;
+  triggerAriaLabel?: string;
+  renderTriggerContent?: (args: {
+    isOpen: boolean;
+    selectedItem: DropdownSelectItem | null;
+  }) => React.ReactNode;
 }
 
 export const DropdownSelect: React.FC<DropdownSelectProps> = ({
@@ -37,6 +42,8 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   searchable = false,
   searchPlaceholder = 'Search...',
   triggerClassName,
+  triggerAriaLabel,
+  renderTriggerContent,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -150,6 +157,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       <button
         ref={triggerRef}
         type="button"
+        aria-label={triggerAriaLabel}
         onClick={() => {
           if (isOpen) {
             closeDropdown();
@@ -167,29 +175,35 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
           color: 'var(--text-primary)',
         }}
       >
-        <div className="min-w-0 flex-1">
-          {label ? (
-            <p className="mb-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              {label}
-            </p>
-          ) : null}
-          <div className="flex items-center gap-2">
-            {selectedItem?.icon ? (
-              <span className="inline-flex shrink-0 items-center justify-center text-[var(--text-primary)]">
-                {selectedItem.icon}
-              </span>
-            ) : selectedItem?.color ? (
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
-            ) : null}
-            <span className="truncate text-sm font-bold">
-              {selectedItem?.label ?? emptyLabel}
-            </span>
-          </div>
-        </div>
-        <ChevronDown
-          size={16}
-          className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-        />
+        {renderTriggerContent ? (
+          renderTriggerContent({ isOpen, selectedItem })
+        ) : (
+          <>
+            <div className="min-w-0 flex-1">
+              {label ? (
+                <p className="mb-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                  {label}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-2">
+                {selectedItem?.icon ? (
+                  <span className="inline-flex shrink-0 items-center justify-center text-[var(--text-primary)]">
+                    {selectedItem.icon}
+                  </span>
+                ) : selectedItem?.color ? (
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
+                ) : null}
+                <span className="truncate text-sm font-bold">
+                  {selectedItem?.label ?? emptyLabel}
+                </span>
+              </div>
+            </div>
+            <ChevronDown
+              size={16}
+              className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            />
+          </>
+        )}
       </button>
 
       {isOpen && typeof document !== 'undefined' && panelRect ? (

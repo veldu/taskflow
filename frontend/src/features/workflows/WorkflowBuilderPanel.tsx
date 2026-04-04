@@ -661,50 +661,37 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                           onToggleTransition={(fromStateId, toStateId) => void handleToggleTransition(fromStateId, toStateId)}
                         />
                       ))}
-
-                      <div
-                        className="grid gap-px"
-                        style={{
-                          gridTemplateColumns: `minmax(300px, 1.2fr) repeat(${Math.max(orderedStates.length, 1)}, minmax(96px, 1fr))`,
-                        }}
-                      >
-                        <div
-                          className="flex min-h-[116px] items-center gap-3 px-4 py-3"
-                          style={{ background: 'var(--bg-surface)' }}
-                        >
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)]">
-                            <Plus size={14} />
-                          </span>
-                          <input
-                            value={newStateDraft}
-                            onChange={(event) => setNewStateDraft(event.target.value)}
-                            onBlur={() => void handleCreateState()}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault();
-                                void handleCreateState();
-                              }
-                            }}
-                            placeholder="Add new state..."
-                            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-secondary)] placeholder:opacity-70 focus:text-[var(--text-primary)]"
-                          />
-                        </div>
-
-                        {Array.from({ length: Math.max(orderedStates.length, 1) }).map((_, columnIndex) => (
-                          <div
-                            key={`new-row-placeholder:${columnIndex}`}
-                            className="flex min-h-[116px] items-stretch justify-center px-2 py-2"
-                            style={{ background: 'var(--bg-surface)' }}
-                          >
-                            <div
-                              className="h-full min-h-[100px] w-full rounded-[14px] border border-dashed"
-                              style={{ borderColor: 'rgba(148,163,184,0.18)', background: 'rgba(255,255,255,0.02)' }}
-                            />
-                          </div>
-                        ))}
-                      </div>
                     </div>
                   </DndContext>
+
+                  <div
+                    className="grid gap-px"
+                    style={{
+                      gridTemplateColumns: `minmax(300px, 1.2fr) repeat(${Math.max(orderedStates.length, 1)}, minmax(96px, 1fr))`,
+                    }}
+                  >
+                    <div
+                      className="flex min-h-[72px] items-center gap-3 px-4 py-3"
+                      style={{ background: 'var(--bg-surface)' }}
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)]">
+                        <Plus size={14} />
+                      </span>
+                      <input
+                        value={newStateDraft}
+                        onChange={(event) => setNewStateDraft(event.target.value)}
+                        onBlur={() => void handleCreateState()}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            void handleCreateState();
+                          }
+                        }}
+                        placeholder="Add new state..."
+                        className="min-w-0 flex-1 bg-transparent text-sm font-medium text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-secondary)] placeholder:opacity-70 focus:text-[var(--text-primary)]"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -722,9 +709,6 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                     Workflow preview
                   </span>
                 </div>
-                <span className="text-xs text-[var(--text-secondary)]">
-                  Optional read-only map
-                </span>
               </button>
 
               {isPreviewOpen ? (
