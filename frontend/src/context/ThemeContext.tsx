@@ -1,25 +1,37 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useThemeEngine } from '../hooks/useThemeEngine';
+import { isSameHsvaColor, useThemeEngine } from '../hooks/useThemeEngine';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { ThemeContext } from './theme-context';
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const themeEngine = useThemeEngine();
-  const { hsva, setHsva } = themeEngine;
-  const themeColor = useSettingsStore((state) => state.settings.appearance.themeColor);
-  const glassBlur = useSettingsStore((state) => state.settings.appearance.glassBlur);
+  const { getHsva, setHsva } = themeEngine;
 
   useEffect(() => {
-    setHsva(themeColor);
-  }, [setHsva, themeColor]);
+    const syncAppearance = (settings: ReturnType<typeof useSettingsStore.getState>['settings']) => {
+      setHsva(settings.appearance.themeColor);
+      document.documentElement.style.setProperty('--app-glass-blur', `${settings.appearance.glassBlur}px`);
+    };
 
-  useEffect(() => {
-    document.documentElement.style.setProperty('--app-glass-blur', `${glassBlur}px`);
-  }, [glassBlur]);
+    syncAppearance(useSettingsStore.getState().settings);
+
+    return useSettingsStore.subscribe((state, previousState) => {
+      const nextAppearance = state.settings.appearance;
+      const previousAppearance = previousState.settings.appearance;
+
+      if (!isSameHsvaColor(nextAppearance.themeColor, previousAppearance.themeColor)) {
+        setHsva(nextAppearance.themeColor);
+      }
+
+      if (nextAppearance.glassBlur !== previousAppearance.glassBlur) {
+        document.documentElement.style.setProperty('--app-glass-blur', `${nextAppearance.glassBlur}px`);
+      }
+    });
+  }, [setHsva]);
 
   const contextValue = useMemo(
-    () => ({ hsva, setHsva }),
-    [hsva, setHsva],
+    () => ({ getHsva, setHsva }),
+    [getHsva, setHsva],
   );
 
   return (

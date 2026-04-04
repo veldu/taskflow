@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { HSVAColor } from '../types/settings';
 
 export interface ThemeContextType {
-  hsva: HSVAColor;
+  getHsva: () => HSVAColor;
   setHsva: (color: HSVAColor) => void;
 }
 
