@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar';
 import { StartupSplash } from './StartupSplash';
 import { STARTUP_SPLASH_TRANSITION } from './startupSplashTransition';
 import { HomeView } from '../../features/home/HomeView';
+import { CreateWithAIView } from '../../features/workspaceCreation/CreateWithAIView';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost';
 import { EpicModalHost } from '../../features/epics/EpicModalHost';
@@ -26,14 +27,16 @@ import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
 export const MainLayout = () => {
-  const [appView, setAppView] = useState<'home' | 'workspace'>('home');
+  const [appView, setAppView] = useState<'home' | 'create_with_ai' | 'workspace'>('home');
   const [showSplash, setShowSplash] = useState(true);
   const sidebarOpenOnLaunch = useSettingsStore((state) => state.settings.interface.sidebarOpenOnLaunch);
   const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
-  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank'> | null>(null);
+  const [createWithAISourceView, setCreateWithAISourceView] = useState<'home' | 'workspace'>('home');
+  const [createWithAISourceWorkspaceId, setCreateWithAISourceWorkspaceId] = useState<string | null>(null);
+  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank' | 'ai'> | null>(null);
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
@@ -95,6 +98,12 @@ export const MainLayout = () => {
 
   const homeSourceWorkspace = workspaces.find((workspace) => workspace.id === homeSourceWorkspaceId) ?? null;
 
+  const openCreateWithAI = useCallback(() => {
+    setCreateWithAISourceView(appView === 'workspace' ? 'workspace' : 'home');
+    setCreateWithAISourceWorkspaceId(appView === 'workspace' ? activeWorkspaceId : null);
+    setAppView('create_with_ai');
+  }, [activeWorkspaceId, appView]);
+
   const openWorkspace = useCallback((workspaceId: string) => {
     setActiveWorkspace(workspaceId);
     setHomeSourceWorkspaceId(null);
@@ -102,6 +111,11 @@ export const MainLayout = () => {
   }, [setActiveWorkspace]);
 
   const handleOpenHome = useCallback(() => {
+    if (appView === 'create_with_ai') {
+      setAppView('home');
+      return;
+    }
+
     if (appView === 'home') {
       const workspaceToRestore = homeSourceWorkspaceId ?? activeWorkspaceId;
       if (!workspaceToRestore) {
@@ -147,8 +161,30 @@ export const MainLayout = () => {
       return;
     }
 
+    if (mode === 'ai') {
+      openCreateWithAI();
+      return;
+    }
+
     setCreationNoticeMode(mode);
   };
+
+  const handleBackFromCreateWithAI = useCallback(() => {
+    if (createWithAISourceView === 'workspace' && createWithAISourceWorkspaceId) {
+      setActiveWorkspace(createWithAISourceWorkspaceId);
+      setAppView('workspace');
+      return;
+    }
+
+    setAppView('home');
+  }, [createWithAISourceView, createWithAISourceWorkspaceId, setActiveWorkspace]);
+
+  const handleWorkspaceCreatedFromAI = useCallback(async (workspaceId: string) => {
+    await loadWorkspaces();
+    setActiveWorkspace(workspaceId);
+    setCreateWithAISourceWorkspaceId(null);
+    setAppView('workspace');
+  }, [loadWorkspaces, setActiveWorkspace]);
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
     const remainingWorkspaces = workspaces.filter((workspace) => workspace.id !== workspaceId);
@@ -248,7 +284,7 @@ export const MainLayout = () => {
           </AnimatePresence>
 
           <main
-            className={`absolute inset-0 w-full h-full z-10 ${appView === 'home' ? 'overflow-y-auto' : 'overflow-hidden'}`}
+            className={`absolute inset-0 w-full h-full z-10 ${appView === 'workspace' ? 'overflow-hidden' : 'overflow-y-auto'}`}
             style={{ background: 'transparent' }}
           >
             {appView === 'home' ? (
@@ -259,9 +295,14 @@ export const MainLayout = () => {
                 homeSourceWorkspaceName={homeSourceWorkspace?.name ?? null}
                 onOpenWorkspace={openWorkspace}
                 onCreateBlankWorkspace={handleCreateWorkspace}
-                onCreateWithAI={() => setCreationNoticeMode('ai')}
+                onCreateWithAI={openCreateWithAI}
                 onCreateFromTemplate={() => setCreationNoticeMode('template')}
                 onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
+              />
+            ) : appView === 'create_with_ai' ? (
+              <CreateWithAIView
+                onBack={handleBackFromCreateWithAI}
+                onWorkspaceCreated={handleWorkspaceCreatedFromAI}
               />
             ) : (
               <WorkspaceView
@@ -304,10 +345,8 @@ export const MainLayout = () => {
           isOpen={creationNoticeMode !== null}
           onClose={() => setCreationNoticeMode(null)}
           onConfirm={() => setCreationNoticeMode(null)}
-          title={creationNoticeMode === 'ai' ? 'AI workspace creation is coming soon' : 'Templates are coming soon'}
-          description={creationNoticeMode === 'ai'
-            ? 'The conversational setup flow will live here next, but for now the Home and sidebar already reserve its place in the product.'
-            : 'The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again.'}
+          title="Templates are coming soon"
+          description="The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again."
           confirmLabel="Close"
         />
 

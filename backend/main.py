@@ -6,6 +6,7 @@ from app.api import ai_input
 from app.api import kanban
 from app.api import tasks
 from app.api import task_types
+from app.api import workspace_creation
 from app.api import widgets
 from app.api import workflows
 from app.api import workspaces
@@ -39,6 +40,7 @@ app.include_router(task_types.router, prefix="/api/task-types")
 app.include_router(workflows.router, prefix="/api/workflows")
 app.include_router(workspaces.router, prefix="/api/workspaces")
 app.include_router(ai_input.router, prefix="/api/ai_input")
+app.include_router(workspace_creation.router, prefix="/api/workspace_creation")
 app.include_router(temporal.router, prefix="/api")
 
 @app.get("/")

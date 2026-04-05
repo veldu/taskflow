@@ -23,6 +23,9 @@ class Workspace(SQLModel, table=True):
         back_populates="workspace",
         sa_relationship_kwargs={"cascade": "all, delete-orphan", "order_by": "ChatHistory.created_at"}
     )
+    creation_sessions: List["WorkspaceCreationSession"] = Relationship(
+        back_populates="created_workspace",
+    )
 
 
 # --- CHAT HISTORY ---
@@ -34,6 +37,19 @@ class ChatHistory(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
     
     workspace: Optional[Workspace] = Relationship(back_populates="chat_history")
+
+
+class WorkspaceCreationSession(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    status: str = Field(default="interviewing", index=True)
+    messages_json: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    blueprint_draft_json: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    missing_info_json: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    created_workspace_id: Optional[str] = Field(default=None, foreign_key="workspace.id", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    created_workspace: Optional[Workspace] = Relationship(back_populates="creation_sessions")
 
 
 # --- WIDGET ---

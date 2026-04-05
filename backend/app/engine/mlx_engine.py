@@ -1,6 +1,7 @@
 import asyncio
 import time
 import logging
+import os
 from typing import Optional, Any, Union, List, Dict
 
 # mlx_lm genera outputs síncronos, por lo que bloquea el hilo principal si no se aísla
@@ -28,7 +29,8 @@ class MLXEngine:
             return
             
         self._initialized = True
-        self.model_path = "mlx-community/Qwen2.5-7B-Instruct-4bit"
+        self.default_model_path = os.getenv("TASKFLOW_MLX_MODEL", "mlx-community/Qwen2.5-7B-Instruct-4bit")
+        self.model_path = self.default_model_path
         self.model: Optional[Any] = None
         self.tokenizer: Optional[Any] = None
         
@@ -40,11 +42,18 @@ class MLXEngine:
         
         self.ttl_task: Optional[asyncio.Task] = None
 
-    async def _load_model_if_needed(self):
+    async def _load_model_if_needed(self, model_path: Optional[str] = None):
         """
         Carga el modelo en memoria VRAM de Apple Silicon si no está cargado.
         Inicia la tarea de monitoreo TTL si no existe.
         """
+        target_model_path = model_path or self.default_model_path
+        if target_model_path != self.model_path:
+            logger.info("Cambiando modelo MLX activo de %s a %s.", self.model_path, target_model_path)
+            self.model = None
+            self.tokenizer = None
+            self.model_path = target_model_path
+
         if self.model is None or self.tokenizer is None:
             logger.info(f"Cargando el modelo {self.model_path} en memoria unificada (MLX)...")
             # to_thread es vital ya que load() puede ser lento y es bloqueante
@@ -80,7 +89,8 @@ class MLXEngine:
         self, 
         prompt: Union[str, List[Dict[str, str]]], 
         max_tokens: int = 512, 
-        temperature: float = 0.1
+        temperature: float = 0.1,
+        model_path: Optional[str] = None,
     ) -> str:
         """
         Genera una respuesta en base a un prompt, bloqueando de forma segura
@@ -90,7 +100,7 @@ class MLXEngine:
         """
         # Protegemos la carga, inferencia y posible descarga con un Lock
         async with self.lock:
-            await self._load_model_if_needed()
+            await self._load_model_if_needed(model_path=model_path)
             self.last_used_time = time.time()
             
             # Si nos pasan mensajes estructurados, delegamos al tokenizer

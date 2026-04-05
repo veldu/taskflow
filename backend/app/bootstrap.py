@@ -129,18 +129,6 @@ async def purge_archived_widgets(db_engine, retention_days: int = 7) -> int:
         return result.rowcount or 0
 
 
-async def warmup_model(llm_engine) -> None:
-    try:
-        logger.info("Warm-up: precargando modelo de IA...")
-        await llm_engine.warmup()
-        logger.info("Warm-up: modelo listo en memoria.")
-    except Exception as exc:
-        logger.warning(
-            "Warm-up: fallo al precargar el modelo. La app seguirá arrancando. Motivo: %s",
-            exc,
-        )
-
-
 async def run_startup_tasks(db_engine, llm_engine) -> None:
     logger.info("Iniciando conexión a la base de datos...")
     await ensure_database_ready(db_engine)
@@ -156,5 +144,3 @@ async def run_startup_tasks(db_engine, llm_engine) -> None:
         )
     else:
         logger.info("Auto-purge: no hay widgets obsoletos que purgar.")
-
-    await warmup_model(llm_engine)

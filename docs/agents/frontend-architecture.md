@@ -16,8 +16,9 @@ La UI trabaja con:
 ## Shell y navegación
 
 - El shell principal en `MainLayout` ya no vive sólo como "canvas + sidebar".
-  Ahora existen dos vistas top-level:
+  Ahora existen tres vistas top-level:
   `home` como launcher de arranque
+  `create_with_ai` como flujo conversacional previo a crear un workspace
   y
   `workspace` como canvas operativo.
 - La `AIInputBar` del workspace ya es colapsable desde `TitleBar`.
@@ -29,11 +30,15 @@ La UI trabaja con:
 - El historial de "recientes" usado por Home vive de momento en `useWorkspaceUIStore` como señal local de apertura, no como fuente persistente del dominio backend.
 - La creación de workspace desde Home y desde sidebar debe compartir el mismo flujo de entrada.
   Cambiar una de esas entradas sin alinear la otra introduce incoherencia de producto.
+- `Create With AI` no debe reutilizar la `AIInputBar` del workspace ni el store de spotlight.
+  Es una superficie propia del shell, con su propia barra de entrada, su propio store ligero de UI y backend como fuente de verdad de la sesión.
 
 ## Stores importantes
 
 - Workspace domain store:
   [`frontend/src/store/useWorkspaceStore.ts`](../../frontend/src/store/useWorkspaceStore.ts)
+- Sesión UI local de `Create With AI`:
+  [`frontend/src/store/useWorkspaceCreationStore.ts`](../../frontend/src/store/useWorkspaceCreationStore.ts)
 - Persistencia de config con debounce:
   [`frontend/src/store/workspaceWidgetPersistence.ts`](../../frontend/src/store/workspaceWidgetPersistence.ts)
 - Operaciones aplicadas desde IA:
@@ -58,7 +63,10 @@ La UI trabaja con:
 - El workspace activo sale de `useWorkspaceStore`.
 - La vista activa del shell puede no coincidir con "estoy viendo el canvas".
   Si la app está en Home, `activeWorkspaceId` puede seguir existiendo como contexto de retorno.
+- En `create_with_ai`, la fuente de verdad de la conversación y del blueprint vive en backend.
+  El store frontend sólo guarda loading/error/transitorios de la vista.
 - Crear workspaces se hace vía `createWorkspace`.
+  Excepción: el flujo `Create With AI` crea el workspace desde un builder backend dedicado y, al completar, el shell debe abrir ese workspace ya construido.
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.
 - Al cambiar de workspace se hace flush de guardados pendientes.
 - Al tocar kanban o tareas, revisa también sus caches dedicadas.

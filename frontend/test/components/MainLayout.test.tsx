@@ -56,14 +56,19 @@ vi.mock('../../src/features/home/HomeView', () => ({
     workspaces,
     onOpenWorkspace,
     onBackToWorkspace,
+    onCreateWithAI,
   }: {
     workspaces: Array<{ id: string }>;
     onOpenWorkspace: (id: string) => void;
     onBackToWorkspace: (() => void) | null;
+    onCreateWithAI: () => void;
   }) => (
     <div data-testid="home-view">
       <button type="button" onClick={() => onOpenWorkspace(workspaces[0]?.id ?? 'workspace-1')}>
         open-workspace
+      </button>
+      <button type="button" onClick={onCreateWithAI}>
+        open-create-ai
       </button>
       {onBackToWorkspace ? (
         <button type="button" onClick={onBackToWorkspace}>
@@ -76,6 +81,25 @@ vi.mock('../../src/features/home/HomeView', () => ({
 
 vi.mock('../../src/features/workspace/WorkspaceView', () => ({
   WorkspaceView: () => <div data-testid="workspace-view">workspace</div>,
+}));
+
+vi.mock('../../src/features/workspaceCreation/CreateWithAIView', () => ({
+  CreateWithAIView: ({
+    onBack,
+    onWorkspaceCreated,
+  }: {
+    onBack: () => void;
+    onWorkspaceCreated: (id: string) => void;
+  }) => (
+    <div data-testid="create-with-ai-view">
+      <button type="button" onClick={onBack}>
+        back-from-create-ai
+      </button>
+      <button type="button" onClick={() => onWorkspaceCreated('workspace-created')}>
+        finish-create-ai
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('../../src/features/tasks/TaskDetailsModalHost', () => ({
@@ -190,6 +214,58 @@ describe('MainLayout', () => {
     expect(screen.getByRole('button', { name: 'back-workspace' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'back-workspace' }));
+    expect(screen.getByTestId('workspace-view')).toBeInTheDocument();
+  });
+
+  it('opens the Create With AI view from home and returns back to home', async () => {
+    const user = userEvent.setup();
+
+    useWorkspaceStore.setState({
+      workspaces: [createWorkspace({ id: 'workspace-1' })],
+      activeWorkspaceId: null,
+      isLoading: false,
+      error: undefined,
+      loadWorkspaces: vi.fn().mockResolvedValue(undefined),
+    });
+
+    renderWithProviders(<MainLayout />);
+
+    await user.click(screen.getByRole('button', { name: 'open-create-ai' }));
+    expect(screen.getByTestId('create-with-ai-view')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'back-from-create-ai' }));
+    expect(screen.getByTestId('home-view')).toBeInTheDocument();
+  });
+
+  it('opens the created workspace after the AI flow completes', async () => {
+    const user = userEvent.setup();
+    const loadWorkspaces = vi.fn().mockImplementation(async () => {
+      useWorkspaceStore.setState((state) => ({
+        workspaces: [...state.workspaces, createWorkspace({ id: 'workspace-created', name: 'AI Space' })],
+      }));
+    });
+
+    useWorkspaceStore.setState({
+      workspaces: [createWorkspace({ id: 'workspace-1' })],
+      activeWorkspaceId: null,
+      isLoading: false,
+      error: undefined,
+      loadWorkspaces,
+      setActiveWorkspace: (id) => {
+        useWorkspaceStore.setState({ activeWorkspaceId: id });
+      },
+    });
+
+    renderWithProviders(<MainLayout />);
+
+    await user.click(screen.getByRole('button', { name: 'open-create-ai' }));
+    expect(screen.getByTestId('create-with-ai-view')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'finish-create-ai' }));
+
+    await waitFor(() => {
+      expect(loadWorkspaces).toHaveBeenCalledTimes(2);
+    });
     expect(screen.getByTestId('workspace-view')).toBeInTheDocument();
   });
 });

@@ -39,7 +39,6 @@ const CREATION_OPTIONS: Array<{
     mode: 'ai',
     title: 'Create with AI',
     description: 'Describe how you want the workspace to be structured before generating it.',
-    badge: 'Soon',
     icon: Sparkles,
   },
   {

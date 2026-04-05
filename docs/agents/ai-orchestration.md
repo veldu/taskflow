@@ -4,8 +4,9 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 
 ## Componentes principales
 
-- Engine MLX:
+- Engine MLX compartido:
   [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
+- Flujo spotlight sobre workspace existente:
 - Prompts:
   [`backend/app/engine/prompts.py`](../../backend/app/engine/prompts.py)
 - Tool schemas:
@@ -16,8 +17,13 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
   [`backend/app/services/orchestrator_handlers.py`](../../backend/app/services/orchestrator_handlers.py)
 - Endpoint de entrada:
   [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
+- Flujo `Create With AI` para crear un workspace nuevo:
+  [`backend/app/api/workspace_creation.py`](../../backend/app/api/workspace_creation.py)
+  [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
+  [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
+  [`backend/app/schemas/workspace_creation.py`](../../backend/app/schemas/workspace_creation.py)
 
-## Flujo actual
+## Flujo spotlight actual
 
 1. El frontend envía un prompt, el workspace activo y opcionalmente un widget enfocado.
 2. El backend recupera un historial corto de `ChatHistory`.
@@ -28,10 +34,27 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 7. Se ejecutan mutaciones seguras contra la base de datos.
 8. El endpoint devuelve `mutations` para aplicarlas en el store frontend.
 
+## Flujo `Create With AI`
+
+1. El frontend abre o recupera una `WorkspaceCreationSession`.
+2. El backend persiste transcript corto y borrador estructurado (`blueprint_draft_json`) en esa sesión.
+3. Un prompt conversacional dedicado entrevista al usuario y devuelve JSON estructurado:
+   `assistant_message`, `blueprint_patch`, `missing_info`, `readiness`.
+4. El backend mergea ese patch sobre el borrador y decide de forma determinista si ya está listo para build.
+5. Cuando la sesión está lista, el build no usa tools del spotlight:
+   ejecuta un builder determinista de alto nivel que crea el workspace y sus widgets en función del blueprint.
+
+## Regla importante de separación
+
+- No mezclar `Create With AI` con el orquestador actual de tools sobre widgets.
+- `ChatHistory` sigue perteneciendo al spotlight dentro de un workspace existente.
+- La entrevista de `Create With AI` usa su propia persistencia (`WorkspaceCreationSession`) y su propio contrato JSON.
+
 ## Reglas que ya existen en código
 
 - La inferencia bloqueante se aísla con `asyncio.to_thread()`.
-- El engine mantiene modelo cargado con TTL.
+- El engine mantiene modelo cargado con TTL y ahora ya no se precalienta en startup:
+  la primera interacción real con IA puede ser la que cargue el modelo.
 - El orquestador usa fuzzy match para resolver widgets nombrados por el usuario.
 - Si la confianza cae por debajo del umbral, se aborta la acción por seguridad.
 - Si hay widget enfocado y la tool no trae destino, el backend puede inyectar ese `focused_widget_id` como fallback defensivo.
