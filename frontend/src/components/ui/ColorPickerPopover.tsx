@@ -6,6 +6,7 @@ import {
   useWorkspaceOverlayScale,
   useWorkspaceOverlayZIndex,
 } from '../../features/workspace/useWorkspaceOverlay';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface ColorPickerPopoverProps {
   color: string;
@@ -118,11 +119,13 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
             aria-label="Close color picker"
             className="fixed inset-0 cursor-default bg-transparent"
             style={{ zIndex: overlayZIndex }}
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             onClick={() => setIsOpen(false)}
           />
           <div
             ref={panelRef}
             className="fixed overflow-hidden rounded-2xl border shadow-2xl"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             style={{
               zIndex: overlayZIndex + 1,
               top: panelRect.top,

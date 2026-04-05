@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { FolderPlus, LayoutTemplate, Sparkles, X } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 export type WorkspaceCreationMode = 'blank' | 'ai' | 'template';
 
@@ -46,7 +47,12 @@ export const CreateWorkspaceModal = ({
 }: CreateWorkspaceModalProps) => (
   <AnimatePresence>
     {isOpen ? (
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6">
+      <div
+        className="fixed inset-0 z-[1000] flex items-center justify-center p-6"
+        role="dialog"
+        aria-modal="true"
+        {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+      >
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -60,6 +66,7 @@ export const CreateWorkspaceModal = ({
           initial={{ opacity: 0, scale: 0.96, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 16 }}
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
           className="relative w-full max-w-4xl rounded-[2rem] p-6 md:p-7"
           style={{
             background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.84)',

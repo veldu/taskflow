@@ -13,8 +13,14 @@ import {
 import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
 import { ThemePicker } from './ThemePicker';
+import { DropdownSelect, type DropdownSelectItem } from './DropdownSelect';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { DEFAULT_APP_SETTINGS, type AppSettings, type SettingsSectionId } from '../../types/settings';
+import {
+  DEFAULT_APP_SETTINGS,
+  type AppSettings,
+  type SettingsSectionId,
+  type WorkspaceKeyboardNavigationPreset,
+} from '../../types/settings';
 import {
   THEME_PRESETS,
   WORKSPACE_PATTERNS,
@@ -22,6 +28,10 @@ import {
   getWorkspacePatternStyle,
 } from '../../lib/appearance';
 import { cn } from '../../lib/utils';
+import {
+  WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE,
+  WORKSPACE_KEYBOARD_PRESETS,
+} from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -104,6 +114,16 @@ const sectionCardClassName =
 
 const liquidSectionCardClassName =
   'rounded-[20px] p-5 !border-[var(--border-color)] !bg-[var(--bg-surface)] !shadow-none';
+
+const workspaceKeyboardPresetItems: DropdownSelectItem[] = (
+  Object.entries(WORKSPACE_KEYBOARD_PRESETS) as Array<
+    [WorkspaceKeyboardNavigationPreset, (typeof WORKSPACE_KEYBOARD_PRESETS)[WorkspaceKeyboardNavigationPreset]]
+  >
+).map(([id, preset]) => ({
+  id,
+  label: preset.label,
+  description: preset.description,
+}));
 
 const cloneSettings = (settings: AppSettings): AppSettings => structuredClone(settings);
 
@@ -758,6 +778,52 @@ const WorkspacePanel = ({
             }))
           }
         />
+
+        <div className={cn(sectionCardClassName, 'space-y-4 p-4')}>
+          <div>
+            <p className="text-[14px] font-bold text-[var(--text-primary)]">Keyboard navigation</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+              Move around the canvas with game-style controls without interfering with writing or modal workflows.
+            </p>
+          </div>
+
+          <ToggleField
+            label="Enable keyboard navigation"
+            description="Only active inside a workspace canvas, and automatically blocked while typing or using overlays."
+            checked={draft.workspace.keyboardNavigationEnabled}
+            onChange={(checked) =>
+              onChange((current) => ({
+                ...current,
+                workspace: {
+                  ...current.workspace,
+                  keyboardNavigationEnabled: checked,
+                },
+              }))
+            }
+          />
+
+          <SettingField
+            label="Control layout"
+            hint="Choose the default navigation keys for the workspace canvas."
+          >
+            <DropdownSelect
+              menuTitle="Keyboard navigation layout"
+              items={workspaceKeyboardPresetItems}
+              selectedId={draft.workspace.keyboardNavigationPreset}
+              onSelect={(value) =>
+                onChange((current) => ({
+                  ...current,
+                  workspace: {
+                    ...current.workspace,
+                    keyboardNavigationPreset: value as WorkspaceKeyboardNavigationPreset,
+                  },
+                }))
+              }
+              disabled={!draft.workspace.keyboardNavigationEnabled}
+              triggerAriaLabel="Select keyboard navigation layout"
+            />
+          </SettingField>
+        </div>
       </div>
     </SettingsSectionCard>
 
@@ -869,6 +935,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="absolute inset-0 bg-black/28 backdrop-blur-[16px]"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             style={{
               backdropFilter: 'blur(16px) saturate(1.02)',
               WebkitBackdropFilter: 'blur(16px) saturate(1.02)',
@@ -882,6 +949,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
+            role="dialog"
+            aria-modal="true"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             tabIndex={-1}
             className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0 outline-none"
           >

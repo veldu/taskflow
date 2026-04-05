@@ -2,6 +2,7 @@
 import React, { forwardRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { cn } from '../../lib/utils'; 
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface WidgetContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   title: string;
@@ -146,7 +147,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
           onPointerDown={(e) => e.stopPropagation()}
         >
           {isSettingsOpen && hasSettings ? (
-            <div className="h-full">
+            <div className="h-full" {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}>
               {settingsContent ?? (
                 <div
                   className="flex h-full items-center justify-center rounded-[1.5rem] border border-dashed p-6 text-center text-sm text-[var(--text-secondary)]"

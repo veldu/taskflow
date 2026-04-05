@@ -11,6 +11,7 @@ import type { WorkflowEntity } from '../../types/workflow';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
 import {
   formatMinutesAsHoursAndMinutes,
   parseHoursMinutesToMinutes,
@@ -279,16 +280,23 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     <AnimatePresence>
       {isOpen && task ? (
         <WorkspaceOverlayLayerProvider zIndex={1200}>
-          <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
+          <div
+            className="fixed inset-0 z-[1100] flex items-center justify-center p-6"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+          >
             <motion.button
               type="button"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               onClick={onClose}
             />
             <motion.section
+              role="dialog"
+              aria-modal="true"
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               initial={{ opacity: 0, y: 12, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}

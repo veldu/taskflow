@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 export interface FacetDropdownItem {
   id: string;
@@ -167,6 +168,7 @@ export const FacetDropdown: React.FC<FacetDropdownProps> = (props) => {
       {isOpen ? (
         <div
           className={DROPDOWN_MENU_CLASS}
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
           style={{
             borderColor: 'var(--surface-border)',
             background: OPAQUE_MENU_BACKGROUND,

@@ -11,6 +11,14 @@ import {
   WORKSPACE_PINCH_ZOOM_FACTOR,
   WORKSPACE_WHEEL_ZOOM_FACTOR,
 } from "./workspaceZoom";
+import {
+  getWorkspaceKeyboardAction,
+  getWorkspaceKeyboardFrameDelta,
+  getWorkspaceKeyboardIntent,
+  hasBlockingWorkspaceOverlay,
+  normalizeWorkspaceKeyboardKey,
+  shouldHandleWorkspaceKeyboardNavigation,
+} from "./workspaceKeyboardNavigation";
 import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./WorkspaceOverlayScaleContext";
 
 const CANVAS_SIZE = 8000;
@@ -27,6 +35,9 @@ export const WorkspaceCanvas: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const containerSizeRef = useRef({ width: 0, height: 0 });
   const persistZoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keyboardFrameRef = useRef<number | null>(null);
+  const lastKeyboardFrameRef = useRef<number | null>(null);
+  const pressedKeysRef = useRef<Set<string>>(new Set());
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const initialX = -(CANVAS_SIZE / 2) + 500;
   const initialY = -(CANVAS_SIZE / 2) + 400;
@@ -48,6 +59,8 @@ export const WorkspaceCanvas: React.FC<{
   });
   const appearance = useSettingsStore((state) => state.settings.appearance);
   const workspaceSettings = useSettingsStore((state) => state.settings.workspace);
+  const keyboardNavigationEnabled = workspaceSettings.keyboardNavigationEnabled;
+  const keyboardNavigationPreset = workspaceSettings.keyboardNavigationPreset;
   const patternStyle = workspaceSettings.showGrid
     ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
     : { backgroundImage: 'none', backgroundSize: 'auto' as const };
@@ -101,6 +114,16 @@ export const WorkspaceCanvas: React.FC<{
       y: (-yVal + height / 2) / currentScale,
     });
   }, [onViewportCenterChange, scale]);
+
+  const stopKeyboardNavigation = useCallback(() => {
+    pressedKeysRef.current.clear();
+    lastKeyboardFrameRef.current = null;
+
+    if (keyboardFrameRef.current !== null) {
+      window.cancelAnimationFrame(keyboardFrameRef.current);
+      keyboardFrameRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -156,7 +179,9 @@ export const WorkspaceCanvas: React.FC<{
         useWorkspaceUIStore.getState().setWorkspaceZoom(currentScale);
       }
     }
-  }, [scale]);
+
+    stopKeyboardNavigation();
+  }, [scale, stopKeyboardNavigation]);
 
   const applyZoom = useCallback((targetScale: number, clientX: number, clientY: number) => {
     const container = containerRef.current;
@@ -203,6 +228,12 @@ export const WorkspaceCanvas: React.FC<{
   }, [applyZoom, scale, workspaceZoom]);
 
   useEffect(() => {
+    if (!keyboardNavigationEnabled || !activeWorkspaceId) {
+      stopKeyboardNavigation();
+    }
+  }, [activeWorkspaceId, keyboardNavigationEnabled, keyboardNavigationPreset, stopKeyboardNavigation]);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
@@ -229,6 +260,151 @@ export const WorkspaceCanvas: React.FC<{
       container.removeEventListener("wheel", handleWheel);
     };
   }, [applyZoom, scale]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId || !keyboardNavigationEnabled) {
+      return;
+    }
+
+    const stepKeyboardNavigation = (frameTime: number) => {
+      if (!activeWorkspaceId || !keyboardNavigationEnabled || hasBlockingWorkspaceOverlay(document)) {
+        stopKeyboardNavigation();
+        return;
+      }
+
+      const intent = getWorkspaceKeyboardIntent(pressedKeysRef.current, keyboardNavigationPreset);
+      if (!intent.horizontal && !intent.vertical && !intent.zoom) {
+        keyboardFrameRef.current = null;
+        lastKeyboardFrameRef.current = null;
+        return;
+      }
+
+      const container = containerRef.current;
+      if (!container) {
+        stopKeyboardNavigation();
+        return;
+      }
+
+      const previousFrame = lastKeyboardFrameRef.current ?? frameTime;
+      const deltaMs = Math.min(frameTime - previousFrame, 48);
+      lastKeyboardFrameRef.current = frameTime;
+      const frameDelta = getWorkspaceKeyboardFrameDelta({
+        pressedKeys: pressedKeysRef.current,
+        preset: keyboardNavigationPreset,
+        deltaMs,
+        scale: scale.get(),
+      });
+
+      if (intent.horizontal || intent.vertical) {
+        const nextPosition = clampPosition(
+          x.get() + frameDelta.canvasDeltaX,
+          y.get() + frameDelta.canvasDeltaY,
+          scale.get(),
+        );
+
+        x.set(nextPosition.x);
+        y.set(nextPosition.y);
+        setConstraints(nextPosition.bounds);
+        reportCenter(nextPosition.x, nextPosition.y);
+      }
+
+      if (intent.zoom) {
+        const rect = container.getBoundingClientRect();
+        applyZoom(
+          scale.get() + frameDelta.zoomDelta,
+          rect.left + (rect.width / 2),
+          rect.top + (rect.height / 2),
+        );
+      }
+
+      keyboardFrameRef.current = window.requestAnimationFrame(stepKeyboardNavigation);
+    };
+
+    const ensureKeyboardLoop = () => {
+      if (keyboardFrameRef.current !== null) {
+        return;
+      }
+
+      lastKeyboardFrameRef.current = null;
+      keyboardFrameRef.current = window.requestAnimationFrame(stepKeyboardNavigation);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!shouldHandleWorkspaceKeyboardNavigation({
+        event,
+        activeWorkspaceId,
+        isEnabled: keyboardNavigationEnabled,
+        preset: keyboardNavigationPreset,
+      })) {
+        return;
+      }
+
+      const action = getWorkspaceKeyboardAction(event.key, keyboardNavigationPreset);
+      if (!action) {
+        return;
+      }
+
+      event.preventDefault();
+      pressedKeysRef.current.add(normalizeWorkspaceKeyboardKey(event.key));
+      ensureKeyboardLoop();
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      const action = getWorkspaceKeyboardAction(event.key, keyboardNavigationPreset);
+      if (!action) {
+        return;
+      }
+
+      pressedKeysRef.current.delete(normalizeWorkspaceKeyboardKey(event.key));
+
+      if (shouldHandleWorkspaceKeyboardNavigation({
+        event,
+        activeWorkspaceId,
+        isEnabled: keyboardNavigationEnabled,
+        preset: keyboardNavigationPreset,
+      })) {
+        event.preventDefault();
+      }
+
+      if (pressedKeysRef.current.size === 0) {
+        stopKeyboardNavigation();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      stopKeyboardNavigation();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        stopKeyboardNavigation();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      stopKeyboardNavigation();
+    };
+  }, [
+    activeWorkspaceId,
+    applyZoom,
+    clampPosition,
+    keyboardNavigationEnabled,
+    keyboardNavigationPreset,
+    reportCenter,
+    scale,
+    stopKeyboardNavigation,
+    x,
+    y,
+  ]);
 
   useEffect(() => {
     if (!viewportTargetWidgetId || !activeWorkspaceId) {

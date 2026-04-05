@@ -34,6 +34,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
 - No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
   Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.
+- Si una nueva interacción global de teclado afecta al canvas del workspace, centralizar su guarda en una sola capa y bloquearla explícitamente cuando el evento venga de inputs/editables o cuando haya overlays interactivos abiertos.
+  Para overlays y popovers que deban congelar la navegación del canvas, usar `data-workspace-keyboard-blocking="true"`.
 - Las configuraciones de widgets deben alinearse con los defaults definidos en
   [`frontend/src/store/workspaceStoreUtils.ts`](../../frontend/src/store/workspaceStoreUtils.ts).
 - Si cambias el contrato de un widget, actualiza también sus tipos en

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
 import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface WidgetSelectorModalProps {
   isOpen: boolean;
@@ -115,7 +116,10 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
   return (
     <AnimatePresence onExitComplete={handleExitComplete}>
       {isOpen && (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center">
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center"
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+        >
           <style>{`
             .widget-selector-scroll::-webkit-scrollbar {
               display: none;
@@ -154,6 +158,7 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Add widget"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             initial={{ opacity: 0, y: 12, scale: 0.992 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6 }}

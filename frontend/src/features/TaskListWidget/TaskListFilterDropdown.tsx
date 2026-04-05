@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
 
 export interface TaskListFilterDropdownItem {
   id: string;
@@ -190,6 +191,7 @@ export const TaskListFilterDropdown: React.FC<TaskListFilterDropdownProps> = (pr
       {isOpen ? (
         <div
           className={MENU_CLASS}
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
           style={{
             borderColor: 'var(--surface-border)',
             background: MENU_BACKGROUND,

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
 import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/useWorkspaceOverlay';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface AlertModalProps {
   isOpen: boolean;
@@ -60,7 +61,13 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 flex items-center justify-center p-6" style={{ zIndex: inheritedOverlayZIndex }}>
+        <div
+          className="fixed inset-0 flex items-center justify-center p-6"
+          style={{ zIndex: inheritedOverlayZIndex }}
+          role="dialog"
+          aria-modal="true"
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+        >
           
           <motion.div 
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}

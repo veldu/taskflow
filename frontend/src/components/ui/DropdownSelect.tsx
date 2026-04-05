@@ -3,6 +3,7 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
 import { useWorkspaceOverlayScale, useWorkspaceOverlayZIndex } from '../../features/workspace/useWorkspaceOverlay';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 export interface DropdownSelectItem {
   id: string;
@@ -25,6 +26,7 @@ interface DropdownSelectProps {
   searchPlaceholder?: string;
   triggerClassName?: string;
   triggerAriaLabel?: string;
+  disabled?: boolean;
   renderTriggerContent?: (args: {
     isOpen: boolean;
     selectedItem: DropdownSelectItem | null;
@@ -43,6 +45,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   searchPlaceholder = 'Search...',
   triggerClassName,
   triggerAriaLabel,
+  disabled = false,
   renderTriggerContent,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -157,8 +160,13 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       <button
         ref={triggerRef}
         type="button"
+        disabled={disabled}
         aria-label={triggerAriaLabel}
         onClick={() => {
+          if (disabled) {
+            return;
+          }
+
           if (isOpen) {
             closeDropdown();
             return;
@@ -167,6 +175,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
         }}
         className={cn(
           'flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition hover:brightness-105',
+          disabled && 'cursor-not-allowed opacity-55 hover:brightness-100',
           triggerClassName,
         )}
         style={{
@@ -214,11 +223,13 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
               aria-label="Close state selector"
               className="fixed inset-0 cursor-default bg-transparent"
               style={{ zIndex: inheritedOverlayZIndex }}
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               onClick={closeDropdown}
             />
             <div
               ref={panelRef}
               className="fixed flex max-h-[min(24rem,calc(100vh-8rem))] flex-col overflow-hidden rounded-[1.7rem] border shadow-[0_28px_90px_rgba(0,0,0,0.34)]"
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               style={{
                 zIndex: inheritedOverlayZIndex + 1,
                 top: panelRect.top,

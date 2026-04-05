@@ -36,10 +36,14 @@ export interface AppearanceSettings {
   applyGlobalThemeToNewWorkspaces: boolean;
 }
 
+export type WorkspaceKeyboardNavigationPreset = 'wasd' | 'left-handed-ijkl';
+
 export interface WorkspaceSettings {
   defaultPattern: string;
   showGrid: boolean;
   defaultWorkspaceName: string;
+  keyboardNavigationEnabled: boolean;
+  keyboardNavigationPreset: WorkspaceKeyboardNavigationPreset;
 }
 
 export interface InterfaceSettings {
@@ -106,6 +110,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     defaultPattern: 'dots',
     showGrid: true,
     defaultWorkspaceName: 'Untitled Space',
+    keyboardNavigationEnabled: true,
+    keyboardNavigationPreset: 'wasd',
   },
   interface: {
     showZoomControls: true,

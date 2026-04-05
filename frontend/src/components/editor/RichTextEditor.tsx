@@ -17,6 +17,7 @@ import { ChevronDown, Code, Heading1, Heading2, Heading3, Minus, Quote, Search, 
 import { all, createLowlight } from 'lowlight';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface RichTextEditorProps {
   value: string;
@@ -71,6 +72,7 @@ const CodeBlockComponent = ({ node, updateAttributes, extension }: NodeViewProps
           {isDropdownOpen ? (
             <div
               className="absolute right-0 mt-2 flex w-48 origin-top-right flex-col overflow-hidden rounded-xl border shadow-2xl"
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               style={{
                 borderColor: 'var(--surface-border)',
                 background: 'var(--surface-3)',
@@ -139,7 +141,11 @@ const CodeBlockComponent = ({ node, updateAttributes, extension }: NodeViewProps
       </pre>
 
       {isDropdownOpen ? (
-        <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setIsDropdownOpen(false)}
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+        />
       ) : null}
     </NodeViewWrapper>
   );

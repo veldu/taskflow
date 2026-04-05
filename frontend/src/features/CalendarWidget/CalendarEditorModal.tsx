@@ -8,6 +8,7 @@ import type {
 import { getCalendarRange, formatLocalDateKey, formatLocalDateTime } from './calendarUtils';
 import { fromDateTimeLocal, toDateInput, toDateTimeLocal } from './calendarHelpers';
 import type { CalendarEditorState } from './calendarTypes';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
 
 type CalendarEditorModalProps = {
   activeWorkspaceId: string | null;
@@ -260,9 +261,15 @@ const CalendarEditorModalContent = ({
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+    <div
+      className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+    >
       <div
         className="w-full max-w-xl rounded-[1.8rem] border p-5 shadow-[0_30px_90px_rgba(0,0,0,0.45)]"
+        {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
         style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
       >
         <div className="flex items-center justify-between gap-3">
