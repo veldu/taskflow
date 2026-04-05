@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarDays, ChevronDown, Play, Plus, Timer, Trash2, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
+import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { InitiativeEntity, TaskTimeEntryEntity } from '../../types/temporal';
@@ -60,13 +61,14 @@ interface TaskDetailsModalProps {
     },
   ) => void;
   onDeleteTimeEntry: (entryId: string) => Promise<void> | void;
+  onDeleteAvailableTag: (tag: KanbanTaskTag) => Promise<void> | void;
 }
 
 type TaskDetailsModalContentProps = Omit<TaskDetailsModalProps, 'task'> & {
   task: TaskEntity;
 };
 
-const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
+const DEFAULT_TAG_COLOR = '#ef4444';
 const FIELD_LABEL_CLASS = 'text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
 const INLINE_TRIGGER_CLASS = 'min-h-[2.6rem] rounded-full border px-4 py-2 transition-[border-color,background-color,color] hover:brightness-100';
 const INLINE_TRIGGER_STYLE = {
@@ -118,6 +120,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onCreate,
   onSave,
   onDeleteTimeEntry,
+  onDeleteAvailableTag,
 }) => {
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const dueDateInputRef = useRef<HTMLInputElement | null>(null);
@@ -133,7 +136,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   const [estimateMinutes, setEstimateMinutes] = useState(initialEstimateInput.minutes);
   const [tags, setTags] = useState<KanbanTaskTag[]>(task.tags);
   const [newTagLabel, setNewTagLabel] = useState('');
-  const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
+  const [newTagColor, setNewTagColor] = useState(DEFAULT_TAG_COLOR);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [timeEntryToDelete, setTimeEntryToDelete] = useState<TaskTimeEntryEntity | null>(null);
 
@@ -424,7 +427,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="absolute right-5 top-5 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-[border-color,background-color,color] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] sm:right-6 sm:top-6"
+                className="absolute right-5 top-5 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-[background-color,color] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] sm:right-6 sm:top-6"
                 style={{
                   borderColor: 'transparent',
                   background: 'transparent',
@@ -779,59 +782,61 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       onClick={() => setIsTagsModalOpen(false)}
-                      className="absolute inset-0 z-20 bg-black/30 backdrop-blur-[2px]"
+                      className="absolute inset-0 z-20 bg-transparent"
                     />
                     <motion.div
                       initial={{ opacity: 0, y: 12, scale: 0.98 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 12, scale: 0.98 }}
-                      className="absolute inset-x-6 top-24 z-30 mx-auto flex max-h-[calc(100%-9rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[1.75rem] border shadow-2xl"
-                      style={{
-                        borderColor: 'var(--surface-border)',
-                        background: 'color-mix(in srgb, var(--surface-2) 88%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9))',
-                      }}
+                      className="absolute inset-0 z-30 flex items-center justify-center p-6"
                     >
-                      <div className="flex items-start justify-between gap-4 border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] px-5 py-4">
+                      <div
+                        className="flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)]"
+                        style={{
+                          borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.44)',
+                          background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.93)',
+                          backdropFilter: 'none',
+                          WebkitBackdropFilter: 'none',
+                        }}
+                      >
+                      <div className="relative flex items-center justify-between gap-4 px-5 py-2.5">
                         <div>
                           <h3 className="text-lg font-black text-[var(--text-primary)]">Manage Tags</h3>
-                          <p className="mt-1 text-sm text-[var(--text-secondary)]">Attach existing tags or create new ones for this task.</p>
                         </div>
                         <button
                           type="button"
                           onClick={() => setIsTagsModalOpen(false)}
-                          className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-[background-color,color] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
                         >
                           <X size={16} />
                         </button>
                       </div>
 
-                      <div className="min-h-0 overflow-y-auto px-5 py-5">
+                      <div className="min-h-0 overflow-y-auto px-5 pb-5 pt-1">
                         <div className="space-y-5">
                           <section>
-                            <div className="mb-2 flex items-center justify-between gap-3">
+                            <div className="mb-1 flex items-center justify-between gap-3">
                               <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Selected Tags</p>
                               <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                                 {tags.length} selected
                               </span>
                             </div>
-                            <div
-                              className="min-h-[5rem] rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                            >
+                            <div className="min-h-[2.5rem]">
                               <div className="flex flex-wrap gap-2">
                                 {tags.length > 0 ? tags.map((tag) => (
                                   <button
                                     key={tag.id}
                                     type="button"
                                     onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
-                                    className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                                    className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
                                     style={{
                                       backgroundColor: tag.color,
                                       color: getTagTextColor(tag.color),
                                       borderColor: 'rgba(255,255,255,0.22)',
                                     }}
                                   >
-                                    {tag.label}
+                                    <span>{tag.label}</span>
+                                    <X size={12} />
                                   </button>
                                 )) : (
                                   <p className="text-sm text-[var(--text-secondary)]">No tags attached yet.</p>
@@ -840,93 +845,93 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                             </div>
                           </section>
 
-                          <section>
-                            <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Create Tag</p>
-                            <div
-                              className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                            >
-                              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                                <input
-                                  value={newTagLabel}
-                                  onChange={(event) => setNewTagLabel(event.target.value)}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter') {
-                                      event.preventDefault();
-                                      createOrAttachTag();
-                                    }
-                                  }}
-                                  className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
-                                  placeholder="New tag"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={createOrAttachTag}
-                                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.68)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.78)]"
-                                >
-                                  <Plus size={14} />
-                                  Add
-                                </button>
-                              </div>
-
-                              <div className="mt-4 flex flex-wrap gap-2">
-                                {TAG_COLORS.map((color) => (
-                                  <button
-                                    key={color}
-                                    type="button"
-                                    onClick={() => setNewTagColor(color)}
-                                    className={[
-                                      'h-7 w-7 rounded-full border-2 transition',
-                                      newTagColor === color
-                                        ? 'scale-110 border-[var(--text-primary)]'
-                                        : 'border-white/35 hover:scale-105',
-                                    ].join(' ')}
-                                    style={{ backgroundColor: color }}
-                                    aria-label={`Select color ${color}`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          </section>
-
                           {selectableTags.length > 0 ? (
                             <section>
-                              <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
-                              <div
-                                className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
-                                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                              >
-                                <div className="flex flex-wrap gap-2">
-                                  {selectableTags.map((tag) => (
+                              <p className="mb-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
+                              <div className="flex flex-wrap gap-2">
+                                {selectableTags.map((tag) => (
+                                  <div
+                                    key={tag.id}
+                                    className="group relative inline-flex items-center overflow-hidden rounded-full border"
+                                    style={{
+                                      backgroundColor: tag.color,
+                                      color: getTagTextColor(tag.color),
+                                      borderColor: 'rgba(255,255,255,0.22)',
+                                    }}
+                                  >
                                     <button
-                                      key={tag.id}
                                       type="button"
                                       onClick={() => setTags((currentTags) => [...currentTags, tag])}
-                                      className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
-                                      style={{
-                                        backgroundColor: tag.color,
-                                        color: getTagTextColor(tag.color),
-                                        borderColor: 'rgba(255,255,255,0.22)',
-                                      }}
+                                      className="px-3 py-1 pr-3 text-xs font-bold transition-[opacity,padding] hover:opacity-90 group-hover:pr-8"
                                     >
                                       {tag.label}
                                     </button>
-                                  ))}
-                                </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => { void onDeleteAvailableTag(tag); }}
+                                      className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 rounded-full p-1 opacity-0 transition-[opacity,background-color] group-hover:pointer-events-auto group-hover:opacity-100"
+                                      aria-label={`Delete tag ${tag.label}`}
+                                      title={`Delete tag ${tag.label}`}
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  </div>
+                                ))}
                               </div>
                             </section>
                           ) : null}
+
+                          <section>
+                            <p className="mb-1 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Create Tag</p>
+                            <div className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                              <ColorPickerPopover
+                                color={newTagColor}
+                                onChange={setNewTagColor}
+                                title="Tag color"
+                                size="md"
+                                className="self-center"
+                              />
+                              <input
+                                value={newTagLabel}
+                                onChange={(event) => setNewTagLabel(event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') {
+                                    event.preventDefault();
+                                    createOrAttachTag();
+                                  }
+                                }}
+                                className="rounded-full border px-4 py-2.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                                style={{ borderColor: 'var(--border-color)', background: 'var(--bg-surface)' }}
+                                placeholder="New tag"
+                              />
+                              <button
+                                type="button"
+                                onClick={createOrAttachTag}
+                                className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-transparent bg-[var(--bg-surface-hover)] text-[var(--text-primary)] transition-[background-color,color] hover:bg-[var(--bg-surface)]"
+                                aria-label="Create tag"
+                                title="Create tag"
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </div>
+                          </section>
                         </div>
                       </div>
 
-                      <div className="flex justify-end gap-2 border-t border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] px-5 py-4">
+                      <div className="flex justify-end gap-2 border-t border-[var(--border-color)] px-5 py-4">
                         <button
                           type="button"
                           onClick={() => setIsTagsModalOpen(false)}
-                          className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                          className="rounded-full border px-4 py-2.5 text-[13px] font-bold text-[var(--text-primary)] transition-colors"
+                          style={{
+                            background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.7)',
+                            borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.84)',
+                            boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
+                          }}
                         >
                           Done
                         </button>
+                      </div>
                       </div>
                     </motion.div>
                   </>

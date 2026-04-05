@@ -216,6 +216,24 @@ export const TaskDetailsModalHost: React.FC = () => {
     setRecentTimeEntries(entries);
   };
 
+  const handleDeleteAvailableTag = async (tagToDelete: KanbanTaskTag) => {
+    const normalizedLabel = tagToDelete.label.trim().toLowerCase();
+    if (!normalizedLabel) {
+      return;
+    }
+
+    const affectedTasks = workspaceTasks.filter((workspaceTask) =>
+      workspaceTask.tags.some((tag) => tag.label.trim().toLowerCase() === normalizedLabel));
+
+    if (affectedTasks.length === 0) {
+      return;
+    }
+
+    await Promise.all(affectedTasks.map((workspaceTask) => updateTask(activeWorkspaceId, workspaceTask.id, {
+      tags: workspaceTask.tags.filter((tag) => tag.label.trim().toLowerCase() !== normalizedLabel),
+    })));
+  };
+
   return (
     <TaskDetailsModal
       isOpen={activeTask !== null}
@@ -249,6 +267,9 @@ export const TaskDetailsModalHost: React.FC = () => {
       }}
       onDeleteTimeEntry={(entryId) => {
         void handleDeleteTimeEntry(entryId);
+      }}
+      onDeleteAvailableTag={(tag) => {
+        void handleDeleteAvailableTag(tag);
       }}
     />
   );
