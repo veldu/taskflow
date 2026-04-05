@@ -69,6 +69,11 @@ La UI trabaja con:
   El alta o corrección manual de tiempo histórico pertenece al calendario/editor temporal, no al tracker.
 - `TaskType` ya es entidad real de frontend. El modal global de tarea edita `task_type_id` y los kanban pueden usar `config.taskTypeIds` como filtro de vista.
 - `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
+- `Initiative` sigue siendo el nombre técnico interno, pero en producto debe tratarse como `Epic`.
+  La gestión principal ya no debe crecer como widget propio:
+  vive en un `EpicModal` global, paralelo a `TaskDetailsModal`, abierto desde tareas y desde puntos contextuales de otras vistas.
+- Si una tarea crea una épica desde `TaskDetailsModal`, la selección resultante debe volver al modal de tarea mediante estado UI global transitorio,
+  no duplicando un segundo store de épicas ni acoplando callbacks entre widgets.
 - El calendario nuevo consume snapshot agregado por rango visible.
   No debe reconstruir por su cuenta eventos, deadlines, bloques planeados y tiempo real desde stores dispersos.
 - Matiz importante del patrón reactivo:
@@ -102,6 +107,7 @@ La UI trabaja con:
 - El motor compartido de filtros de tareas ya cubre también `taskTypeIds`, así que si añades filtros en otras vistas conviene reutilizar `taskFilterUtils` en vez de reimplementar esa lógica.
 - `useWorkspaceUIStore` puede alojar foco temporal compartido del workspace, como búsqueda de tareas o chips efímeros de filtro, siempre que no formen parte de una vista persistida.
   Hoy esa capa ligera ya soporta búsqueda global de tareas y un foco efímero por workflow/estado/tag usado por `TaskList`.
+- Ese mismo foco efímero compartido puede cubrir también `initiative` cuando `TaskList` o otra vista quieren centrar la navegación del workspace en una épica concreta.
 - `useWorkspaceUIStore` también puede guardar drafts transitorios de creación para modales globales cuando una vista necesita abrir un editor sin persistir todavía el recurso; `TaskList` usa ese patrón para crear tareas.
 - Preferencia explícita de UX del usuario para el canvas: el arrastre de widgets debe sentirse 1:1 con el ratón, sin smoothing, sin retardo visual y sin introducir animaciones/inercia que hagan que el widget "persiga" al cursor.
   En Framer Motion, preservar especialmente `dragElastic={0}` y `dragMomentum={false}` en los widgets salvo petición explícita del usuario.

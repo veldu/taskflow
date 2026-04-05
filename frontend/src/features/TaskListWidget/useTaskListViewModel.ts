@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { TaskListWidgetConfig, WidgetInstance, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
+import type { InitiativeEntity } from '../../types/temporal';
 import type { WorkflowEntity } from '../../types/workflow';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useTaskTypeStore } from '../../store/useTaskTypeStore';
 import { useWorkflowStore } from '../../store/useWorkflowStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { applyTaskFilters, searchTasks, sortTasks } from '../tasks/taskFilterUtils';
 import { canToggleTaskCompletionWithSources, getWorkflowStateForTask, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
+import { deriveInitiativePresentations } from '../epics/initiativePresentation';
 import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 import {
   type ActiveTaskListChip,
+  type InitiativeOption,
   type StateOption,
   type StateTypeOption,
   type TagOption,
@@ -33,6 +37,7 @@ const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
 const EMPTY_WIDGETS: WidgetInstance[] = [];
+const EMPTY_INITIATIVES: InitiativeEntity[] = [];
 
 const STATE_TYPE_ORDER: StateTypeOption['id'][] = ['pending', 'active', 'done', 'cancelled'];
 
@@ -50,6 +55,10 @@ const filterTasksByWorkspaceFocus = (
 
   if (focusFilter.type === 'state') {
     return tasks.filter((task) => task.current_state_id === focusFilter.value);
+  }
+
+  if (focusFilter.type === 'initiative') {
+    return tasks.filter((task) => task.initiative_id === focusFilter.value);
   }
 
   return tasks.filter((task) => task.tags.some((tag) => tag.id === focusFilter.value));
@@ -82,6 +91,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
+  const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
   const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
@@ -176,6 +186,10 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     () => new Map(taskTypeOptions.map((taskType) => [taskType.id, taskType.label])),
     [taskTypeOptions],
   );
+  const presentedInitiatives = useMemo(
+    () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
+    [workspaceInitiatives, workspaceTasks],
+  );
   const workflowDefinitionsById = useMemo(
     () => createWorkflowDefinitionsById(workspaceWorkflows, kanbanBoards),
     [kanbanBoards, workspaceWorkflows],
@@ -193,8 +207,12 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     ? taskListConfig.filters.taskTypeIds[0]
     : '';
   const focusedWorkflowId = taskFocusFilter?.type === 'workflow' ? taskFocusFilter.value : null;
+  const focusedInitiativeId = taskFocusFilter?.type === 'initiative' ? taskFocusFilter.value : null;
   const filteredWorkflowId = taskListConfig.filters.workflowIds.length === 1
     ? taskListConfig.filters.workflowIds[0]
+    : null;
+  const filteredInitiativeId = taskListConfig.filters.initiativeIds.length === 1
+    ? taskListConfig.filters.initiativeIds[0]
     : null;
   const defaultCreateTaskType = filteredCreateTaskTypeId
     ? workspaceTaskTypes.find((taskType) => taskType.id === filteredCreateTaskTypeId) ?? null
@@ -226,10 +244,10 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
       workflow_id: createWorkflowId,
       current_state_id: createStateId,
       task_type_id: filteredCreateTaskTypeId || null,
-      initiative_id: null,
+      initiative_id: filteredInitiativeId ?? focusedInitiativeId ?? null,
       estimate_minutes: null,
     });
-  }, [activeWorkspaceId, createStateId, createWorkflowId, filteredCreateTaskTypeId, openTaskCreationDraft]);
+  }, [activeWorkspaceId, createStateId, createWorkflowId, filteredCreateTaskTypeId, filteredInitiativeId, focusedInitiativeId, openTaskCreationDraft]);
 
   const tasksForFacetOptions = useMemo(
     () => workspaceTasks.filter((task) => {
@@ -241,9 +259,13 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
         return false;
       }
 
+      if (taskListConfig.filters.initiativeIds.length > 0 && (!task.initiative_id || !taskListConfig.filters.initiativeIds.includes(task.initiative_id))) {
+        return false;
+      }
+
       return true;
     }),
-    [taskListConfig.filters.taskTypeIds, taskListConfig.filters.workflowIds, workspaceTasks],
+    [taskListConfig.filters.initiativeIds, taskListConfig.filters.taskTypeIds, taskListConfig.filters.workflowIds, workspaceTasks],
   );
 
   const selectedWorkflowId = taskListConfig.filters.workflowIds.length === 1
@@ -325,6 +347,21 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     () => new Map(tagOptions.map((tag) => [tag.id, tag.label])),
     [tagOptions],
   );
+  const initiativeOptions = useMemo<InitiativeOption[]>(
+    () => presentedInitiatives
+      .map((initiative) => ({
+        id: initiative.id,
+        label: initiative.title,
+        color: initiative.color ?? '#38bdf8',
+        description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label)),
+    [presentedInitiatives],
+  );
+  const initiativeLabelById = useMemo(
+    () => new Map(initiativeOptions.map((initiative) => [initiative.id, initiative.label])),
+    [initiativeOptions],
+  );
 
   useEffect(() => {
     if (!taskListConfig.filters.stateId) {
@@ -395,6 +432,18 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
         tone: 'filter',
         onRemove: () => updateFilters({
           taskTypeIds: taskListConfig.filters.taskTypeIds.filter((value) => value !== taskTypeId),
+        }),
+      });
+    });
+
+    taskListConfig.filters.initiativeIds.forEach((initiativeId) => {
+      chips.push({
+        key: `initiative-${initiativeId}`,
+        prefix: 'Epic',
+        label: initiativeLabelById.get(initiativeId) ?? 'Epic',
+        tone: 'filter',
+        onRemove: () => updateFilters({
+          initiativeIds: taskListConfig.filters.initiativeIds.filter((value) => value !== initiativeId),
         }),
       });
     });
@@ -494,6 +543,8 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskSearchQuery,
     taskTypeById,
     taskTypeOptions,
+    initiativeOptions,
+    initiativeLabelById,
     updateConfig,
     updateFilters,
     workflowLabelById,
@@ -505,6 +556,9 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     }),
     toggleTaskTypeFilter: (taskTypeId: string) => updateFilters({
       taskTypeIds: toggleArrayValue(taskListConfig.filters.taskTypeIds, taskTypeId),
+    }),
+    toggleInitiativeFilter: (initiativeId: string) => updateFilters({
+      initiativeIds: toggleArrayValue(taskListConfig.filters.initiativeIds, initiativeId),
     }),
     toggleStateTypeFilter: (stateType: StateTypeOption['id']) => updateFilters({
       stateTypes: toggleArrayValue(taskListConfig.filters.stateTypes, stateType),

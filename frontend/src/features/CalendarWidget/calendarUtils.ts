@@ -1,4 +1,12 @@
-import type { CalendarRangeSnapshot, CalendarView, DeadlineEntity, EventEntity, TaskScheduleBlockEntity, TaskTimeEntryEntity } from '../../types/temporal';
+import type {
+  CalendarRangeSnapshot,
+  CalendarView,
+  CalendarVisibleLayer,
+  DeadlineEntity,
+  EventEntity,
+  TaskScheduleBlockEntity,
+  TaskTimeEntryEntity,
+} from '../../types/temporal';
 import type { CalendarWidgetConfig } from '../../types/widget';
 
 export const CALENDAR_VIEW_PRESETS: Record<CalendarView, { w: number; h: number }> = {
@@ -156,7 +164,7 @@ export const getDefaultCreateRange = (): { startsAt: string; endsAt: string } =>
   };
 };
 
-export const snapshotHasLayer = (config: CalendarWidgetConfig, layer: 'events' | 'deadlines' | 'planned' | 'tracked'): boolean =>
+export const snapshotHasLayer = (config: CalendarWidgetConfig, layer: CalendarVisibleLayer): boolean =>
   config.visibleLayers.includes(layer);
 
 export const countVisibleItems = (snapshot: CalendarRangeSnapshot, config: CalendarWidgetConfig): number => {

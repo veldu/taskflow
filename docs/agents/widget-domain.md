@@ -50,6 +50,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Nombre visual: `Task List`
 - Config principal: `filters`, `sort`
 - Hoy ya puede filtrar por workflow, task type, state type, exact state, tags y fecha, y además actuar como punto de creación global de tareas.
+- También soporta ya filtro por épica (`initiativeIds`) y foco efímero por épica compartido con el resto del workspace.
 - La cabecera visual está pensada como una barra compacta: búsqueda, botón de filtros, botón de crear y selector de orden.
 - El orden soportado hoy es por `deadline` o por `creation date`.
 - Regla UX importante: `state type` es filtro global (`pending | active | done | cancelled`), pero `exact state` pertenece a un workflow concreto.
@@ -58,6 +59,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - El create global ya no depende sólo de elegir un workflow explícito:
   puede resolver destino por `TaskType.default_workflow_id`, por foco/filtro único activo, por kanban simple único o por el workflow reutilizable de sistema `Simple Tasks`.
 - La creación desde `TaskList` abre el modal de edición en modo creación con un draft local; no depende del quick create embebido anterior.
+- Si la vista está filtrada o enfocada a una sola épica, la creación debe heredar esa épica por defecto.
 - Los kanban simples (`workflowId == null`) pueden aparecer como destinos explícitos de creación desde `TaskList`, usando su workflow implícito (`board.id`).
 - Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
 - No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
@@ -69,6 +71,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Estado persistente real: `TaskTimeEntry` abierto en backend
 - `Widget.config` no guarda la sesión viva; el foco de tarea seleccionado puede seguir en `useWorkspaceUIStore`
 - La tarjeta muestra `tracked_minutes` de la tarea como agregado derivado
+- Integración con épicas: sólo ligera.
+  Puede mostrar la épica de la tarea activa y abrir `EpicModal`, pero no se convierte en superficie principal de gestión.
 
 ### `calendar`
 
@@ -77,6 +81,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Config principal: `view`, `focusDate`, `visibleLayers`, `filters`, `showWeekends`
 - Vistas soportadas: `day`, `three_day`, `week`, `month`
 - `deadlines` se muestran como marcadores/chips de día, nunca como bloque horario
+- `epics` también puede aparecer como layer visual propia:
+  se renderiza desde frontend como milestone/all-day marker por `target_date`, nunca como bloque horario ni como `Event`.
 - `events`, `TaskScheduleBlock` y `TaskTimeEntry` se consumen desde el snapshot agregado backend
 - La creación/edición manual vive en frontend; soporte IA para este widget queda fuera de esta iteración
 
@@ -98,6 +104,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - El estado de minimizado no vive en `config`.
   Debe persistirse como parte de `layout` (`minimized`, `minimizedAt`) porque pertenece a la disposición del workspace.
 - En temporal domain, `due_date` sigue en el wire shape de tareas pero debe leerse como `Deadline` en UI.
+- En producto, `Initiative` debe leerse como `Epic`.
+  Mantener `initiative_id` y endpoints actuales como contrato técnico interno hasta una fase posterior.
 
 ## Regla de implementación
 

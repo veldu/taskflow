@@ -10,10 +10,12 @@ import { getDueDateMeta, getStateColor, getStateLabel } from './taskListUtils';
 
 interface TaskListRowProps {
   onOpenTaskDetails: (taskId: string) => void;
+  onOpenEpic: (initiativeId: string) => void;
   onSetTaskFocusFilter: (filter: WorkspaceTaskFocusFilter) => void;
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
+  initiativeColor?: string | null;
   initiativeLabel?: string | null;
   workflowDefinitionsById: ReadonlyMap<string, TaskWorkflowDefinition>;
   workflowLabel: string;
@@ -21,10 +23,12 @@ interface TaskListRowProps {
 
 export const TaskListRow: React.FC<TaskListRowProps> = ({
   onOpenTaskDetails,
+  onOpenEpic,
   onSetTaskFocusFilter,
   onToggleTaskComplete,
   task,
   taskType,
+  initiativeColor,
   initiativeLabel,
   workflowDefinitionsById,
   workflowLabel,
@@ -170,8 +174,38 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
               </div>
 
               {initiativeLabel ? (
-                <div className="mt-2 text-[12px] text-[var(--text-secondary)] opacity-75">
-                  {initiativeLabel}
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSetTaskFocusFilter({
+                        type: 'initiative',
+                        value: task.initiative_id as string,
+                        label: initiativeLabel,
+                      });
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition hover:brightness-110"
+                    style={{
+                      borderColor: `${initiativeColor ?? '#38bdf8'}4d`,
+                      background: `${initiativeColor ?? '#38bdf8'}14`,
+                    }}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: initiativeColor ?? '#38bdf8' }} />
+                    <span>{initiativeLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (task.initiative_id) {
+                        onOpenEpic(task.initiative_id);
+                      }
+                    }}
+                    className="ml-2 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+                  >
+                    Open epic
+                  </button>
                 </div>
               ) : null}
             </div>

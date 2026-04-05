@@ -6,11 +6,32 @@ import {
   updateInitiativeRequest,
 } from '../features/temporal/temporalApi';
 import type { InitiativeEntity } from '../types/temporal';
+import { useTaskStore } from './useTaskStore';
 
 const upsertInitiative = (items: InitiativeEntity[], nextItem: InitiativeEntity): InitiativeEntity[] => {
   const filtered = items.filter((item) => item.id !== nextItem.id);
   filtered.push(nextItem);
   return filtered.sort((left, right) => right.updated_at.localeCompare(left.updated_at));
+};
+
+const clearInitiativeFromTasks = (
+  tasks: ReturnType<typeof useTaskStore.getState>['tasksByWorkspace'][string] | undefined,
+  initiativeId: string,
+) => {
+  if (!tasks) {
+    return tasks;
+  }
+
+  const nextUpdatedAt = new Date().toISOString();
+  return tasks.map((task) => (
+    task.initiative_id === initiativeId
+      ? {
+        ...task,
+        initiative_id: null,
+        updated_at: nextUpdatedAt,
+      }
+      : task
+  ));
 };
 
 type InitiativeStore = {
@@ -158,10 +179,17 @@ export const useInitiativeStore = create<InitiativeStore>()((set, get) => ({
 
   deleteInitiative: async (workspaceId, initiativeId) => {
     const previousItems = get().initiativesByWorkspace[workspaceId] ?? [];
+    const previousTasks = useTaskStore.getState().tasksByWorkspace[workspaceId];
     set((state) => ({
       initiativesByWorkspace: {
         ...state.initiativesByWorkspace,
         [workspaceId]: previousItems.filter((item) => item.id !== initiativeId),
+      },
+    }));
+    useTaskStore.setState((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: clearInitiativeFromTasks(state.tasksByWorkspace[workspaceId], initiativeId) ?? [],
       },
     }));
 
@@ -173,6 +201,12 @@ export const useInitiativeStore = create<InitiativeStore>()((set, get) => ({
         initiativesByWorkspace: {
           ...state.initiativesByWorkspace,
           [workspaceId]: previousItems,
+        },
+      }));
+      useTaskStore.setState((state) => ({
+        tasksByWorkspace: {
+          ...state.tasksByWorkspace,
+          [workspaceId]: previousTasks ?? [],
         },
       }));
     }

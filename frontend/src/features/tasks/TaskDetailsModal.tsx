@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Trash2, X } from 'lucide-react';
@@ -27,7 +27,11 @@ interface TaskDetailsModalProps {
   availableInitiatives: InitiativeEntity[];
   recentTimeEntries: TaskTimeEntryEntity[];
   availableTags: KanbanTaskTag[];
+  preferredInitiativeId?: string | null;
   onClose: () => void;
+  onConsumePreferredInitiative?: () => void;
+  onOpenEpicCreate: () => void;
+  onOpenEpicEdit: (initiativeId: string) => void;
   onCreate: (
     task: {
       title: string;
@@ -76,7 +80,11 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   availableInitiatives,
   recentTimeEntries,
   availableTags,
+  preferredInitiativeId,
   onClose,
+  onConsumePreferredInitiative,
+  onOpenEpicCreate,
+  onOpenEpicEdit,
   onCreate,
   onSave,
   onDeleteTimeEntry,
@@ -235,6 +243,21 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     ?? workflowColumns[task.column_id]
     ?? null;
   const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
+
+  useEffect(() => {
+    if (!preferredInitiativeId) {
+      return;
+    }
+
+    const preferredInitiative = availableInitiatives.find((item) => item.id === preferredInitiativeId);
+    if (!preferredInitiative) {
+      return;
+    }
+
+    setInitiativeId(preferredInitiative.id);
+    onConsumePreferredInitiative?.();
+  }, [availableInitiatives, onConsumePreferredInitiative, preferredInitiativeId]);
+
   const handleWorkflowChange = (value: string) => {
     setWorkflowId(value);
 
@@ -434,6 +457,29 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                               onSelect={setInitiativeId}
                               emptyLabel="No epic"
                             />
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={onOpenEpicCreate}
+                                className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
+                              >
+                                <Plus size={13} />
+                                New epic
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!selectedInitiative}
+                                onClick={() => {
+                                  if (!selectedInitiative) {
+                                    return;
+                                  }
+                                  onOpenEpicEdit(selectedInitiative.id);
+                                }}
+                                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Edit selected
+                              </button>
+                            </div>
                           </div>
 
                           <div className="relative z-20">

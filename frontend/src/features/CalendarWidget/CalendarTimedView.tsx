@@ -15,6 +15,7 @@ import {
   getNowMarker,
   padHour,
   setDateMinutes,
+  type EpicMilestone,
 } from './calendarHelpers';
 import {
   ALL_DAY_LANE_HEIGHT,
@@ -36,6 +37,7 @@ type CalendarTimedViewProps = {
   dragInteraction: CalendarDragInteractionState;
   visibleEvents: EventEntity[];
   visibleDeadlines: CalendarRangeSnapshot['deadlines'];
+  visibleEpicMilestones: EpicMilestone[];
   visibleScheduleBlocks: TaskScheduleBlockEntity[];
   visibleTimeEntries: TaskTimeEntryEntity[];
   hourHeight: number;
@@ -43,6 +45,7 @@ type CalendarTimedViewProps = {
   timedScrollViewportRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
   onOpenCreateEditor: (itemType: 'event' | 'block' | 'time_entry', startsAt?: string, endsAt?: string, allDay?: boolean) => void;
+  onOpenEpic: (initiativeId: string) => void;
   onEditorStateChange: Dispatch<SetStateAction<CalendarEditorState>>;
   onDragInteractionChange: Dispatch<SetStateAction<CalendarDragInteractionState>>;
   onMovePointerDown: (payload: CalendarMovePointerDownPayload) => void;
@@ -258,6 +261,7 @@ export const CalendarTimedView = ({
   dragInteraction,
   visibleEvents,
   visibleDeadlines,
+  visibleEpicMilestones,
   visibleScheduleBlocks,
   visibleTimeEntries,
   hourHeight,
@@ -265,6 +269,7 @@ export const CalendarTimedView = ({
   timedScrollViewportRef,
   onScroll,
   onOpenCreateEditor,
+  onOpenEpic,
   onEditorStateChange,
   onDragInteractionChange,
   onMovePointerDown,
@@ -354,6 +359,7 @@ export const CalendarTimedView = ({
           {days.map((day) => {
             const dayKey = formatLocalDateKey(day);
             const dayDeadlines = visibleDeadlines.filter((deadline) => deadline.due_date === dayKey);
+            const dayEpicMilestones = visibleEpicMilestones.filter((epic) => epic.targetDate === dayKey);
             const deadlineItems = dayDeadlines.map((deadline) => ({
               key: `deadline-${deadline.id}`,
               kind: 'deadline' as const,
@@ -362,6 +368,16 @@ export const CalendarTimedView = ({
               borderColor: deadline.completed ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.34)',
               borderStyle: 'solid' as const,
               color: 'var(--text-primary)',
+            }));
+            const epicItems = dayEpicMilestones.map((epic) => ({
+              key: `epic-${epic.id}`,
+              kind: 'epic' as const,
+              label: epic.title,
+              onClick: () => onOpenEpic(epic.initiativeId),
+              background: `${epic.color}16`,
+              borderColor: `${epic.color}55`,
+              borderStyle: 'solid' as const,
+              color: epic.color,
             }));
             const allDayItems = [
               ...visibleEvents
@@ -389,7 +405,7 @@ export const CalendarTimedView = ({
                   color: 'var(--text-primary)',
                 })),
             ];
-            const allDayLaneItems = [...deadlineItems, ...allDayItems];
+            const allDayLaneItems = [...epicItems, ...deadlineItems, ...allDayItems];
             const laneItems = allDayLaneItems.slice(0, 2);
             const hiddenItemCount = Math.max(0, allDayLaneItems.length - laneItems.length);
 
@@ -412,13 +428,20 @@ export const CalendarTimedView = ({
                         background: item.background,
                         color: item.color ?? 'var(--text-primary)',
                       }}
-                    >
+                      >
                       {item.kind === 'deadline' ? (
                         <span
                           className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-black leading-none"
                           style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
                         >
                           !
+                        </span>
+                      ) : item.kind === 'epic' ? (
+                        <span
+                          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-black leading-none"
+                          style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
+                        >
+                          ◇
                         </span>
                       ) : null}
                       {item.label}
@@ -498,6 +521,13 @@ export const CalendarTimedView = ({
                               style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
                             >
                               !
+                            </span>
+                          ) : item.kind === 'epic' ? (
+                            <span
+                              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] font-black leading-none"
+                              style={{ borderColor: item.borderColor, color: item.color ?? 'var(--text-primary)' }}
+                            >
+                              ◇
                             </span>
                           ) : null}
                           {item.label}

@@ -2,6 +2,7 @@ import React from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
 import { cn } from '../../lib/utils';
 import type {
+  InitiativeOption,
   StateTypeOption,
   TagOption,
   TaskTypeOption,
@@ -25,7 +26,9 @@ interface TaskListFilterPanelProps {
   onToggleTag: (tagId: string) => void;
   onToggleTaskType: (taskTypeId: string) => void;
   onToggleWorkflow: (workflowId: string) => void;
+  onToggleInitiative: (initiativeId: string) => void;
   exactStateOptions: StateOption[];
+  initiativeOptions: InitiativeOption[];
   stateTypeOptions: StateTypeOption[];
   tagOptions: TagOption[];
   taskTypeOptions: TaskTypeOption[];
@@ -73,7 +76,9 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
   onToggleTag,
   onToggleTaskType,
   onToggleWorkflow,
+  onToggleInitiative,
   exactStateOptions,
+  initiativeOptions,
   stateTypeOptions,
   tagOptions,
   taskTypeOptions,
@@ -174,6 +179,21 @@ export const TaskListFilterPanel: React.FC<TaskListFilterPanelProps> = ({
           items={multiSelectItems(taskTypeOptions)}
           selectedIds={filters.taskTypeIds}
           onToggle={onToggleTaskType}
+          label=""
+          className="w-full"
+        />
+      </section>
+
+      <section className={SECTION_CLASS}>
+        <SectionHeader title="Epics" />
+        <TaskListFilterDropdown
+          dropdownId="task-list-epics"
+          menuTitle="Epics"
+          selectionMode="multiple"
+          emptyLabel="All epics"
+          items={multiSelectItems(initiativeOptions)}
+          selectedIds={filters.initiativeIds}
+          onToggle={onToggleInitiative}
           label=""
           className="w-full"
         />

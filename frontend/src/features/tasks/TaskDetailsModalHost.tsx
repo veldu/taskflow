@@ -10,6 +10,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { deriveInitiativePresentations } from '../epics/initiativePresentation';
 import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 import { TaskDetailsModal } from './TaskDetailsModal';
 
@@ -26,6 +27,10 @@ export const TaskDetailsModalHost: React.FC = () => {
   const openedTaskId = useWorkspaceUIStore((state) => state.openedTaskId);
   const taskCreationDraft = useWorkspaceUIStore((state) => state.taskCreationDraft);
   const closeTaskDetails = useWorkspaceUIStore((state) => state.closeTaskDetails);
+  const openEpicCreateModal = useWorkspaceUIStore((state) => state.openEpicCreateModal);
+  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
+  const pendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.pendingTaskInitiativeSelection);
+  const setPendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.setPendingTaskInitiativeSelection);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
@@ -145,6 +150,10 @@ export const TaskDetailsModalHost: React.FC = () => {
     },
     [workspaceTasks],
   );
+  const presentedInitiatives = useMemo(
+    () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
+    [workspaceInitiatives, workspaceTasks],
+  );
 
   useEffect(() => {
     if (openedTaskId && !task) {
@@ -176,12 +185,27 @@ export const TaskDetailsModalHost: React.FC = () => {
     };
   }, [activeWorkspaceId, loadRecentTaskTimeline, task, taskCreationDraft]);
 
+  const activeTask = task ?? draftTask;
+  const isCreating = Boolean(taskCreationDraft && draftTask);
+  const preferredInitiativeId = useMemo(() => {
+    if (!pendingTaskInitiativeSelection) {
+      return null;
+    }
+
+    if (isCreating && pendingTaskInitiativeSelection.forTaskDraft) {
+      return pendingTaskInitiativeSelection.initiativeId;
+    }
+
+    if (!isCreating && task && pendingTaskInitiativeSelection.taskId === task.id) {
+      return pendingTaskInitiativeSelection.initiativeId;
+    }
+
+    return null;
+  }, [isCreating, pendingTaskInitiativeSelection, task]);
+
   if (!activeWorkspaceId) {
     return null;
   }
-
-  const activeTask = task ?? draftTask;
-  const isCreating = Boolean(taskCreationDraft && draftTask);
   const handleDeleteTimeEntry = async (entryId: string) => {
     if (!task) {
       return;
@@ -199,10 +223,24 @@ export const TaskDetailsModalHost: React.FC = () => {
       isCreating={isCreating}
       availableTaskTypes={workspaceTaskTypes}
       availableWorkflows={modalWorkflows}
-      availableInitiatives={workspaceInitiatives}
+      availableInitiatives={presentedInitiatives}
       recentTimeEntries={activeWorkspaceId && task ? recentTimeEntries : EMPTY_TIME_ENTRIES}
       availableTags={availableTags.length > 0 ? availableTags : EMPTY_TAGS}
+      preferredInitiativeId={preferredInitiativeId}
       onClose={closeTaskDetails}
+      onConsumePreferredInitiative={() => setPendingTaskInitiativeSelection(null)}
+      onOpenEpicCreate={() => {
+        openEpicCreateModal({
+          sourceTaskId: task?.id ?? null,
+          forTaskDraft: isCreating,
+        });
+      }}
+      onOpenEpicEdit={(initiativeId) => {
+        openEpicEditModal(initiativeId, {
+          sourceTaskId: task?.id ?? null,
+          forTaskDraft: isCreating,
+        });
+      }}
       onCreate={async (payload) => {
         await createTask(activeWorkspaceId, payload);
       }}

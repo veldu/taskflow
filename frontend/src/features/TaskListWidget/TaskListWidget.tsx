@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { TaskListFilterPanel } from './TaskListFilterPanel';
 import { TaskListRow } from './TaskListRow';
 import { TaskListToolbar } from './TaskListToolbar';
@@ -22,8 +23,13 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
       ? (state.initiativesByWorkspace[activeWorkspaceIdFromStore] ?? EMPTY_INITIATIVES)
       : EMPTY_INITIATIVES,
   );
+  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
   const initiativeLabelById = useMemo(
     () => new Map(workspaceInitiatives.map((initiative) => [initiative.id, initiative.title])),
+    [workspaceInitiatives],
+  );
+  const initiativeColorById = useMemo(
+    () => new Map(workspaceInitiatives.map((initiative) => [initiative.id, initiative.color])),
     [workspaceInitiatives],
   );
   const {
@@ -35,6 +41,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
     filteredTasks,
     handleOpenCreateTask,
     handleToggleTaskComplete,
+    initiativeOptions,
     isWorkspaceDataLoading,
     openTaskDetails,
     setExactStateFilter,
@@ -48,6 +55,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
     taskTypeOptions,
     toggleStateTypeFilter,
     toggleTagFilter,
+    toggleInitiativeFilter,
     toggleTaskTypeFilter,
     toggleWorkflowFilter,
     updateConfig,
@@ -84,11 +92,13 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             onSetCompletion={(completion) => updateFilters({ completion })}
             onSetDate={(date) => updateFilters({ date })}
             onSetExactState={setExactStateFilter}
+            onToggleInitiative={toggleInitiativeFilter}
             onToggleStateType={toggleStateTypeFilter}
             onToggleTag={toggleTagFilter}
             onToggleTaskType={toggleTaskTypeFilter}
             onToggleWorkflow={toggleWorkflowFilter}
             exactStateOptions={exactStateOptions}
+            initiativeOptions={initiativeOptions}
             stateTypeOptions={stateTypeOptions}
             tagOptions={tagOptions}
             taskTypeOptions={taskTypeOptions}
@@ -118,10 +128,12 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             <TaskListRow
               key={task.id}
               onOpenTaskDetails={openTaskDetails}
+              onOpenEpic={(initiativeId) => openEpicEditModal(initiativeId)}
               onSetTaskFocusFilter={setTaskFocusFilter}
               onToggleTaskComplete={handleToggleTaskComplete}
               task={task}
               taskType={task.task_type_id ? taskTypeById.get(task.task_type_id) ?? null : null}
+              initiativeColor={task.initiative_id ? (initiativeColorById.get(task.initiative_id) ?? null) : null}
               initiativeLabel={task.initiative_id ? (initiativeLabelById.get(task.initiative_id) ?? null) : null}
               workflowDefinitionsById={workflowDefinitionsById}
               workflowLabel={workflowLabelById.get(task.workflow_id) ?? 'Workflow'}

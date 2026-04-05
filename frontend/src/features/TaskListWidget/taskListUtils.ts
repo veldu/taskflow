@@ -40,6 +40,13 @@ export type TaskTypeOption = {
   icon: string;
 };
 
+export type InitiativeOption = {
+  id: string;
+  label: string;
+  color: string;
+  description: string;
+};
+
 export type ActiveTaskListChip = {
   key: string;
   prefix: string;
@@ -152,6 +159,9 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
       taskTypeIds: Array.isArray(rawFilters?.taskTypeIds)
         ? rawFilters.taskTypeIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
         : [],
+      initiativeIds: Array.isArray(rawFilters?.initiativeIds)
+        ? rawFilters.initiativeIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
+        : [],
       stateTypes: Array.isArray(rawFilters?.stateTypes)
         ? rawFilters.stateTypes.filter((value): value is WorkflowStateCategory =>
           value === 'pending' || value === 'active' || value === 'done' || value === 'cancelled')
@@ -246,6 +256,7 @@ export const toggleArrayValue = <T extends string>(values: T[], value: T): T[] =
 export const hasActiveTaskFilters = (filters: TaskListWidgetConfig['filters']): boolean =>
   filters.workflowIds.length > 0
   || filters.taskTypeIds.length > 0
+  || filters.initiativeIds.length > 0
   || filters.stateTypes.length > 0
   || Boolean(filters.stateId)
   || filters.tagIds.length > 0
@@ -255,6 +266,7 @@ export const hasActiveTaskFilters = (filters: TaskListWidgetConfig['filters']): 
 export const countActiveTaskFilters = (filters: TaskListWidgetConfig['filters']): number =>
   filters.workflowIds.length
   + filters.taskTypeIds.length
+  + filters.initiativeIds.length
   + filters.stateTypes.length
   + (filters.stateId ? 1 : 0)
   + filters.tagIds.length

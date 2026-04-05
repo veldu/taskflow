@@ -5,7 +5,7 @@ import type {
   TaskTimeEntryEntity,
 } from '../../types/temporal';
 import { formatLocalDateKey } from './calendarUtils';
-import { getItemDayKey } from './calendarHelpers';
+import { type EpicMilestone, getItemDayKey } from './calendarHelpers';
 
 type CalendarMonthViewProps = {
   days: Date[];
@@ -14,9 +14,11 @@ type CalendarMonthViewProps = {
   isScrolling: boolean;
   visibleEvents: EventEntity[];
   visibleDeadlines: CalendarRangeSnapshot['deadlines'];
+  visibleEpicMilestones: EpicMilestone[];
   visibleScheduleBlocks: TaskScheduleBlockEntity[];
   visibleTimeEntries: TaskTimeEntryEntity[];
   onOpenDay: (dayKey: string) => void;
+  onOpenEpic: (initiativeId: string) => void;
 };
 
 export const CalendarMonthView = ({
@@ -26,9 +28,11 @@ export const CalendarMonthView = ({
   isScrolling,
   visibleEvents,
   visibleDeadlines,
+  visibleEpicMilestones,
   visibleScheduleBlocks,
   visibleTimeEntries,
   onOpenDay,
+  onOpenEpic,
 }: CalendarMonthViewProps) => (
   <div
     className={`calendar-scrollbar grid min-h-0 flex-1 overflow-auto rounded-[1.5rem] border ${isScrolling ? 'is-scrolling' : ''}`}
@@ -81,15 +85,33 @@ export const CalendarMonthView = ({
             borderStyle: 'solid' as const,
             color: 'var(--text-primary)',
           })),
+        ...visibleEpicMilestones
+          .filter((item) => item.targetDate === dayKey)
+          .map((item) => ({
+            key: `epic-${item.id}`,
+            label: item.title,
+            background: `${item.color}16`,
+            borderColor: `${item.color}55`,
+            borderStyle: 'solid' as const,
+            color: item.color,
+            onClick: () => onOpenEpic(item.initiativeId),
+          })),
       ];
       const isToday = dayKey === formatLocalDateKey(new Date());
       const isCurrentMonth = day.getMonth() === monthFocusDate.getMonth() && day.getFullYear() === monthFocusDate.getFullYear();
 
       return (
-        <button
+        <div
           key={dayKey}
-          type="button"
+          role="button"
+          tabIndex={0}
           onClick={() => onOpenDay(dayKey)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onOpenDay(dayKey);
+            }
+          }}
           className="min-h-[9.5rem] border-b border-r p-3 text-left"
           style={{
             borderColor: 'rgba(255,255,255,0.06)',
@@ -114,8 +136,16 @@ export const CalendarMonthView = ({
 
           <div className="mt-3 space-y-1.5">
             {dayItems.slice(0, 4).map((item) => (
-              <div
+              <button
                 key={item.key}
+                type="button"
+                onClick={(event) => {
+                  if (!('onClick' in item) || typeof item.onClick !== 'function') {
+                    return;
+                  }
+                  event.stopPropagation();
+                  item.onClick();
+                }}
                 className="truncate rounded-lg border px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
                 style={{
                   borderColor: item.borderColor,
@@ -125,7 +155,7 @@ export const CalendarMonthView = ({
                 }}
               >
                 {item.label}
-              </div>
+              </button>
             ))}
             {dayItems.length > 4 ? (
               <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -133,7 +163,7 @@ export const CalendarMonthView = ({
               </div>
             ) : null}
           </div>
-        </button>
+        </div>
       );
     })}
   </div>

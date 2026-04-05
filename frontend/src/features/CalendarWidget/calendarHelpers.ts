@@ -2,6 +2,7 @@ import type { TaskEntity, CalendarWidgetConfig } from '../../types/widget';
 import type {
   DeadlineEntity,
   EventEntity,
+  InitiativeEntity,
   TaskScheduleBlockEntity,
   TaskTimeEntryEntity,
 } from '../../types/temporal';
@@ -28,10 +29,11 @@ export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig 
     view: normalizedView,
     focusDate: value.focusDate ?? null,
     timelineZoom: clamp(value.timelineZoom ?? 1, 1, 2.5),
-    visibleLayers: value.visibleLayers ?? ['events', 'deadlines', 'planned', 'tracked'],
+    visibleLayers: value.visibleLayers ?? ['events', 'deadlines', 'planned', 'tracked', 'epics'],
     filters: {
       workflowIds: value.filters?.workflowIds ?? [],
       taskTypeIds: value.filters?.taskTypeIds ?? [],
+      initiativeIds: value.filters?.initiativeIds ?? [],
       includeCompletedTasks: value.filters?.includeCompletedTasks ?? false,
     },
     showWeekends: value.showWeekends ?? true,
@@ -55,8 +57,61 @@ export const filterTasksForCalendar = (
   if (config.filters.taskTypeIds.length > 0 && !config.filters.taskTypeIds.includes(task.task_type_id ?? '')) {
     return false;
   }
+  if (config.filters.initiativeIds.length > 0 && !config.filters.initiativeIds.includes(task.initiative_id ?? '')) {
+    return false;
+  }
   return true;
 });
+
+export type EpicMilestone = {
+  id: string;
+  initiativeId: string;
+  title: string;
+  color: string;
+  targetDate: string;
+  status: InitiativeEntity['status'];
+  progress: number;
+  totalTaskCount: number;
+  completedTaskCount: number;
+};
+
+export const buildEpicMilestones = (
+  initiatives: InitiativeEntity[],
+  rangeFrom: string,
+  rangeTo: string,
+  initiativeIds: string[],
+): EpicMilestone[] => {
+  const rangeFromDate = new Date(rangeFrom);
+  const rangeToDate = new Date(rangeTo);
+  const rangeFromKey = formatLocalDateKey(rangeFromDate);
+  const rangeToKey = formatLocalDateKey(new Date(rangeToDate.getTime() - 1));
+  const initiativeFilter = initiativeIds.length > 0 ? new Set(initiativeIds) : null;
+
+  return initiatives
+    .filter((initiative) => initiative.target_date)
+    .filter((initiative) => !initiativeFilter || initiativeFilter.has(initiative.id))
+    .filter((initiative) => {
+      const targetDate = initiative.target_date as string;
+      return targetDate >= rangeFromKey && targetDate <= rangeToKey;
+    })
+    .map((initiative) => ({
+      id: `epic:${initiative.id}:${initiative.target_date}`,
+      initiativeId: initiative.id,
+      title: initiative.title,
+      color: initiative.color ?? '#38bdf8',
+      targetDate: initiative.target_date as string,
+      status: initiative.status,
+      progress: initiative.progress,
+      totalTaskCount: initiative.total_task_count,
+      completedTaskCount: initiative.completed_task_count,
+    }))
+    .sort((left, right) => {
+      if (left.targetDate !== right.targetDate) {
+        return left.targetDate.localeCompare(right.targetDate);
+      }
+      return left.title.localeCompare(right.title);
+    });
+};
 
 export const buildCalendarDeadlinesFromTasks = (
   tasks: TaskEntity[],

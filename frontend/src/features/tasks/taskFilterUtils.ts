@@ -5,6 +5,7 @@ import { getWorkflowStateForTask, isTaskCompletedWithSources } from './taskWorkf
 export const createDefaultTaskFilters = (): TaskFilterConfig => ({
   workflowIds: [],
   taskTypeIds: [],
+  initiativeIds: [],
   stateTypes: [],
   stateId: null,
   tagIds: [],
@@ -77,6 +78,10 @@ export const applyTaskFilters = (
   }
 
   if (filters.taskTypeIds.length > 0 && (!task.task_type_id || !filters.taskTypeIds.includes(task.task_type_id))) {
+    return false;
+  }
+
+  if (filters.initiativeIds.length > 0 && (!task.initiative_id || !filters.initiativeIds.includes(task.initiative_id))) {
     return false;
   }
 

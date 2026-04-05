@@ -51,4 +51,31 @@ describe('useWorkspaceUIStore', () => {
     expect(persisted.state.focusedWidgetId).toBeUndefined();
     expect(persisted.state.openedTaskId).toBeUndefined();
   });
+
+  it('manages epic modal state and pending initiative selection outside persisted UI', () => {
+    act(() => {
+      useWorkspaceUIStore.getState().openEpicCreateModal({ sourceTaskId: 'task-1' });
+      useWorkspaceUIStore.getState().setPendingTaskInitiativeSelection({
+        initiativeId: 'epic-1',
+        taskId: 'task-1',
+        forTaskDraft: false,
+      });
+      useWorkspaceUIStore.getState().closeEpicModal();
+    });
+
+    expect(useWorkspaceUIStore.getState().epicModalState).toBeNull();
+    expect(useWorkspaceUIStore.getState().pendingTaskInitiativeSelection).toEqual({
+      initiativeId: 'epic-1',
+      taskId: 'task-1',
+      forTaskDraft: false,
+    });
+
+    const rawPersisted = window.localStorage.getItem('taskflow-workspace-ui');
+    const persisted = JSON.parse(rawPersisted as string) as {
+      state: Record<string, unknown>;
+    };
+
+    expect(persisted.state.epicModalState).toBeUndefined();
+    expect(persisted.state.pendingTaskInitiativeSelection).toBeUndefined();
+  });
 });

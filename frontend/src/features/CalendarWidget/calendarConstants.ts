@@ -12,6 +12,7 @@ export const LAYER_LABELS: Record<CalendarWidgetConfig['visibleLayers'][number],
   deadlines: 'Deadlines',
   planned: 'Planned',
   tracked: 'Tracked',
+  epics: 'Epics',
 };
 
 export const HOUR_HEIGHT = 52;

@@ -86,6 +86,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       if (!id) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
         useWorkspaceUIStore.getState().closeTaskDetails();
+        useWorkspaceUIStore.getState().closeEpicModal();
         useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         set({ activeWorkspaceId: null });
         return;
@@ -93,6 +94,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       useWorkspaceUIStore.getState().closeTaskDetails();
+      useWorkspaceUIStore.getState().closeEpicModal();
       useWorkspaceUIStore.getState().registerOpenedWorkspace(id);
       set({ activeWorkspaceId: id });
 

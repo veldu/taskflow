@@ -14,6 +14,9 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { deriveInitiativePresentations } from '../epics/initiativePresentation';
 import {
   CALENDAR_VIEW_PRESETS,
   createCalendarDays,
@@ -31,6 +34,7 @@ import { CalendarEditorModal } from './CalendarEditorModal';
 import { CalendarMonthView } from './CalendarMonthView';
 import { CalendarTimedView } from './CalendarTimedView';
 import {
+  buildEpicMilestones,
   buildCalendarDeadlinesFromTasks,
   clamp,
   filterTasksForCalendar,
@@ -48,6 +52,7 @@ import type {
   CalendarEditorState,
   CalendarMovePointerDownPayload,
 } from './calendarTypes';
+import { TaskListFilterDropdown } from '../TaskListWidget/TaskListFilterDropdown';
 
 interface CalendarWidgetProps {
   widgetId: string;
@@ -56,13 +61,16 @@ interface CalendarWidgetProps {
 }
 
 const EMPTY_TASKS: TaskEntity[] = [];
-const CALENDAR_LAYERS = ['events', 'deadlines', 'planned', 'tracked'] as const;
+const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
+const CALENDAR_LAYERS = ['events', 'deadlines', 'planned', 'tracked', 'epics'] as const;
 
 export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config, onConfigChange }) => {
   const calendarConfig = useMemo(() => normalizeCalendarConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
+  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
 
   const loadCalendarRange = useCalendarStore((state) => state.loadCalendarRange);
   const createEvent = useCalendarStore((state) => state.createEvent);
@@ -82,6 +90,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const scrollHideTimerRef = useRef<number | null>(null);
   const movePointerDownRef = useRef<CalendarMovePointerDownPayload | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
   const dateInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,6 +106,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollbarCompensation, setScrollbarCompensation] = useState(0);
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [, setNowMarkerTick] = useState(() => Date.now());
   const sensors = useSensors(
@@ -126,6 +136,19 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const calendarTitle = useMemo(
     () => getCalendarTitle(calendarConfig.view, calendarConfig.focusDate),
     [calendarConfig.focusDate, calendarConfig.view],
+  );
+  const presentedInitiatives = useMemo(
+    () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
+    [workspaceInitiatives, workspaceTasks],
+  );
+  const epicFilterOptions = useMemo(
+    () => presentedInitiatives.map((initiative) => ({
+      id: initiative.id,
+      label: initiative.title,
+      color: initiative.color ?? '#38bdf8',
+      description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
+    })),
+    [presentedInitiatives],
   );
   const days = useMemo(
     () => createCalendarDays(calendarConfig.view, calendarConfig.focusDate, calendarConfig.showWeekends),
@@ -185,7 +208,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   }, []);
 
   useEffect(() => {
-    if (!isViewMenuOpen && !isCreateMenuOpen) {
+    if (!isViewMenuOpen && !isFilterMenuOpen && !isCreateMenuOpen) {
       return;
     }
 
@@ -193,17 +216,20 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       const target = event.target as Node | null;
       if (
         viewMenuRef.current?.contains(target)
+        || filterMenuRef.current?.contains(target)
         || createMenuRef.current?.contains(target)
       ) {
         return;
       }
       setIsViewMenuOpen(false);
+      setIsFilterMenuOpen(false);
       setIsCreateMenuOpen(false);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsViewMenuOpen(false);
+        setIsFilterMenuOpen(false);
         setIsCreateMenuOpen(false);
       }
     };
@@ -215,7 +241,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isCreateMenuOpen, isViewMenuOpen]);
+  }, [isCreateMenuOpen, isFilterMenuOpen, isViewMenuOpen]);
 
   useLayoutEffect(() => {
     if (calendarConfig.view === 'month') {
@@ -626,6 +652,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const visibleDeadlines = snapshotHasLayer(calendarConfig, 'deadlines')
     ? buildCalendarDeadlinesFromTasks(visibleTasks, visibleRange.from, visibleRange.to)
     : [];
+  const visibleEpicMilestones = snapshotHasLayer(calendarConfig, 'epics')
+    ? buildEpicMilestones(
+      presentedInitiatives,
+      visibleRange.from,
+      visibleRange.to,
+      calendarConfig.filters.initiativeIds,
+    )
+    : [];
   const visibleScheduleBlocks = snapshotHasLayer(calendarConfig, 'planned')
     ? syncScheduleBlocksWithTasks(
       snapshot.schedule_blocks.filter((block) => visibleTaskIds.has(block.task_id)),
@@ -666,6 +700,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               <button
                 type="button"
                 onClick={() => {
+                  setIsFilterMenuOpen(false);
                   setIsCreateMenuOpen(false);
                   setIsViewMenuOpen((current) => !current);
                 }}
@@ -767,6 +802,80 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               ) : null}
             </div>
 
+            <div ref={filterMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsViewMenuOpen(false);
+                  setIsCreateMenuOpen(false);
+                  setIsFilterMenuOpen((current) => !current);
+                }}
+                className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.14em] text-[var(--text-primary)]"
+                style={{
+                  borderColor: 'var(--surface-border)',
+                  background: 'var(--surface-1)',
+                }}
+              >
+                Filters
+                <ChevronDown size={14} className={`transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isFilterMenuOpen ? (
+                <div
+                  className="absolute left-0 top-[calc(100%+0.55rem)] z-30 w-[320px] overflow-hidden rounded-[1.3rem] border p-4 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+                  style={{
+                    borderColor: 'var(--surface-border)',
+                    background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
+                  }}
+                >
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">Epics</p>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">Filter deadline, planned and tracked layers by linked epic.</p>
+                    </div>
+
+                    <TaskListFilterDropdown
+                      dropdownId={`calendar-epics-${widgetId}`}
+                      menuTitle="Epics"
+                      selectionMode="multiple"
+                      emptyLabel="All epics"
+                      items={epicFilterOptions}
+                      selectedIds={calendarConfig.filters.initiativeIds}
+                      onToggle={(initiativeId) => {
+                        const nextIds = calendarConfig.filters.initiativeIds.includes(initiativeId)
+                          ? calendarConfig.filters.initiativeIds.filter((item) => item !== initiativeId)
+                          : [...calendarConfig.filters.initiativeIds, initiativeId];
+                        onConfigChange({
+                          ...calendarConfig,
+                          filters: {
+                            ...calendarConfig.filters,
+                            initiativeIds: nextIds,
+                          },
+                        });
+                      }}
+                      label=""
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => onConfigChange({
+                        ...calendarConfig,
+                        filters: {
+                          ...calendarConfig.filters,
+                          includeCompletedTasks: !calendarConfig.filters.includeCompletedTasks,
+                        },
+                      })}
+                      className="flex w-full items-center justify-between rounded-[1rem] border px-3 py-2.5 text-left text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-2)]"
+                      style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}
+                    >
+                      <span>Include completed tasks</span>
+                      {calendarConfig.filters.includeCompletedTasks ? <Check size={14} /> : null}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
             <button
               type="button"
               onClick={() => setFocusDate(shiftFocusDate(calendarConfig.view, calendarConfig.focusDate, -1))}
@@ -817,6 +926,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                 type="button"
                 onClick={() => {
                   setIsViewMenuOpen(false);
+                  setIsFilterMenuOpen(false);
                   setIsCreateMenuOpen((current) => !current);
                 }}
                 className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
@@ -906,9 +1016,11 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
           isScrolling={isScrolling}
           visibleEvents={visibleEvents}
           visibleDeadlines={visibleDeadlines}
+          visibleEpicMilestones={visibleEpicMilestones}
           visibleScheduleBlocks={visibleScheduleBlocks}
           visibleTimeEntries={visibleTimeEntries}
           onOpenDay={(dayKey) => void applyView('three_day', { preserveLayout: true }).then(() => setFocusDate(dayKey))}
+          onOpenEpic={(initiativeId) => openEpicEditModal(initiativeId)}
         />
       ) : (
         <DndContext
@@ -925,6 +1037,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             dragInteraction={dragInteraction}
             visibleEvents={visibleEvents}
             visibleDeadlines={visibleDeadlines}
+            visibleEpicMilestones={visibleEpicMilestones}
             visibleScheduleBlocks={visibleScheduleBlocks}
             visibleTimeEntries={visibleTimeEntries}
             hourHeight={hourHeight}
@@ -932,6 +1045,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             timedScrollViewportRef={timedScrollViewportRef}
             onScroll={handleCalendarScroll}
             onOpenCreateEditor={openCreateEditor}
+            onOpenEpic={(initiativeId) => openEpicEditModal(initiativeId)}
             onEditorStateChange={setEditorState}
             onDragInteractionChange={setDragInteraction}
             onMovePointerDown={handleMovePointerDown}

@@ -65,6 +65,31 @@ describe('taskFilterUtils', () => {
     ).map((task) => task.id)).toEqual(['task-match']);
   });
 
+  it('filters tasks by epic ids when present', () => {
+    const matchingTask = createTask({
+      id: 'task-epic-a',
+      initiative_id: 'epic-a',
+    });
+    const otherTask = createTask({
+      id: 'task-epic-b',
+      initiative_id: 'epic-b',
+    });
+    const taskWithoutEpic = createTask({
+      id: 'task-no-epic',
+      initiative_id: null,
+    });
+
+    const filters = {
+      ...createDefaultTaskFilters(),
+      initiativeIds: ['epic-a'],
+    };
+
+    expect(applyTaskFilters(
+      [matchingTask, otherTask, taskWithoutEpic],
+      filters,
+    ).map((task) => task.id)).toEqual(['task-epic-a']);
+  });
+
   it('searches title, stripped description HTML and tags', () => {
     const titleTask = createTask({
       id: 'task-title',

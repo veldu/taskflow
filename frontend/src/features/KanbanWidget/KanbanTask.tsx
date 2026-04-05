@@ -3,6 +3,9 @@ import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react'
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 
 const KANBAN_TASK_CARD_CLASS =
   'group rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -41,6 +44,8 @@ const getDueDateMeta = (dueDate: string | null) => {
   };
 };
 
+const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
+
 interface KanbanTaskMetaProps {
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
@@ -49,7 +54,7 @@ interface KanbanTaskMetaProps {
 
 const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDateMeta }) => (
   <>
-    {(taskType || task.tags.length > 0) ? (
+    {(taskType || task.tags.length > 0 || task.initiative_id) ? (
       <div className="mt-2 flex flex-wrap gap-1">
         {taskType ? (
           <span
@@ -60,6 +65,7 @@ const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDate
             <span>{taskType.name}</span>
           </span>
         ) : null}
+        <KanbanTaskEpicBadge task={task} />
         {task.tags.map((tag) => (
           <span
             key={tag.id}
@@ -89,6 +95,42 @@ const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDate
   </>
 );
 
+const KanbanTaskEpicBadge: React.FC<{ task: KanbanTaskEntity }> = ({ task }) => {
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaceInitiatives = useInitiativeStore((state) =>
+    activeWorkspaceId
+      ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES)
+      : EMPTY_INITIATIVES,
+  );
+  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
+
+  const initiative = task.initiative_id
+    ? (workspaceInitiatives.find((item) => item.id === task.initiative_id) ?? null)
+    : null;
+
+  if (!initiative) {
+    return null;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        openEpicEditModal(initiative.id);
+      }}
+      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] transition hover:brightness-110"
+      style={{
+        backgroundColor: `${initiative.color ?? '#38bdf8'}22`,
+        color: initiative.color ?? '#38bdf8',
+      }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: initiative.color ?? '#38bdf8' }} />
+      {initiative.title}
+    </button>
+  );
+};
+
 interface KanbanTaskPlaceholderProps {
   task: KanbanTaskEntity | null;
 }
@@ -97,7 +139,7 @@ export const KanbanTaskPlaceholder: React.FC<KanbanTaskPlaceholderProps> = ({ ta
   <div
     className="rounded-2xl border border-dashed px-3 py-4"
     style={{
-      minHeight: task && (task.tags.length > 0 || task.due_date || task.task_type_id) ? 112 : 92,
+      minHeight: task && (task.tags.length > 0 || task.due_date || task.task_type_id || task.initiative_id) ? 112 : 92,
       borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)',
       background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
       boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',

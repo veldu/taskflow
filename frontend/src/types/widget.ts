@@ -107,6 +107,7 @@ export type TaskSortMode = 'created_desc' | 'due_date_asc';
 export interface TaskFilterConfig {
   workflowIds: string[];
   taskTypeIds: string[];
+  initiativeIds: string[];
   stateTypes: WorkflowStateCategory[];
   stateId: string | null;
   tagIds: string[];
@@ -133,6 +134,7 @@ export interface CalendarWidgetConfig {
   filters: {
     workflowIds: string[];
     taskTypeIds: string[];
+    initiativeIds: string[];
     includeCompletedTasks: boolean;
   };
   showWeekends: boolean;

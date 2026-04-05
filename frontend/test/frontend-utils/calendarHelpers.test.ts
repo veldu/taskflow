@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildEpicMilestones,
   buildCalendarDeadlinesFromTasks,
   buildTimedLayouts,
   filterTasksForCalendar,
@@ -15,9 +16,11 @@ describe('calendarHelpers', () => {
     const config = normalizeCalendarConfig({
       view: 'day',
       timelineZoom: 9,
+      visibleLayers: ['events', 'epics'],
       filters: {
         workflowIds: ['workflow-a'],
         taskTypeIds: ['task-type-a'],
+        initiativeIds: ['epic-a'],
         includeCompletedTasks: false,
       },
       showWeekends: false,
@@ -27,11 +30,13 @@ describe('calendarHelpers', () => {
       id: 'task-visible',
       workflow_id: 'workflow-a',
       task_type_id: 'task-type-a',
+      initiative_id: 'epic-a',
     });
     const hiddenCompletedTask = createTask({
       id: 'task-completed',
       workflow_id: 'workflow-a',
       task_type_id: 'task-type-a',
+      initiative_id: 'epic-a',
       completed: true,
     });
     const hiddenWorkflowTask = createTask({
@@ -39,19 +44,75 @@ describe('calendarHelpers', () => {
       workflow_id: 'workflow-b',
       task_type_id: 'task-type-a',
     });
+    const hiddenEpicTask = createTask({
+      id: 'task-other-epic',
+      workflow_id: 'workflow-a',
+      task_type_id: 'task-type-a',
+      initiative_id: 'epic-b',
+    });
 
     expect(config.view).toBe('three_day');
     expect(config.timelineZoom).toBe(2.5);
     expect(config.showWeekends).toBe(false);
+    expect(config.visibleLayers).toEqual(['events', 'epics']);
     expect(filterTasksForCalendar(
-      [visibleTask, hiddenCompletedTask, hiddenWorkflowTask],
+      [visibleTask, hiddenCompletedTask, hiddenWorkflowTask, hiddenEpicTask],
       config,
     ).map((task) => task.id)).toEqual(['task-visible']);
     expect(filterTasksForCalendar(
-      [visibleTask, hiddenCompletedTask, hiddenWorkflowTask],
+      [visibleTask, hiddenCompletedTask, hiddenWorkflowTask, hiddenEpicTask],
       config,
       { includeCompletedTasks: true },
     ).map((task) => task.id)).toEqual(['task-visible', 'task-completed']);
+  });
+
+  it('builds epic milestones inside the visible range and respects epic filters', () => {
+    const milestones = buildEpicMilestones(
+      [
+        {
+          id: 'epic-a',
+          workspace_id: 'workspace-1',
+          title: 'Launch readiness',
+          description: '',
+          color: '#0ea5e9',
+          status: 'active',
+          target_date: '2026-04-02',
+          progress: 50,
+          total_task_count: 4,
+          completed_task_count: 2,
+          created_at: '2026-04-01T09:00:00Z',
+          updated_at: '2026-04-02T09:00:00Z',
+        },
+        {
+          id: 'epic-b',
+          workspace_id: 'workspace-1',
+          title: 'Later epic',
+          description: '',
+          color: null,
+          status: 'on_hold',
+          target_date: '2026-04-07',
+          progress: 0,
+          total_task_count: 0,
+          completed_task_count: 0,
+          created_at: '2026-04-01T09:00:00Z',
+          updated_at: '2026-04-02T09:00:00Z',
+        },
+      ],
+      '2026-04-01T00:00:00Z',
+      '2026-04-04T00:00:00Z',
+      ['epic-a'],
+    );
+
+    expect(milestones).toEqual([
+      expect.objectContaining({
+        id: 'epic:epic-a:2026-04-02',
+        initiativeId: 'epic-a',
+        title: 'Launch readiness',
+        targetDate: '2026-04-02',
+        completedTaskCount: 2,
+        totalTaskCount: 4,
+      }),
+    ]);
   });
 
   it('builds deadline items inside the visible range and reconciles time metadata', () => {

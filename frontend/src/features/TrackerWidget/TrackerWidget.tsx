@@ -5,6 +5,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { formatTrackerDuration } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
@@ -16,6 +17,7 @@ interface TrackerWidgetProps {
 }
 
 const EMPTY_TASKS: TaskEntity[] = [];
+const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
 
 const parseBackendDateTime = (value: string): number => {
   const trimmedValue = value.trim();
@@ -34,9 +36,11 @@ const parseBackendDateTime = (value: string): number => {
 export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => (activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS));
+  const workspaceInitiatives = useInitiativeStore((state) => (activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES));
   const tasksLoading = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false));
   const tasksLoaded = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false));
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
+  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
   const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
@@ -84,6 +88,9 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     [selectedTaskId, workspaceTasks],
   );
   const activeTaskState = activeTask ? getWorkflowColumnsForTask(activeTask)[activeTask.current_state_id] ?? null : null;
+  const activeTaskInitiative = activeTask?.initiative_id
+    ? (workspaceInitiatives.find((initiative) => initiative.id === activeTask.initiative_id) ?? null)
+    : null;
   const runningElapsedMs = activeTimeEntry
     ? Math.max(0, nowMs - parseBackendDateTime(activeTimeEntry.started_at))
     : 0;
@@ -96,9 +103,12 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     const query = taskQuery.trim().toLowerCase();
     const normalizedTasks = workspaceTasks.map((task) => {
       const workflowState = getWorkflowColumnsForTask(task)[task.current_state_id] ?? null;
-      const searchText = [
+        const searchText = [
         task.title,
         task.description,
+        task.initiative_id
+          ? (workspaceInitiatives.find((initiative) => initiative.id === task.initiative_id)?.title ?? '')
+          : '',
         workflowState?.title ?? '',
         ...(task.tags.map((tag) => tag.label)),
       ]
@@ -113,7 +123,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
       : normalizedTasks;
 
     return filteredTasks.slice(0, 6);
-  }, [taskQuery, workspaceTasks]);
+  }, [taskQuery, workspaceInitiatives, workspaceTasks]);
 
   useEffect(() => {
     if (!isTaskPickerOpen) {
@@ -143,15 +153,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isTaskPickerOpen]);
-
-  useEffect(() => {
-    if (!activeTask) {
-      return;
-    }
-
-    setTaskQuery('');
-    setIsTaskPickerOpen(false);
-  }, [activeTask]);
 
   const handleTaskSelect = (task: TaskEntity) => {
     setTrackerActiveTaskId(task.id);
@@ -220,6 +221,21 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
                   {activeTask.title}
                 </span>
               </button>
+
+              {activeTaskInitiative ? (
+                <button
+                  type="button"
+                  onClick={() => openEpicEditModal(activeTaskInitiative.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition hover:brightness-110"
+                  style={{
+                    borderColor: `${activeTaskInitiative.color ?? '#38bdf8'}4d`,
+                    background: `${activeTaskInitiative.color ?? '#38bdf8'}14`,
+                  }}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeTaskInitiative.color ?? '#38bdf8' }} />
+                  {activeTaskInitiative.title}
+                </button>
+              ) : null}
 
               <button
                 type="button"

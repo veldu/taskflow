@@ -27,11 +27,15 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - El estado cliente principal vive en Zustand.
 - Los cambios optimistas deben pasar por los stores y helpers existentes.
 - Si una vista depende de snapshot temporal (`calendar`, tracker persistente, timeline de tarea), reutilizar `useCalendarStore` como caché por `workspace + rango`.
+- Si una vista necesita mostrar o editar épicas, reutilizar `useInitiativeStore` como fuente canónica y derivar tareas relacionadas desde `useTaskStore`.
+  No crear un store paralelo de `epics` ni duplicar progreso derivado.
 - En vistas temporales, distinguir entre datos temporales canónicos y metadatos vivos de tarea.
   `events`, `schedule_blocks` y `time_entries` salen del snapshot temporal; pero si la UI muestra `task_title`, `initiative` o deadlines de tareas, reconciliarlos con `useTaskStore` antes de renderizar para que las ediciones de tarea se reflejen sin recargar el rango.
 - No duplicar UX de imputación manual de tiempo entre widgets.
   `Tracker` sirve para sesiones vivas; el log manual y la edición histórica de `TaskTimeEntry` pertenecen al calendario.
 - El foco temporal compartido entre widgets debe vivir en `useWorkspaceUIStore` y no en `Widget.config`, salvo que el requisito pida una vista guardada.
+- Los modales globales compartidos del workspace (`TaskDetailsModal`, `EpicModal`) también pueden coordinarse desde `useWorkspaceUIStore`
+  cuando haga falta transportar contexto transitorio entre vistas o devolver una selección recién creada al origen.
 - No degradar el drag del workspace: mantener movimiento inmediato del widget bajo el cursor. No introducir easing, smoothing, springs, interpolación o retrasos visuales en el arrastre salvo petición explícita del usuario.
   Si el drag usa Framer Motion, no subir `dragElastic` por encima de `0` en widgets ni reactivar `dragMomentum`.
 - Si una nueva interacción global de teclado afecta al canvas del workspace, centralizar su guarda en una sola capa y bloquearla explícitamente cuando el evento venga de inputs/editables o cuando haya overlays interactivos abiertos.
@@ -77,6 +81,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   4. soporte IA si aplica
 - No asumir que `config` es libre: cada widget tiene una estructura implícita que ya consume la UI.
 - Para `calendar`, recordar que un cambio de `view` también implica cambiar el preset de `layout`.
+- Para `calendar`, las épicas se representan como milestones all-day derivados de `Initiative.target_date`.
+  No convertirlas en `Event` ni en `TaskScheduleBlock`.
 - Para notas, `config.content` debe tratarse como HTML persistido.
 
 ## Convenciones para IA

@@ -1,5 +1,5 @@
 export type CalendarView = 'day' | 'three_day' | 'week' | 'month';
-export type CalendarVisibleLayer = 'events' | 'deadlines' | 'planned' | 'tracked';
+export type CalendarVisibleLayer = 'events' | 'deadlines' | 'planned' | 'tracked' | 'epics';
 export type EventStatus = 'confirmed' | 'cancelled';
 export type TaskTimeEntrySource = 'tracker' | 'manual';
 export type TaskScheduleBlockStatus = 'planned' | 'cancelled' | 'completed';

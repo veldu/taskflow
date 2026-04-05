@@ -18,7 +18,32 @@ export type WorkspaceTaskFocusFilter =
     type: 'tag';
     value: string;
     label: string;
+  }
+  | {
+    type: 'initiative';
+    value: string;
+    label: string;
   };
+
+export type EpicModalState =
+  | {
+    mode: 'create';
+    initiativeId: null;
+    sourceTaskId: string | null;
+    forTaskDraft: boolean;
+  }
+  | {
+    mode: 'edit';
+    initiativeId: string;
+    sourceTaskId: string | null;
+    forTaskDraft: boolean;
+  };
+
+export type PendingTaskInitiativeSelection = {
+  initiativeId: string;
+  taskId: string | null;
+  forTaskDraft: boolean;
+};
 
 export type TaskCreationDraft = {
   title?: string;
@@ -45,6 +70,8 @@ type WorkspaceUIStore = {
   recentWorkspaceIds: string[];
   feedbackPill: FeedbackPillState | null;
   openedTaskId: string | null;
+  epicModalState: EpicModalState | null;
+  pendingTaskInitiativeSelection: PendingTaskInitiativeSelection | null;
   taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
@@ -59,6 +86,10 @@ type WorkspaceUIStore = {
   clearFeedbackPill: () => void;
   openTaskDetails: (taskId: string) => void;
   openTaskCreationDraft: (draft: TaskCreationDraft) => void;
+  openEpicCreateModal: (options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  openEpicEditModal: (initiativeId: string, options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  closeEpicModal: () => void;
+  setPendingTaskInitiativeSelection: (selection: PendingTaskInitiativeSelection | null) => void;
   closeTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
   setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
@@ -76,6 +107,8 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       recentWorkspaceIds: [],
       feedbackPill: null,
       openedTaskId: null,
+      epicModalState: null,
+      pendingTaskInitiativeSelection: null,
       taskCreationDraft: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
@@ -101,7 +134,25 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       clearFeedbackPill: () => set({ feedbackPill: null }),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId, taskCreationDraft: null }),
       openTaskCreationDraft: (draft) => set({ openedTaskId: null, taskCreationDraft: draft }),
-      closeTaskDetails: () => set({ openedTaskId: null, taskCreationDraft: null }),
+      openEpicCreateModal: (options) => set({
+        epicModalState: {
+          mode: 'create',
+          initiativeId: null,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      openEpicEditModal: (initiativeId, options) => set({
+        epicModalState: {
+          mode: 'edit',
+          initiativeId,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      closeEpicModal: () => set({ epicModalState: null }),
+      setPendingTaskInitiativeSelection: (selection) => set({ pendingTaskInitiativeSelection: selection }),
+      closeTaskDetails: () => set({ openedTaskId: null, taskCreationDraft: null, pendingTaskInitiativeSelection: null }),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
