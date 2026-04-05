@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, Play, Plus, Timer, Trash2, X } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
 import type { KanbanTaskTag, TaskEntity, TaskWorkflowState } from '../../types/widget';
@@ -67,9 +67,40 @@ type TaskDetailsModalContentProps = Omit<TaskDetailsModalProps, 'task'> & {
 };
 
 const TAG_COLORS = ['#ef4444', '#0ea5e9', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899'];
-const FIELD_LABEL_CLASS = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
-const PANEL_CLASS = 'rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]';
-const PANEL_STYLE = { borderColor: 'var(--surface-border)', background: 'var(--surface-2)' } as const;
+const FIELD_LABEL_CLASS = 'text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
+const INLINE_TRIGGER_CLASS = 'min-h-[2.6rem] rounded-full border px-4 py-2 transition-[border-color,background-color,color] hover:brightness-100';
+const INLINE_TRIGGER_STYLE = {
+  background: 'var(--bg-surface)',
+  borderColor: 'var(--border-color)',
+  color: 'var(--text-primary)',
+} as const;
+
+const formatTimelineTimestamp = (value: string): string => {
+  const date = new Date(value);
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+const formatDueDateLabel = (value: string): string => {
+  if (!value) {
+    return 'No deadline';
+  }
+
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString(undefined, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+};
 
 const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   isOpen,
@@ -84,11 +115,12 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onClose,
   onConsumePreferredInitiative,
   onOpenEpicCreate,
-  onOpenEpicEdit,
   onCreate,
   onSave,
   onDeleteTimeEntry,
 }) => {
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const dueDateInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [dueDate, setDueDate] = useState(task.due_date ?? '');
@@ -228,21 +260,21 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     ],
     [availableInitiatives],
   );
-  const selectedInitiative = useMemo(
-    () => availableInitiatives.find((initiative) => initiative.id === initiativeId) ?? null,
-    [availableInitiatives, initiativeId],
-  );
   const showsTaskTypeWorkflowMigrationHint = Boolean(
     !isCreating
     && !isWorkflowChangePending
     && selectedTaskType?.default_workflow_id
     && selectedTaskType.default_workflow_id !== task.workflow_id,
   );
-  const currentState = selectedWorkflowStatesById[effectiveStateId]
-    ?? workflowColumns[currentTaskStateId]
-    ?? workflowColumns[task.column_id]
-    ?? null;
   const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
+  const trackedSummary = useMemo(
+    () => formatMinutesAsHoursAndMinutes(task.tracked_minutes),
+    [task.tracked_minutes],
+  );
+  const dueDateLabel = useMemo(
+    () => formatDueDateLabel(dueDate),
+    [dueDate],
+  );
 
   useEffect(() => {
     if (!preferredInitiativeId) {
@@ -257,6 +289,16 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     setInitiativeId(preferredInitiative.id);
     onConsumePreferredInitiative?.();
   }, [availableInitiatives, onConsumePreferredInitiative, preferredInitiativeId]);
+
+  useEffect(() => {
+    const element = titleRef.current;
+    if (!element) {
+      return;
+    }
+
+    element.style.height = '0px';
+    element.style.height = `${element.scrollHeight}px`;
+  }, [title, isOpen]);
 
   const handleWorkflowChange = (value: string) => {
     setWorkflowId(value);
@@ -295,6 +337,50 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     setNewTagLabel('');
   };
 
+  const openDueDatePicker = () => {
+    const input = dueDateInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+    if (!input) {
+      return;
+    }
+
+    if (typeof input.showPicker === 'function') {
+      input.showPicker();
+      return;
+    }
+
+    input.focus();
+    input.click();
+  };
+
+  const renderInlineSelectContent = (
+    label: string,
+    selectedItem: DropdownSelectItem | null,
+    isOpen: boolean,
+    emptyLabel: string,
+  ) => (
+    <div className="flex min-w-0 items-center justify-between gap-3 leading-none">
+      <div className="min-w-0 flex items-center gap-2.5">
+        {selectedItem?.icon ? (
+          <span className="inline-flex shrink-0 items-center justify-center text-[var(--text-primary)]">
+            {selectedItem.icon}
+          </span>
+        ) : selectedItem?.color ? (
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
+        ) : null}
+        <span className="inline-flex min-w-0 items-center truncate align-middle">
+          <span className="mr-1 text-xs leading-none text-[var(--text-secondary)]">{label}:</span>
+          <span className="text-sm font-medium leading-none text-[var(--text-primary)]">
+            {selectedItem?.label ?? emptyLabel}
+          </span>
+        </span>
+      </div>
+      <ChevronDown
+        size={14}
+        className={`shrink-0 text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
+      />
+    </div>
+  );
+
   if (typeof document === 'undefined') {
     return null;
   }
@@ -312,8 +398,12 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/28 backdrop-blur-[16px]"
               {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+              style={{
+                backdropFilter: 'blur(16px) saturate(1.02)',
+                WebkitBackdropFilter: 'blur(16px) saturate(1.02)',
+              }}
               onClick={onClose}
             />
             <motion.section
@@ -323,414 +413,361 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
               initial={{ opacity: 0, y: 12, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
-              className="relative z-10 flex max-h-[calc(100vh-2.5rem)] w-full max-w-6xl flex-col gap-5 overflow-hidden rounded-[2rem] border p-5 shadow-2xl backdrop-blur-2xl sm:p-6"
+              className="relative z-10 flex max-h-[calc(100vh-2.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)]"
               style={{
-                borderColor: 'var(--surface-border)',
-                background: 'color-mix(in srgb, var(--surface-3) 84%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.92))',
+                borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
+                background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)',
+                backdropFilter: 'none',
+                WebkitBackdropFilter: 'none',
               }}
             >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-black text-[var(--text-primary)]">
-                    {isCreating ? 'Create Task' : 'Task Details'}
-                  </h2>
-                  {currentState ? (
-                    <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}66`, backgroundColor: `${currentState.color}20` }}>
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
-                      {currentState.title}
-                    </div>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="absolute right-5 top-5 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-[border-color,background-color,color] hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] sm:right-6 sm:top-6"
+                style={{
+                  borderColor: 'transparent',
+                  background: 'transparent',
+                }}
+              >
+                <X size={18} />
+              </button>
 
-              <div className="min-h-0 overflow-y-auto pr-1">
-                <div className="grid min-w-0 gap-5 [grid-template-columns:minmax(0,1fr)_clamp(19.5rem,31vw,24rem)]">
-                  <div className="min-w-0">
-                    <div className="space-y-5">
-                      <div>
-                        <label className={FIELD_LABEL_CLASS}>
-                          Title
-                        </label>
-                        <input
-                          value={title}
-                          onChange={(event) => setTitle(event.target.value)}
-                          className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none placeholder:text-[var(--text-secondary)]"
+              <div className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
+                <div className="mx-auto flex w-full max-w-[860px] flex-col gap-3">
+                  <header className="w-full">
+                    <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
+                      {isCreating ? 'Create Task' : 'Task Details'}
+                    </p>
+                    <textarea
+                      ref={titleRef}
+                      rows={1}
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      placeholder="Untitled task"
+                      className="w-full resize-none overflow-hidden border-0 bg-transparent p-0 pr-12 text-[clamp(1.9rem,4vw,2.45rem)] font-extrabold leading-[1.05] tracking-[-0.045em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                    />
+
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <div className="relative z-20">
+                        {isWorkflowChangePending ? (
+                          <div
+                            className="flex min-h-[2.6rem] items-center gap-2.5 rounded-full border px-4 py-2 text-sm leading-none"
+                            style={INLINE_TRIGGER_STYLE}
+                          >
+                            {selectedWorkflowInitialState ? (
+                              <>
+                                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: selectedWorkflowInitialState.color }} />
+                                <span>
+                                  <span className="mr-1 text-xs text-[var(--text-secondary)]">State:</span>
+                                  <span className="font-medium text-[var(--text-primary)]">{selectedWorkflowInitialState.title}</span>
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[var(--text-secondary)]">The selected workflow has no available states.</span>
+                            )}
+                          </div>
+                        ) : (
+                          <DropdownSelect
+                            menuTitle="State"
+                            items={transitionOptions}
+                            selectedId={effectiveStateId}
+                            onSelect={setStateId}
+                            emptyLabel="No states available"
+                            triggerClassName={INLINE_TRIGGER_CLASS}
+                            triggerStyle={INLINE_TRIGGER_STYLE}
+                            renderTriggerContent={({ isOpen: isStateOpen, selectedItem }) => renderInlineSelectContent('State', selectedItem, isStateOpen, 'No state')}
+                          />
+                        )}
+                      </div>
+
+                      <div className="relative z-20">
+                        <DropdownSelect
+                          menuTitle="Workflow"
+                          items={workflowOptions}
+                          selectedId={workflowId}
+                          onSelect={handleWorkflowChange}
+                          emptyLabel="No workflows available"
+                          triggerClassName={INLINE_TRIGGER_CLASS}
+                          triggerStyle={INLINE_TRIGGER_STYLE}
+                          renderTriggerContent={({ isOpen: isWorkflowOpen, selectedItem }) => renderInlineSelectContent('Workflow', selectedItem, isWorkflowOpen, 'No workflow')}
                         />
                       </div>
 
-                      <div>
-                        <label className={FIELD_LABEL_CLASS}>
-                          Description
-                        </label>
-                        <div
-                          className="min-h-[18rem] overflow-hidden rounded-[1.5rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] xl:h-[clamp(22rem,48vh,34rem)]"
-                          style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                        >
-                          <RichTextEditor
-                            value={description}
-                            onChange={setDescription}
-                            placeholder="Write '/' to see commands..."
-                            className="h-full min-h-0 min-w-0"
-                          />
-                        </div>
+                      <div className="relative z-10">
+                        <DropdownSelect
+                          menuTitle="Epic"
+                          items={initiativeOptions}
+                          selectedId={initiativeId}
+                          onSelect={setInitiativeId}
+                          emptyLabel="No epic"
+                          triggerClassName={INLINE_TRIGGER_CLASS}
+                          triggerStyle={INLINE_TRIGGER_STYLE}
+                          footerAction={{
+                            label: '+ Create new epic',
+                            onClick: onOpenEpicCreate,
+                          }}
+                          renderTriggerContent={({ isOpen: isEpicOpen, selectedItem }) => renderInlineSelectContent('Epic', selectedItem, isEpicOpen, 'No epic')}
+                        />
+                      </div>
+
+                      <div className="relative z-20">
+                        <DropdownSelect
+                          menuTitle="Task Type"
+                          items={taskTypeOptions}
+                          selectedId={taskTypeId}
+                          onSelect={setTaskTypeId}
+                          emptyLabel="No types available"
+                          triggerClassName={INLINE_TRIGGER_CLASS}
+                          triggerStyle={INLINE_TRIGGER_STYLE}
+                          renderTriggerContent={({ isOpen: isTypeOpen, selectedItem }) => renderInlineSelectContent('Type', selectedItem, isTypeOpen, 'No type')}
+                        />
                       </div>
                     </div>
-                  </div>
 
-                  <div className="min-w-0">
-                    <div className="space-y-4">
-                      <section
-                        className={PANEL_CLASS}
-                        style={PANEL_STYLE}
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-[var(--text-secondary)]">Tags:</span>
+                      {tags.length > 0 ? tags.map((tag) => (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() => setTags((currentTags) => currentTags.filter((currentTag) => currentTag.id !== tag.id))}
+                          className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+                          style={{
+                            backgroundColor: tag.color,
+                            color: getTagTextColor(tag.color),
+                            borderColor: 'rgba(255,255,255,0.22)',
+                          }}
+                          title="Remove tag"
+                        >
+                          {tag.label}
+                        </button>
+                      )) : null}
+                      <button
+                        type="button"
+                        onClick={() => setIsTagsModalOpen(true)}
+                        className="rounded-full border border-dashed border-[rgba(255,255,255,0.18)] px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.35)] hover:text-[var(--text-primary)]"
                       >
-                        <div className="mb-4 flex items-center justify-between gap-3">
-                          <div>
-                            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">Structure</p>
-                            <p className="mt-1 text-sm text-[var(--text-secondary)]">Workflow, type, epic and current state.</p>
-                          </div>
-                          {currentState ? (
-                            <div className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]" style={{ borderColor: `${currentState.color}55`, backgroundColor: `${currentState.color}16` }}>
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: currentState.color }} />
-                              {currentState.title}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="relative z-20">
-                            <label className={FIELD_LABEL_CLASS}>
-                              Workflow
-                            </label>
-                            <DropdownSelect
-                              menuTitle="Workflow"
-                              items={workflowOptions}
-                              selectedId={workflowId}
-                              onSelect={handleWorkflowChange}
-                              emptyLabel="No workflows available"
-                            />
-                            {isWorkflowChangePending ? (
-                              <div
-                                className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
-                                style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
-                              >
-                                Saving will move the task into the selected workflow and place it in the initial state of that workflow.
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="relative z-20">
-                            <label className={FIELD_LABEL_CLASS}>
-                              Task Type
-                            </label>
-                            <DropdownSelect
-                              menuTitle="Task Type"
-                              items={taskTypeOptions}
-                              selectedId={taskTypeId}
-                              onSelect={setTaskTypeId}
-                              emptyLabel="No types available"
-                            />
-                            {showsTaskTypeWorkflowMigrationHint ? (
-                              <div
-                                className="mt-3 rounded-[1.25rem] border px-3 py-2 text-xs text-[var(--text-secondary)]"
-                                style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)' }}
-                              >
-                                Saving with this type will move the task into that type&apos;s default workflow and place it in the initial state of that workflow.
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="relative z-10">
-                            <label className={FIELD_LABEL_CLASS}>
-                              Epic
-                            </label>
-                            <DropdownSelect
-                              menuTitle="Epic"
-                              items={initiativeOptions}
-                              selectedId={initiativeId}
-                              onSelect={setInitiativeId}
-                              emptyLabel="No epic"
-                            />
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={onOpenEpicCreate}
-                                className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
-                              >
-                                <Plus size={13} />
-                                New epic
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!selectedInitiative}
-                                onClick={() => {
-                                  if (!selectedInitiative) {
-                                    return;
-                                  }
-                                  onOpenEpicEdit(selectedInitiative.id);
-                                }}
-                                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-xs font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Edit selected
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="relative z-20">
-                            <label className={FIELD_LABEL_CLASS}>
-                              State
-                            </label>
-                            {isWorkflowChangePending ? (
-                              <div
-                                className="rounded-[1.5rem] border px-4 py-3 text-sm font-semibold text-[var(--text-primary)]"
-                                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-                              >
-                                {selectedWorkflowInitialState ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: selectedWorkflowInitialState.color }} />
-                                    <span>{selectedWorkflowInitialState.title}</span>
-                                  </div>
-                                ) : (
-                                  'The selected workflow has no available states.'
-                                )}
-                              </div>
-                            ) : (
-                              <DropdownSelect
-                                menuTitle="State"
-                                items={transitionOptions}
-                                selectedId={stateId}
-                                onSelect={setStateId}
-                                emptyLabel="No states available"
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </section>
-
-                      <section
-                        className={PANEL_CLASS}
-                        style={PANEL_STYLE}
-                      >
-                        <div className="mb-4">
-                          <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
-                            {isCreating ? 'Setup' : 'Timing'}
-                          </p>
-                          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                            {isCreating
-                              ? 'Pick the deadline and effort estimate before creating the task.'
-                              : 'Plan effort and keep the deadline visible.'}
-                          </p>
-                        </div>
-
-                        <div className="space-y-4">
-                          <div>
-                            <label className={FIELD_LABEL_CLASS}>
-                              Deadline
-                            </label>
-                            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                              <input
-                                type="date"
-                                value={dueDate}
-                                onChange={(event) => setDueDate(event.target.value)}
-                                className="w-full rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setDueDate('')}
-                                className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-                              >
-                                Clear
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="grid gap-4 sm:grid-cols-2">
-                            <label className="space-y-2">
-                              <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                                Hours
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={estimateHours}
-                                onChange={(event) => setEstimateHours(event.target.value)}
-                                className="w-full rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
-                                placeholder="0"
-                              />
-                            </label>
-                            <label className="space-y-2">
-                              <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                                Minutes
-                              </span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="5"
-                                value={estimateMinutes}
-                                onChange={(event) => setEstimateMinutes(event.target.value)}
-                                className="w-full rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.58)] px-3 py-2 text-sm text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] outline-none"
-                                placeholder="0"
-                              />
-                            </label>
-                          </div>
-
-                          {!isCreating ? (
-                            <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
-                              <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Tracked</p>
-                              <p className="mt-2 text-lg font-black text-[var(--text-primary)]">
-                                {formatMinutesAsHoursAndMinutes(task.tracked_minutes)}
-                              </p>
-                            </div>
-                          ) : null}
-
-                          {!isCreating ? (
-                            <div className="rounded-[1.25rem] border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] px-4 py-3">
-                              <div className="flex items-center justify-between gap-3">
-                                <div>
-                                  <p className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Recent Timeline</p>
-                                  <p className="mt-1 text-xs text-[var(--text-secondary)]">Latest tracked work for this task.</p>
-                                </div>
-                                {selectedInitiative ? (
-                                  <span
-                                    className="rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
-                                    style={{
-                                      borderColor: `${selectedInitiative.color ?? '#94a3b8'}66`,
-                                      color: 'var(--text-primary)',
-                                    }}
-                                  >
-                                    {selectedInitiative.title}
-                                  </span>
-                                ) : null}
-                              </div>
-                              <div className="mt-3 space-y-2">
-                                {recentTimeEntries.length > 0 ? recentTimeEntries.slice(0, 5).map((entry) => (
-                                  <div
-                                    key={entry.id}
-                                    className="rounded-xl border border-[rgba(255,255,255,0.08)] px-3 py-2 text-sm"
-                                    style={{ background: 'rgba(255,255,255,0.04)' }}
-                                  >
-                                    <div className="flex items-center justify-between gap-3">
-                                      <span className="min-w-0 flex-1 truncate font-semibold text-[var(--text-primary)]">
-                                        {new Date(entry.started_at).toLocaleString()}
-                                      </span>
-                                      <span className="shrink-0 text-[var(--text-secondary)]">
-                                        {entry.ended_at
-                                          ? formatMinutesAsHoursAndMinutes(
-                                            Math.max(
-                                              0,
-                                              Math.floor((new Date(entry.ended_at).getTime() - new Date(entry.started_at).getTime()) / 60000),
-                                            ),
-                                          )
-                                          : 'Running'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setTimeEntryToDelete(entry)}
-                                        className="shrink-0 rounded-full p-1.5 text-[var(--text-secondary)] transition hover:bg-[rgba(239,68,68,0.12)] hover:text-red-300"
-                                        aria-label="Delete tracked time entry"
-                                        title="Delete tracked time entry"
-                                      >
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                )) : (
-                                  <p className="text-sm text-[var(--text-secondary)]">No tracked entries yet.</p>
-                                )}
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
-                      </section>
+                        + Add tag
+                      </button>
                     </div>
-                  </div>
+
+                    {isWorkflowChangePending ? (
+                      <div
+                        className="mt-2 rounded-2xl border px-4 py-3 text-sm text-[var(--text-secondary)]"
+                        style={{ borderColor: 'var(--border-color)', background: 'var(--bg-surface-hover)' }}
+                      >
+                        Saving will move the task into the selected workflow and place it in the initial state of that workflow.
+                      </div>
+                    ) : null}
+
+                    {showsTaskTypeWorkflowMigrationHint ? (
+                      <div
+                        className="mt-2 rounded-2xl border px-4 py-3 text-sm text-[var(--text-secondary)]"
+                        style={{ borderColor: 'var(--border-color)', background: 'var(--bg-surface-hover)' }}
+                      >
+                        Saving with this type will move the task into that type&apos;s default workflow and place it in the initial state of that workflow.
+                      </div>
+                    ) : null}
+                  </header>
+
+                  <section>
+                    <div
+                      className="min-h-[18rem] overflow-hidden rounded-[1.35rem] border p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                      style={{
+                        borderColor: 'var(--border-color)',
+                        background: 'var(--bg-surface)',
+                      }}
+                    >
+                      <RichTextEditor
+                        value={description}
+                        onChange={setDescription}
+                        placeholder="Add a description..."
+                        className="h-[clamp(18rem,34vh,24rem)] min-h-0"
+                      />
+                    </div>
+                  </section>
+
+                  <section className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-primary)]">
+                      <div className="flex items-center gap-2.5">
+                        <CalendarDays size={15} className="shrink-0 text-[var(--text-secondary)]" />
+                        <button
+                          type="button"
+                          onClick={openDueDatePicker}
+                          className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.04)]"
+                          style={{
+                            borderColor: 'var(--border-color)',
+                            background: 'var(--bg-surface)',
+                          }}
+                        >
+                          {dueDateLabel}
+                        </button>
+                        <input
+                          ref={dueDateInputRef}
+                          type="date"
+                          value={dueDate}
+                          onChange={(event) => setDueDate(event.target.value)}
+                          aria-label="Deadline"
+                          tabIndex={-1}
+                          className="pointer-events-none absolute h-px w-px opacity-0"
+                        />
+                        {dueDate ? (
+                          <button
+                            type="button"
+                            onClick={() => setDueDate('')}
+                            className="text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+                          >
+                            Clear
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <span className="text-[var(--text-secondary)]">|</span>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Timer size={15} className="shrink-0 text-[var(--text-secondary)]" />
+                        <span className="text-sm text-[var(--text-secondary)]">Est:</span>
+                        <div
+                          className="flex items-center gap-2 rounded-full border px-3 py-1.5"
+                          style={{
+                            borderColor: 'var(--border-color)',
+                            background: 'var(--bg-surface)',
+                          }}
+                        >
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={estimateHours}
+                            onChange={(event) => setEstimateHours(event.target.value)}
+                            className="w-8 border-0 bg-transparent p-0 text-right text-sm font-semibold text-[var(--text-primary)] outline-none"
+                            placeholder="0"
+                          />
+                          <span className="text-[var(--text-secondary)]">h</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="5"
+                            value={estimateMinutes}
+                            onChange={(event) => setEstimateMinutes(event.target.value)}
+                            className="w-8 border-0 bg-transparent p-0 text-right text-sm font-semibold text-[var(--text-primary)] outline-none"
+                            placeholder="0"
+                          />
+                          <span className="text-[var(--text-secondary)]">m</span>
+                        </div>
+                      </div>
+
+                      {!isCreating ? (
+                        <>
+                          <span className="text-[var(--text-secondary)]">|</span>
+                          <div className="flex items-center gap-2.5 text-sm text-[var(--text-primary)]">
+                            <Play size={15} className="shrink-0 text-[var(--text-secondary)]" />
+                            <span className="text-sm text-[var(--text-secondary)]">Tracked:</span>
+                            <span className="text-sm font-semibold text-[var(--text-primary)]">{trackedSummary}</span>
+                          </div>
+                        </>
+                      ) : null}
+                    </div>
+
+                    {!isCreating ? (
+                      <div className="space-y-3">
+
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className={FIELD_LABEL_CLASS}>Timeline</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-2 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                          {recentTimeEntries.length > 0 ? recentTimeEntries.slice(0, 5).map((entry, index, entries) => (
+                            <div
+                              key={entry.id}
+                              className="flex items-center justify-between gap-3 py-3 text-sm"
+                              style={{
+                                borderBottom: index < entries.length - 1 ? '1px solid var(--border-color)' : 'none',
+                              }}
+                            >
+                              <span className="min-w-0 flex-1 truncate font-medium text-[var(--text-primary)]">
+                                {formatTimelineTimestamp(entry.started_at)}
+                              </span>
+                              <span className="shrink-0 text-[var(--text-secondary)]">
+                                {entry.ended_at
+                                  ? formatMinutesAsHoursAndMinutes(
+                                    Math.max(
+                                      0,
+                                      Math.floor((new Date(entry.ended_at).getTime() - new Date(entry.started_at).getTime()) / 60000),
+                                    ),
+                                  )
+                                  : 'Running'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setTimeEntryToDelete(entry)}
+                                className="shrink-0 rounded-full p-1.5 text-[var(--text-secondary)] transition hover:bg-[rgba(239,68,68,0.12)] hover:text-red-300"
+                                aria-label="Delete tracked time entry"
+                                title="Delete tracked time entry"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          )) : (
+                            <p className="py-4 text-sm text-[var(--text-secondary)]">No tracked entries yet.</p>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsTagsModalOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)] px-3 py-2 text-sm font-bold text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
-                  >
-                    Manage Tags
-                    <span className="rounded-full bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.08em] text-[var(--text-secondary)]">
-                      {tags.length}
-                    </span>
-                  </button>
-                  <div className="flex min-w-0 flex-wrap gap-2">
-                    {tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="rounded-full border px-3 py-1 text-xs font-bold"
-                        style={{
-                          backgroundColor: tag.color,
-                          color: getTagTextColor(tag.color),
-                          borderColor: 'rgba(255,255,255,0.22)',
-                        }}
-                      >
-                        {tag.label}
-                      </span>
-                    ))}
-                    {tags.length > 3 ? (
-                      <span className="rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)]">
-                        +{tags.length - 3}
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
+              <div className="flex items-center justify-end gap-2 border-t border-[rgba(255,255,255,0.08)] px-5 py-4 sm:px-8">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={async () => {
+                    const parsedEstimateMinutes = parseHoursMinutesToMinutes(estimateHours, estimateMinutes);
+                    const payload = {
+                      title: title.trim() || task.title,
+                      description,
+                      due_date: dueDate || null,
+                      tags,
+                      workflow_id: workflowId || task.workflow_id,
+                      current_state_id: effectiveStateId || currentTaskStateId,
+                      task_type_id: taskTypeId || null,
+                      initiative_id: initiativeId || null,
+                      estimate_minutes: parsedEstimateMinutes,
+                    };
 
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canSubmit}
-                    onClick={async () => {
-                      const parsedEstimateMinutes = parseHoursMinutesToMinutes(estimateHours, estimateMinutes);
-                      const payload = {
-                        title: title.trim() || task.title,
-                        description,
-                        due_date: dueDate || null,
-                        tags,
-                        workflow_id: workflowId || task.workflow_id,
-                        current_state_id: effectiveStateId || currentTaskStateId,
-                        task_type_id: taskTypeId || null,
-                        initiative_id: initiativeId || null,
-                        estimate_minutes: parsedEstimateMinutes,
-                      };
-
-                      if (isCreating) {
-                        try {
-                          await onCreate(payload);
-                        } catch (error) {
-                          console.error('Error creating task', error);
-                          return;
-                        }
-                      } else {
-                        onSave(task.id, payload);
+                    if (isCreating) {
+                      try {
+                        await onCreate(payload);
+                      } catch (error) {
+                        console.error('Error creating task', error);
+                        return;
                       }
+                    } else {
+                      onSave(task.id, payload);
+                    }
 
-                      onClose();
-                    }}
-                    className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isCreating ? 'Create task' : 'Save Changes'}
-                  </button>
-                </div>
+                    onClose();
+                  }}
+                  className="rounded-full border px-4 py-2.5 text-[13px] font-bold text-[var(--text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{
+                    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.7)',
+                    borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.84)',
+                    boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
+                  }}
+                >
+                  {isCreating ? 'Create task' : 'Save changes'}
+                </button>
               </div>
 
               <AnimatePresence>
@@ -777,7 +814,10 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                                 {tags.length} selected
                               </span>
                             </div>
-                            <div className={`${PANEL_CLASS} min-h-[5rem]`} style={PANEL_STYLE}>
+                            <div
+                              className="min-h-[5rem] rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                            >
                               <div className="flex flex-wrap gap-2">
                                 {tags.length > 0 ? tags.map((tag) => (
                                   <button
@@ -802,7 +842,10 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
 
                           <section>
                             <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Create Tag</p>
-                            <div className={PANEL_CLASS} style={PANEL_STYLE}>
+                            <div
+                              className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                            >
                               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                                 <input
                                   value={newTagLabel}
@@ -849,7 +892,10 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           {selectableTags.length > 0 ? (
                             <section>
                               <p className="mb-2 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">Available Tags</p>
-                              <div className={PANEL_CLASS} style={PANEL_STYLE}>
+                              <div
+                                className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                                style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+                              >
                                 <div className="flex flex-wrap gap-2">
                                   {selectableTags.map((tag) => (
                                     <button

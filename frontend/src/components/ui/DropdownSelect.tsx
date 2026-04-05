@@ -25,8 +25,13 @@ interface DropdownSelectProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   triggerClassName?: string;
+  triggerStyle?: React.CSSProperties;
   triggerAriaLabel?: string;
   disabled?: boolean;
+  footerAction?: {
+    label: string;
+    onClick: () => void;
+  };
   renderTriggerContent?: (args: {
     isOpen: boolean;
     selectedItem: DropdownSelectItem | null;
@@ -44,8 +49,10 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   searchable = false,
   searchPlaceholder = 'Search...',
   triggerClassName,
+  triggerStyle,
   triggerAriaLabel,
   disabled = false,
+  footerAction,
   renderTriggerContent,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -182,6 +189,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
           borderColor: 'var(--surface-border)',
           background: 'var(--surface-1)',
           color: 'var(--text-primary)',
+          ...triggerStyle,
         }}
       >
         {renderTriggerContent ? (
@@ -349,6 +357,31 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                   </div>
                 )}
               </div>
+
+              {footerAction ? (
+                <div
+                  className="border-t p-2"
+                  style={{
+                    borderColor: 'rgba(255,255,255,0.08)',
+                    background: 'rgba(255,255,255,0.04)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeDropdown();
+                      footerAction.onClick();
+                    }}
+                    className="flex w-full items-center justify-center rounded-2xl border px-3 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.08)]"
+                    style={{
+                      borderColor: 'rgba(255,255,255,0.1)',
+                      background: 'rgba(255,255,255,0.02)',
+                    }}
+                  >
+                    {footerAction.label}
+                  </button>
+                </div>
+              ) : null}
             </div>
           </>,
           document.body,
