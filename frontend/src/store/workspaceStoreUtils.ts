@@ -8,6 +8,11 @@ import { WIDGET_CATALOG } from '../lib/widgetCatalog';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
 
+export const DEFAULT_WORKSPACE_VIEWPORT_CENTER = {
+  x: 4000,
+  y: 4000,
+} as const;
+
 export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] => {
   if (type === 'kanban') {
     return createDefaultKanbanConfig();
@@ -102,11 +107,13 @@ export const getDefaultWidgetName = (type: string): string => {
 
 export const getDefaultWidgetLayout = (type: string): WidgetLayout => {
   const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
+  const width = widgetDef?.defaultWidth ?? 550;
+  const height = widgetDef?.defaultHeight ?? 600;
   return {
-    x: 500,
-    y: 400,
-    w: widgetDef?.defaultWidth ?? 550,
-    h: widgetDef?.defaultHeight ?? 600,
+    x: DEFAULT_WORKSPACE_VIEWPORT_CENTER.x - width / 2,
+    y: DEFAULT_WORKSPACE_VIEWPORT_CENTER.y - height / 2,
+    w: width,
+    h: height,
     zIndex: 100,
   };
 };

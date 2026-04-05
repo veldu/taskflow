@@ -16,6 +16,28 @@ WorkspaceCreationStatus = Literal[
     "discarded",
 ]
 
+WorkspaceCreationInterviewReadiness = Literal["needs_more_info", "ready_for_strategy"]
+WorkspaceCreationStrategyPattern = Literal[
+    "discovery_plus_delivery",
+    "single_execution_flow",
+    "client_pipeline",
+]
+WorkspaceCreationInternalPhase = Literal["interview", "strategy_synthesis", "freeze", "build"]
+WorkspaceCreationDetailLevel = Literal["low", "medium", "high"]
+WorkspaceCreationNextAction = Literal["none", "start_build", "proposal_ready", "needs_revision"]
+WorkspaceCreationMessageIntent = Literal[
+    "provide_context",
+    "answer_followup",
+    "close_context",
+    "confirm_build",
+    "request_changes",
+    "reject_proposal",
+    "preference_update",
+    "unclear",
+]
+WorkspaceCreationPreferenceDecision = Literal["include", "exclude", "unchanged"]
+WorkspaceCreationPreferenceState = Literal["include", "exclude", "unspecified"]
+
 
 class WorkspaceCreationMessage(BaseModel):
     id: str
@@ -26,6 +48,66 @@ class WorkspaceCreationMessage(BaseModel):
 class WorkspaceSeedPolicy(BaseModel):
     include_example_tasks: bool = True
     include_guidance_notes: bool = True
+
+
+class WorkspaceCreationIntentProfile(BaseModel):
+    workspace_name: str = ""
+    workspace_goal: str = ""
+    work_type: str = ""
+    primary_job: str = ""
+    frictions: List[str] = Field(default_factory=list)
+    actors: List[str] = Field(default_factory=list)
+    phases: List[str] = Field(default_factory=list)
+    source_of_truth: str = ""
+    detail_level: WorkspaceCreationDetailLevel = "medium"
+    needs_planning: bool = False
+    needs_time_tracking: bool = False
+    needs_traceability: bool = False
+    needs_discovery: bool = False
+    needs_delivery: bool = False
+    signals: List[str] = Field(default_factory=list)
+    seed_policy: WorkspaceSeedPolicy = Field(default_factory=WorkspaceSeedPolicy)
+
+
+class WorkspaceCreationStrategySynthesis(BaseModel):
+    archetype: Optional[WorkspaceCreationStrategyPattern] = None
+    confidence: float = 0.0
+    source_of_truth: str = ""
+    strategic_rationale_internal: str = ""
+    structure_decisions: List[str] = Field(default_factory=list)
+    user_proposal: str = ""
+    blueprint_seed: Dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkspaceCreationFreezeState(BaseModel):
+    proposal_ready: bool = False
+    defaults_applied: bool = False
+    validated: bool = False
+    user_confirmed: bool = False
+    phase: WorkspaceCreationInternalPhase = "interview"
+
+
+class WorkspaceCreationConversationPreferences(BaseModel):
+    seed_examples: WorkspaceCreationPreferenceState = "unspecified"
+    guidance_notes: WorkspaceCreationPreferenceState = "unspecified"
+
+
+class WorkspaceCreationConversationState(BaseModel):
+    last_user_intent: WorkspaceCreationMessageIntent = "unclear"
+    last_classifier_confidence: float = 0.0
+    preference_flags: WorkspaceCreationConversationPreferences = Field(default_factory=WorkspaceCreationConversationPreferences)
+    interview_closed_by_user: bool = False
+    proposal_revision_requested: bool = False
+    build_confirmed: bool = False
+    last_next_action: WorkspaceCreationNextAction = "none"
+
+
+class WorkspaceCreationLayeredDraft(BaseModel):
+    intent_profile: WorkspaceCreationIntentProfile = Field(default_factory=WorkspaceCreationIntentProfile)
+    strategy_synthesis: WorkspaceCreationStrategySynthesis = Field(default_factory=WorkspaceCreationStrategySynthesis)
+    blueprint: Dict[str, Any] = Field(default_factory=dict)
+    freeze_state: WorkspaceCreationFreezeState = Field(default_factory=WorkspaceCreationFreezeState)
+    conversation_state: WorkspaceCreationConversationState = Field(default_factory=WorkspaceCreationConversationState)
 
 
 class WorkspaceCreationModuleBase(BaseModel):
@@ -151,10 +233,31 @@ class WorkspaceCreationBlueprint(BaseModel):
 
 class WorkspaceCreationInterviewResult(BaseModel):
     assistant_message: str
-    blueprint_patch: Dict[str, Any] = Field(default_factory=dict)
+    intent_patch: Dict[str, Any] = Field(default_factory=dict)
     missing_info: List[str] = Field(default_factory=list)
-    readiness: Literal["needs_more_info", "ready_to_build"] = "needs_more_info"
+    readiness: WorkspaceCreationInterviewReadiness = "needs_more_info"
     reasoning_notes_internal: str = ""
+
+
+class WorkspaceCreationStrategyResult(BaseModel):
+    archetype: Optional[WorkspaceCreationStrategyPattern] = None
+    confidence: float = 0.0
+    source_of_truth: str = ""
+    structure_decisions: List[str] = Field(default_factory=list)
+    user_proposal: str = ""
+    blueprint_seed: Dict[str, Any] = Field(default_factory=dict)
+    reasoning_notes_internal: str = ""
+
+
+class WorkspaceCreationMessageIntentResult(BaseModel):
+    message_intent: WorkspaceCreationMessageIntent = "unclear"
+    confidence: float = 0.0
+    seed_examples_preference: WorkspaceCreationPreferenceDecision = "unchanged"
+    guidance_notes_preference: WorkspaceCreationPreferenceDecision = "unchanged"
+    should_exit_interview: bool = False
+    should_trigger_build: bool = False
+    requires_revision: bool = False
+    language_hint: str = ""
 
 
 class WorkspaceCreationSessionRead(SQLModel):
@@ -171,6 +274,7 @@ class WorkspaceCreationSessionRead(SQLModel):
 class WorkspaceCreationSessionEnvelope(SQLModel):
     status: Literal["success", "error"]
     session: WorkspaceCreationSessionRead
+    next_action: WorkspaceCreationNextAction = "none"
     error_message: Optional[str] = None
 
 
@@ -178,9 +282,12 @@ class WorkspaceCreationMessageRequest(BaseModel):
     content: str
 
 
+class WorkspaceCreationBuildRequest(BaseModel):
+    confirmation_message: Optional[str] = None
+
+
 class WorkspaceCreationBuildResponse(SQLModel):
     status: Literal["completed", "failed"]
     session: WorkspaceCreationSessionRead
     workspace: Optional[WorkspaceRead] = None
     error_message: Optional[str] = None
-

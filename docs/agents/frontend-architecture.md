@@ -65,6 +65,9 @@ La UI trabaja con:
   Si la app está en Home, `activeWorkspaceId` puede seguir existiendo como contexto de retorno.
 - En `create_with_ai`, la fuente de verdad de la conversación y del blueprint vive en backend.
   El store frontend sólo guarda loading/error/transitorios de la vista.
+- Si la propuesta ya está lista para build, `Create With AI` puede ofrecer un CTA explícito de `Create Workspace`.
+  Ese botón confirma el build desde la UI y debe usar el endpoint dedicado de construcción,
+  no depender de que el usuario escriba una frase concreta en el chat.
 - Crear workspaces se hace vía `createWorkspace`.
   Excepción: el flujo `Create With AI` crea el workspace desde un builder backend dedicado y, al completar, el shell debe abrir ese workspace ya construido.
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.

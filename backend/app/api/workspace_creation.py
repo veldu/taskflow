@@ -1,9 +1,12 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
 from app.schemas.workspace_creation import (
     WorkspaceCreationBuildResponse,
+    WorkspaceCreationBuildRequest,
     WorkspaceCreationMessageRequest,
     WorkspaceCreationSessionEnvelope,
 )
@@ -35,9 +38,14 @@ async def post_workspace_creation_message(
 @router.post("/sessions/{session_id}/build", response_model=WorkspaceCreationBuildResponse)
 async def build_workspace_from_creation_session(
     session_id: str,
+    request: Optional[WorkspaceCreationBuildRequest] = None,
     session: AsyncSession = Depends(get_session),
 ):
-    return await workspace_creation_service.build_session_workspace(session, session_id)
+    return await workspace_creation_service.build_session_workspace(
+        session,
+        session_id,
+        confirmation_message=request.confirmation_message if request else None,
+    )
 
 
 @router.delete("/sessions/{session_id}", response_model=WorkspaceCreationSessionEnvelope)

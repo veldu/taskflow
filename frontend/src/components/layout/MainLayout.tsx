@@ -25,6 +25,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
 
 export const MainLayout = () => {
   const [appView, setAppView] = useState<'home' | 'create_with_ai' | 'workspace'>('home');
@@ -41,7 +42,7 @@ export const MainLayout = () => {
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const viewportCenterRef = useRef<{ x: number; y: number } | null>({ x: 500, y: 400 });
+  const viewportCenterRef = useRef<{ x: number; y: number } | null>(DEFAULT_WORKSPACE_VIEWPORT_CENTER);
   const aiInputBarRestoreRef = useRef(false);
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
@@ -284,7 +285,7 @@ export const MainLayout = () => {
           </AnimatePresence>
 
           <main
-            className={`absolute inset-0 w-full h-full z-10 ${appView === 'workspace' ? 'overflow-hidden' : 'overflow-y-auto'}`}
+            className={`absolute inset-0 w-full h-full z-10 ${appView === 'home' ? 'overflow-y-auto' : 'overflow-hidden'}`}
             style={{ background: 'transparent' }}
           >
             {appView === 'home' ? (

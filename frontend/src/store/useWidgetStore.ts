@@ -9,7 +9,10 @@ import {
 } from './workspaceDomainHelpers';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
-import { getDefaultWidgetConfig } from './workspaceStoreUtils';
+import {
+  DEFAULT_WORKSPACE_VIEWPORT_CENTER,
+  getDefaultWidgetConfig,
+} from './workspaceStoreUtils';
 import {
   flushPendingWidgetSaves,
   updateWidgetConfigWithPersistence,
@@ -236,10 +239,11 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
     if (!widgetDef) return null;
 
+    const targetCenter = center ?? DEFAULT_WORKSPACE_VIEWPORT_CENTER;
     const nextZIndex = getTopZIndex(getWorkspaceWidgets(activeWorkspaceId)) + 1;
     const layout = {
-      x: center ? center.x - widgetDef.defaultWidth / 2 : 100 + Math.random() * 50,
-      y: center ? center.y - widgetDef.defaultHeight / 2 : 100 + Math.random() * 50,
+      x: targetCenter.x - widgetDef.defaultWidth / 2,
+      y: targetCenter.y - widgetDef.defaultHeight / 2,
       w: widgetDef.defaultWidth,
       h: widgetDef.defaultHeight,
       zIndex: nextZIndex,

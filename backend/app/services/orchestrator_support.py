@@ -6,6 +6,8 @@ import markdown
 
 from app.schemas.tools import ToolCallList
 
+DEFAULT_WORKSPACE_VIEWPORT_CENTER = {"x": 4000, "y": 4000}
+
 
 def build_widget_layout(
     widget_type: str,
@@ -18,7 +20,7 @@ def build_widget_layout(
         "clock": {"w": 360, "h": 360},
     }
     dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
-    center = viewport_center or {"x": 500, "y": 400}
+    center = viewport_center or DEFAULT_WORKSPACE_VIEWPORT_CENTER
     x = center["x"] - dimensions["w"] / 2
     y = center["y"] - dimensions["h"] / 2
 

@@ -8,6 +8,12 @@ export type WorkspaceCreationStatus =
   | 'failed'
   | 'discarded';
 
+export type WorkspaceCreationNextAction =
+  | 'none'
+  | 'start_build'
+  | 'proposal_ready'
+  | 'needs_revision';
+
 export interface WorkspaceCreationMessage {
   id: string;
   role: 'system' | 'user' | 'assistant';
@@ -28,6 +34,7 @@ export interface WorkspaceCreationSession {
 export interface WorkspaceCreationSessionEnvelope {
   status: 'success' | 'error';
   session: WorkspaceCreationSession;
+  next_action: WorkspaceCreationNextAction;
   error_message?: string | null;
 }
 

@@ -12,10 +12,11 @@ type WorkspaceCreationStore = {
   isSendingMessage: boolean;
   isBuildingWorkspace: boolean;
   error: string | null;
+  lastNextAction: WorkspaceCreationSessionEnvelope['next_action'];
   ensureSession: () => Promise<WorkspaceCreationSession | null>;
-  sendMessage: (content: string) => Promise<WorkspaceCreationSession | null>;
+  sendMessage: (content: string) => Promise<WorkspaceCreationSessionEnvelope | null>;
   discardSession: () => Promise<WorkspaceCreationSession | null>;
-  buildWorkspace: () => Promise<WorkspaceCreationBuildResponse | null>;
+  buildWorkspace: (confirmationMessage?: string) => Promise<WorkspaceCreationBuildResponse | null>;
   clearError: () => void;
 };
 
@@ -25,6 +26,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
   isSendingMessage: false,
   isBuildingWorkspace: false,
   error: null,
+  lastNextAction: 'none',
 
   ensureSession: async () => {
     set({ isLoadingSession: true, error: null });
@@ -36,6 +38,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       set({
         session: data.session,
         isLoadingSession: false,
+        lastNextAction: data.next_action,
         error: data.status === 'error' ? data.error_message ?? 'Could not open the AI creation session.' : null,
       });
       return data.session;
@@ -68,13 +71,15 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       set({
         session: data.session,
         isSendingMessage: false,
+        lastNextAction: data.next_action,
         error: data.status === 'error' ? data.error_message ?? 'The AI message could not be processed.' : null,
       });
-      return data.session;
+      return data;
     } catch (error) {
       console.error(error);
       set({
         isSendingMessage: false,
+        lastNextAction: 'none',
         error: 'The AI message could not be processed.',
       });
       return null;
@@ -93,7 +98,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
         `/workspace_creation/sessions/${session.id}`,
         { method: 'DELETE' },
       );
-      set({ session: null, isLoadingSession: false });
+      set({ session: null, isLoadingSession: false, lastNextAction: 'none' });
       return await get().ensureSession();
     } catch (error) {
       console.error(error);
@@ -105,7 +110,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
     }
   },
 
-  buildWorkspace: async () => {
+  buildWorkspace: async (confirmationMessage?: string) => {
     const session = get().session;
     if (!session) {
       return null;
@@ -115,11 +120,15 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
     try {
       const data = await apiRequest<WorkspaceCreationBuildResponse>(
         `/workspace_creation/sessions/${session.id}/build`,
-        { method: 'POST' },
+        {
+          method: 'POST',
+          body: confirmationMessage ? { confirmation_message: confirmationMessage } : undefined,
+        },
       );
       set({
         session: data.session,
         isBuildingWorkspace: false,
+        lastNextAction: 'none',
         error: data.status === 'failed' ? data.error_message ?? 'The workspace could not be built.' : null,
       });
       return data;
@@ -127,6 +136,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       console.error(error);
       set({
         isBuildingWorkspace: false,
+        lastNextAction: 'none',
         error: 'The workspace could not be built.',
       });
       return null;

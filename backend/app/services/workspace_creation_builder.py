@@ -54,6 +54,7 @@ def _build_widget_dimensions(widget_type: str) -> Dict[str, int]:
 
 
 def _build_widget_layout(widget_type: str, layout_role: str, role_index: int) -> Dict[str, int]:
+    workspace_origin = {"x": 3500, "y": 3500}
     anchor_positions = {
         "primary": {"x": 80, "y": 110},
         "secondary": {"x": 780, "y": 110},
@@ -67,8 +68,8 @@ def _build_widget_layout(widget_type: str, layout_role: str, role_index: int) ->
     row_offset = (role_index // 2) * 500
 
     return {
-        "x": anchor["x"] + column_offset,
-        "y": anchor["y"] + row_offset,
+        "x": workspace_origin["x"] + anchor["x"] + column_offset,
+        "y": workspace_origin["y"] + anchor["y"] + row_offset,
         "w": dimensions["w"],
         "h": dimensions["h"],
         "zIndex": 100 + role_index,

@@ -37,24 +37,50 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 ## Flujo `Create With AI`
 
 1. El frontend abre o recupera una `WorkspaceCreationSession`.
-2. El backend persiste transcript corto y borrador estructurado (`blueprint_draft_json`) en esa sesión.
-3. Un prompt conversacional dedicado entrevista al usuario y devuelve JSON estructurado:
-   `assistant_message`, `blueprint_patch`, `missing_info`, `readiness`.
-4. El backend mergea ese patch sobre el borrador y decide de forma determinista si ya está listo para build.
-5. Cuando la sesión está lista, el build no usa tools del spotlight:
-   ejecuta un builder determinista de alto nivel que crea el workspace y sus widgets en función del blueprint.
+2. El backend persiste transcript corto y borrador por capas en `blueprint_draft_json`.
+   Ese documento interno ya no es sólo un blueprint:
+   contiene `intent_profile`, `strategy_synthesis`, `blueprint` y `freeze_state`.
+3. La capa `Interview` habla con el usuario sólo en términos de trabajo, proceso y organización.
+   Devuelve `assistant_message`, `intent_patch`, `missing_info` y una señal de si ya se puede sintetizar estrategia.
+   Debe comportarse como consultor: diseña la solución al problema planteado y no pregunta al usuario cómo resolver trazabilidad, orden o handoffs.
+   Además tiene límite duro de entrevista: como máximo dos follow-ups; al tercer turno del usuario debe pasar a propuesta.
+4. Antes de decidir el flujo conversacional, el backend clasifica el último mensaje del usuario con una capa dedicada de intención.
+   Esa clasificación decide confirmación de build, cierre de entrevista, petición de cambios y preferencias semilla.
+5. Si hay suficiente contexto, la capa `Strategy Synthesis` corre de forma interna y elige un arquetipo:
+   `discovery_plus_delivery`, `single_execution_flow` o `client_pipeline`.
+6. La capa `Freeze / Validate` convierte esa estrategia en el único blueprint que el builder puede consumir,
+   rellena defaults y decide si la propuesta ya está lista para build.
+7. Cuando la sesión queda `ready_to_build`, el mensaje visible para el usuario ya es una propuesta estructural humana.
+   El endpoint de mensajes devuelve además `next_action` para que frontend sólo reaccione a la decisión backend.
+8. El build puede arrancar de dos formas explícitas:
+   por confirmación detectada en chat mediante clasificación backend
+   o por un CTA directo de UI (`Create Workspace`) que llama a `/build` sin depender de texto libre.
+9. El build no usa tools del spotlight:
+   ejecuta un builder determinista de alto nivel que crea el workspace y sus widgets en función del blueprint congelado.
 
 ## Regla importante de separación
 
 - No mezclar `Create With AI` con el orquestador actual de tools sobre widgets.
 - `ChatHistory` sigue perteneciendo al spotlight dentro de un workspace existente.
 - La entrevista de `Create With AI` usa su propia persistencia (`WorkspaceCreationSession`) y su propio contrato JSON.
+- La conversación no debe construir ni hablar en términos de widgets o schemas internos.
+- La entrevista no debe pedir al usuario cómo resolver necesidades ya expresadas como trazabilidad, orden, claridad o velocidad.
+  Debe asumir la mejor estructura y pasar a propuesta cuando el brief ya sea suficientemente rico.
+- La estrategia vive antes del builder: `Intent -> Strategy -> Blueprint -> Build`.
+- El builder sólo puede leer el blueprint congelado de la sesión, no improvisar estrategia.
+- Frontend no debe decidir por heurísticas si el usuario quiere construir.
+  Esa decisión sale del backend mediante la clasificación de intención y `next_action`.
+- Si existe un CTA explícito de confirmación en la UI, ese botón puede llamar a `/build` directamente.
+  Ese gesto ya cuenta como confirmación del usuario y no debe simular frases como `start` o `build it`.
 
 ## Reglas que ya existen en código
 
 - La inferencia bloqueante se aísla con `asyncio.to_thread()`.
 - El engine mantiene modelo cargado con TTL y ahora ya no se precalienta en startup:
   la primera interacción real con IA puede ser la que cargue el modelo.
+- `Create With AI` usa un prompt de entrevista y otro de síntesis estratégica, ambos separados del spotlight.
+- Si la síntesis estratégica no tiene suficiente confianza para un patrón fuerte,
+  el fallback actual es `single_execution_flow`.
 - El orquestador usa fuzzy match para resolver widgets nombrados por el usuario.
 - Si la confianza cae por debajo del umbral, se aborta la acción por seguridad.
 - Si hay widget enfocado y la tool no trae destino, el backend puede inyectar ese `focused_widget_id` como fallback defensivo.

@@ -3,7 +3,11 @@ from datetime import datetime
 import pytest
 
 from app.db.models import Workspace, WorkspaceCreationSession
-from app.schemas.workspace_creation import WorkspaceCreationInterviewResult
+from app.schemas.workspace_creation import (
+    WorkspaceCreationInterviewResult,
+    WorkspaceCreationMessageIntentResult,
+    WorkspaceCreationStrategyResult,
+)
 from app.services import workspace_creation_service
 
 
@@ -68,6 +72,21 @@ class _FakeSession:
         return None
 
 
+def _build_classifier_result(**overrides):
+    payload = {
+        "message_intent": "provide_context",
+        "confidence": 0.95,
+        "seed_examples_preference": "unchanged",
+        "guidance_notes_preference": "unchanged",
+        "should_exit_interview": False,
+        "should_trigger_build": False,
+        "requires_revision": False,
+        "language_hint": "",
+    }
+    payload.update(overrides)
+    return WorkspaceCreationMessageIntentResult(**payload)
+
+
 @pytest.mark.asyncio
 async def test_get_or_create_active_session_creates_initial_system_message():
     session = _FakeSession()
@@ -75,110 +94,657 @@ async def test_get_or_create_active_session_creates_initial_system_message():
     result = await workspace_creation_service.get_or_create_active_session(session)
 
     assert result.status == "success"
+    assert result.next_action == "none"
     assert result.session.status == "interviewing"
     assert len(result.session.messages) == 1
     assert result.session.messages[0].role == "system"
     assert result.session.can_build is False
+    assert "conversation_state" in result.session.blueprint_draft
     assert session.commits == 1
 
 
 @pytest.mark.asyncio
-async def test_process_user_message_merges_blueprint_and_marks_session_ready(monkeypatch):
-    now = datetime(2026, 4, 5, 12, 0, 0)
+async def test_process_user_message_skips_interview_for_rich_initial_brief(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    creation_session = WorkspaceCreationSession(
+        id="session-rich-brief",
+        status="interviewing",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=workspace_creation_service._build_initial_creation_draft(),
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-rich-brief": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(message_intent="provide_context")
+
+    async def fail_interview(*args, **kwargs):
+        raise AssertionError("Interview should be skipped for a rich initial brief.")
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        assert intent["workspace_name"] == "Omni"
+        assert intent["needs_discovery"] is True
+        assert intent["needs_delivery"] is True
+        assert intent["needs_traceability"] is True
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.93,
+            source_of_truth="Discovery decisions should feed delivery.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="I recommend separate discovery and delivery layers before building.",
+            blueprint_seed={},
+            reasoning_notes_internal="Rich opening brief.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fail_interview)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-rich-brief",
+        "Quiero crear un workspace para mi producto Omni. Necesito separar discovery y delivery con buena trazabilidad.",
+    )
+
+    assert result.next_action == "proposal_ready"
+    assert result.session.status == "ready_to_build"
+    assert result.session.can_build is True
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_returns_proposal_ready_after_classified_context(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
     creation_session = WorkspaceCreationSession(
         id="session-1",
         status="interviewing",
         messages_json=[workspace_creation_service._build_initial_system_message()],
-        blueprint_draft_json=workspace_creation_service._build_initial_blueprint_draft(),
+        blueprint_draft_json=workspace_creation_service._build_initial_creation_draft(),
         missing_info_json=[],
         created_at=now,
         updated_at=now,
     )
     session = _FakeSession(creation_sessions={"session-1": creation_session})
 
-    async def fake_generate_interview_result(draft, transcript_messages):
-        assert draft["modules"] == []
-        assert transcript_messages[-1]["content"] == "I need a sales pipeline workspace."
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(message_intent="provide_context")
+
+    async def fake_generate_interview_result(intent, transcript_messages):
         return WorkspaceCreationInterviewResult(
-            assistant_message="Perfect. I have enough context to build the first version.",
-            blueprint_patch={
-                "workspace_name": "Sales Pipeline",
-                "workspace_goal": "Track leads from first contact to close.",
-                "seed_policy": {
-                    "include_example_tasks": True,
-                    "include_guidance_notes": True,
-                },
-                "modules": [
-                    {
-                        "module_type": "kanban",
-                        "name": "Deals Board",
-                        "purpose": "Track opportunities",
-                        "layout_role": "primary",
-                        "payload": {
-                            "columns": [
-                                {"title": "Lead", "kind": "pending"},
-                                {"title": "Qualified", "kind": "active"},
-                                {"title": "Won", "kind": "done"},
-                            ],
-                        },
-                    },
-                ],
+            assistant_message="I have enough context to propose a strong structure.",
+            intent_patch={
+                "workspace_name": "Omni",
+                "workspace_goal": "Organize requirements, design, development, testing and traceability for product work.",
+                "work_type": "product_software",
+                "needs_discovery": True,
+                "needs_delivery": True,
+                "needs_traceability": True,
             },
             missing_info=[],
-            readiness="ready_to_build",
+            readiness="ready_for_strategy",
         )
 
-    monkeypatch.setattr(
-        workspace_creation_service,
-        "_generate_interview_result",
-        fake_generate_interview_result,
-    )
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.93,
+            source_of_truth="Discovery decisions feed delivery execution.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="I recommend separating the work into discovery and delivery before building.",
+            blueprint_seed={},
+            reasoning_notes_internal="Software work with explicit discovery and delivery phases.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fake_generate_interview_result)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
 
     result = await workspace_creation_service.process_user_message(
         session,
         "session-1",
-        "I need a sales pipeline workspace.",
+        "Quiero un workspace para Omni con requisitos, diseño, desarrollo, testing y trazabilidad.",
     )
 
     assert result.status == "success"
+    assert result.next_action == "proposal_ready"
     assert result.session.status == "ready_to_build"
     assert result.session.can_build is True
-    assert result.session.blueprint_draft["workspace_name"] == "Sales Pipeline"
-    assert result.session.blueprint_draft["modules"][0]["module_type"] == "kanban"
-    assert result.session.messages[-1].role == "assistant"
+    assert result.session.blueprint_draft["strategy_synthesis"]["archetype"] == "discovery_plus_delivery"
+    assert result.session.blueprint_draft["conversation_state"]["last_user_intent"] == "provide_context"
 
 
 @pytest.mark.asyncio
-async def test_build_session_workspace_fails_when_draft_is_incomplete():
-    now = datetime(2026, 4, 5, 12, 0, 0)
+async def test_process_user_message_forces_strategy_after_max_interview_turns(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Organize discovery and delivery for product work.",
+        "needs_discovery": True,
+        "needs_delivery": True,
+        "needs_traceability": True,
+    }
     creation_session = WorkspaceCreationSession(
-        id="session-2",
+        id="session-max-turns",
         status="interviewing",
-        messages_json=[workspace_creation_service._build_initial_system_message()],
-        blueprint_draft_json={"workspace_name": "", "workspace_goal": "", "modules": []},
+        messages_json=[
+            workspace_creation_service._build_initial_system_message(),
+            {"id": "user-1", "role": "user", "content": "I need a workspace for Omni."},
+            {"id": "assistant-1", "role": "assistant", "content": "Who is involved?"},
+            {"id": "user-2", "role": "user", "content": "A designer and two developers."},
+            {"id": "assistant-2", "role": "assistant", "content": "How does handoff work?"},
+        ],
+        blueprint_draft_json=layered_draft,
         missing_info_json=[],
         created_at=now,
         updated_at=now,
     )
-    session = _FakeSession(creation_sessions={"session-2": creation_session})
+    session = _FakeSession(creation_sessions={"session-max-turns": creation_session})
 
-    result = await workspace_creation_service.build_session_workspace(session, "session-2")
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(message_intent="answer_followup")
 
-    assert result.status == "failed"
-    assert result.session.status == "failed"
-    assert "Tell me what you want to call the workspace." in result.session.missing_info
-    assert result.workspace is None
+    async def fail_interview(*args, **kwargs):
+        raise AssertionError("Interview should stop after the maximum follow-up turns.")
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.9,
+            source_of_truth="Discovery feeds delivery.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="I recommend a discovery and delivery split.",
+            blueprint_seed={},
+            reasoning_notes_internal="Forced by max turns.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fail_interview)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-max-turns",
+        "One developer tests the other.",
+    )
+
+    assert result.next_action == "proposal_ready"
+    assert result.session.status == "ready_to_build"
 
 
 @pytest.mark.asyncio
-async def test_build_session_workspace_marks_session_completed(monkeypatch):
-    now = datetime(2026, 4, 5, 12, 0, 0)
+async def test_process_user_message_uses_classifier_close_context_without_more_interview(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate discovery and delivery for product work.",
+        "needs_discovery": True,
+        "needs_delivery": True,
+    }
     creation_session = WorkspaceCreationSession(
-        id="session-3",
+        id="session-closure",
+        status="interviewing",
+        messages_json=[
+            workspace_creation_service._build_initial_system_message(),
+            {"id": "assistant-1", "role": "assistant", "content": "Anything else you want to clarify?"},
+        ],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-closure": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="close_context",
+            should_exit_interview=True,
+            language_hint="fr",
+        )
+
+    async def fail_interview(*args, **kwargs):
+        raise AssertionError("Interview should not run once the classifier closes context.")
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.88,
+            source_of_truth="Discovery feeds delivery.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="Je te propose de séparer discovery et delivery avant de construire le workspace.",
+            blueprint_seed={},
+            reasoning_notes_internal="User closed context.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fail_interview)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-closure",
+        "c'est tout",
+    )
+
+    assert result.next_action == "proposal_ready"
+    assert result.session.status == "ready_to_build"
+    assert result.session.blueprint_draft["conversation_state"]["interview_closed_by_user"] is True
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_returns_start_build_for_multilingual_confirmation(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "discovery_plus_delivery",
+        "confidence": 0.9,
+        "user_proposal": "Propuesta lista.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Project Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+
+    creation_session = WorkspaceCreationSession(
+        id="session-build",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-build": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="confirm_build",
+            should_trigger_build=True,
+            language_hint="mixed",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-build",
+        "Perfecto, go ahead.",
+    )
+
+    assert result.next_action == "start_build"
+    assert result.session.status == "ready_to_build"
+    assert result.session.messages[-1].content == "Perfect, I'm going to build it."
+    assert result.session.blueprint_draft["conversation_state"]["build_confirmed"] is True
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_moves_to_revision_path_when_classifier_requests_changes(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "single_execution_flow",
+        "confidence": 0.9,
+        "user_proposal": "Proposal ready.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Workspace Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-revise",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-revise": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="request_changes",
+            requires_revision=True,
+        )
+
+    async def fake_generate_interview_result(intent, transcript_messages):
+        return WorkspaceCreationInterviewResult(
+            assistant_message="Tell me what you want to change and I'll revise the structure.",
+            intent_patch={},
+            missing_info=["Tell me what you want to change."],
+            readiness="needs_more_info",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fake_generate_interview_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-revise",
+        "Change the proposal.",
+    )
+
+    assert result.next_action == "needs_revision"
+    assert result.session.status == "interviewing"
+    assert result.session.can_build is False
+    assert result.session.blueprint_draft["conversation_state"]["proposal_revision_requested"] is True
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_preserves_seed_examples_when_user_closes_context(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate Jira-like product work with starter tasks.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "needs_discovery": True,
+        "needs_delivery": True,
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-seeds",
+        status="interviewing",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-seeds": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="close_context",
+            should_exit_interview=True,
+        )
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.94,
+            source_of_truth="Keep discovery and delivery linked.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="Proposal with starter tasks.",
+            blueprint_seed={},
+            reasoning_notes_internal="Starter tasks requested earlier.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-seeds",
+        "no",
+    )
+
+    blueprint = result.session.blueprint_draft["blueprint"]
+    kanban_modules = [module for module in blueprint["modules"] if module["module_type"] == "kanban"]
+
+    assert result.session.status == "ready_to_build"
+    assert blueprint["seed_policy"]["include_example_tasks"] is True
+    assert kanban_modules
+    assert all(module["payload"]["tasks"] for module in kanban_modules)
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_disables_seed_examples_from_classifier_preference(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    creation_session = WorkspaceCreationSession(
+        id="session-no-seeds",
+        status="interviewing",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=workspace_creation_service._build_initial_creation_draft(),
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-no-seeds": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="preference_update",
+            seed_examples_preference="exclude",
+        )
+
+    async def fake_generate_interview_result(intent, transcript_messages):
+        return WorkspaceCreationInterviewResult(
+            assistant_message="I have enough context to propose the structure.",
+            intent_patch={
+                "workspace_name": "Quiet Space",
+                "workspace_goal": "Track recurring work without seeded starter tasks.",
+            },
+            missing_info=[],
+            readiness="ready_for_strategy",
+        )
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="single_execution_flow",
+            confidence=0.9,
+            source_of_truth="Keep active work aligned.",
+            structure_decisions=["Use one main execution flow."],
+            user_proposal="A simple execution workspace without starter tasks.",
+            blueprint_seed={},
+            reasoning_notes_internal="No example tasks requested.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fake_generate_interview_result)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-no-seeds",
+        "No example tasks, please.",
+    )
+
+    blueprint = result.session.blueprint_draft["blueprint"]
+    kanban_modules = [module for module in blueprint["modules"] if module["module_type"] == "kanban"]
+
+    assert result.session.status == "ready_to_build"
+    assert blueprint["seed_policy"]["include_example_tasks"] is False
+    assert all(module["payload"]["tasks"] == [] for module in kanban_modules)
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_handles_unclear_ready_state_without_build(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "single_execution_flow",
+        "confidence": 0.9,
+        "user_proposal": "Proposal ready.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Workspace Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-unclear",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-unclear": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="unclear",
+            confidence=0.31,
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-unclear",
+        "maybe",
+    )
+
+    assert result.next_action == "none"
+    assert result.session.status == "ready_to_build"
+    assert result.session.messages[-1].content.startswith("If the structure looks right")
+
+
+@pytest.mark.asyncio
+async def test_build_session_workspace_marks_button_started_build_as_confirmed(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["blueprint"] = {
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Project Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-button-build",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    built_workspace = Workspace(id="workspace-button", name="Omni", widgets=[])
+    session = _FakeSession(
+        creation_sessions={"session-button-build": creation_session},
+        workspaces={"workspace-button": built_workspace},
+    )
+
+    async def fake_build_workspace_from_blueprint(current_session, blueprint):
+        assert blueprint.workspace_name == "Omni"
+        return built_workspace
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "build_workspace_from_blueprint",
+        fake_build_workspace_from_blueprint,
+    )
+
+    result = await workspace_creation_service.build_session_workspace(session, "session-button-build")
+
+    assert result.status == "completed"
+    assert result.session.blueprint_draft["freeze_state"]["user_confirmed"] is True
+    assert result.session.blueprint_draft["conversation_state"]["build_confirmed"] is True
+
+
+@pytest.mark.asyncio
+async def test_build_session_workspace_supports_legacy_blueprint_sessions(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    creation_session = WorkspaceCreationSession(
+        id="session-legacy",
         status="ready_to_build",
         messages_json=[workspace_creation_service._build_initial_system_message()],
         blueprint_draft_json={
-            "workspace_name": "Studio Ops",
+            "workspace_name": "Legacy Space",
             "workspace_goal": "Coordinate production work.",
             "seed_policy": {
                 "include_example_tasks": False,
@@ -198,14 +764,14 @@ async def test_build_session_workspace_marks_session_completed(monkeypatch):
         created_at=now,
         updated_at=now,
     )
-    built_workspace = Workspace(id="workspace-1", name="Studio Ops", widgets=[])
+    built_workspace = Workspace(id="workspace-2", name="Legacy Space", widgets=[])
     session = _FakeSession(
-        creation_sessions={"session-3": creation_session},
-        workspaces={"workspace-1": built_workspace},
+        creation_sessions={"session-legacy": creation_session},
+        workspaces={"workspace-2": built_workspace},
     )
 
     async def fake_build_workspace_from_blueprint(current_session, blueprint):
-        assert blueprint.workspace_name == "Studio Ops"
+        assert blueprint.workspace_name == "Legacy Space"
         return built_workspace
 
     monkeypatch.setattr(
@@ -214,56 +780,9 @@ async def test_build_session_workspace_marks_session_completed(monkeypatch):
         fake_build_workspace_from_blueprint,
     )
 
-    result = await workspace_creation_service.build_session_workspace(session, "session-3")
+    result = await workspace_creation_service.build_session_workspace(session, "session-legacy")
 
     assert result.status == "completed"
-    assert result.workspace.id == "workspace-1"
-    assert result.session.status == "completed"
-    assert result.session.created_workspace_id == "workspace-1"
-
-
-@pytest.mark.asyncio
-async def test_process_user_message_infers_default_modules_from_natural_language(monkeypatch):
-    now = datetime(2026, 4, 5, 12, 0, 0)
-    creation_session = WorkspaceCreationSession(
-        id="session-4",
-        status="interviewing",
-        messages_json=[workspace_creation_service._build_initial_system_message()],
-        blueprint_draft_json=workspace_creation_service._build_initial_blueprint_draft(),
-        missing_info_json=[],
-        created_at=now,
-        updated_at=now,
-    )
-    session = _FakeSession(creation_sessions={"session-4": creation_session})
-
-    async def fake_generate_interview_result(draft, transcript_messages):
-        assert draft["workspace_name"] == "Omni"
-        assert draft["modules"]
-        return WorkspaceCreationInterviewResult(
-            assistant_message="Could you define the modules?",
-            blueprint_patch={},
-            missing_info=[],
-            readiness="needs_more_info",
-        )
-
-    monkeypatch.setattr(
-        workspace_creation_service,
-        "_generate_interview_result",
-        fake_generate_interview_result,
-    )
-
-    result = await workspace_creation_service.process_user_message(
-        session,
-        "session-4",
-        "Both. The workspace name has to be Omni. I need to organize requirements, design, repositories, development, testing and traceability for a software project like Jira.",
-    )
-
-    assert result.status == "success"
-    assert result.session.status == "ready_to_build"
-    assert result.session.can_build is True
-    assert result.session.blueprint_draft["workspace_name"] == "Omni"
-    module_types = [module["module_type"] for module in result.session.blueprint_draft["modules"]]
-    assert "kanban" in module_types
-    assert "notes" in module_types
-    assert "task_list" in module_types
-    assert "module" not in result.session.messages[-1].content.lower()
+    assert result.workspace.id == "workspace-2"
+    assert "conversation_state" in result.session.blueprint_draft
+    assert result.session.blueprint_draft["blueprint"]["workspace_name"] == "Legacy Space"
