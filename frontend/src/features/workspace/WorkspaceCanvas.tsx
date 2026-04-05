@@ -41,15 +41,19 @@ export const WorkspaceCanvas: React.FC<{
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const initialX = -(CANVAS_SIZE / 2) + 500;
   const initialY = -(CANVAS_SIZE / 2) + 400;
-  const x = useMotionValue(initialX);
-  const y = useMotionValue(initialY);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const initialViewport = activeWorkspaceId
+    ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]
+    : null;
+  const x = useMotionValue(initialViewport?.x ?? initialX);
+  const y = useMotionValue(initialViewport?.y ?? initialY);
   const scale = useMotionValue(1);
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const viewportTargetWidgetId = useWorkspaceUIStore((state) => state.viewportTargetWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
+  const setWorkspaceViewport = useWorkspaceUIStore((state) => state.setWorkspaceViewport);
   const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
-  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const widgets = useWorkspaceStore((state) => {
     if (!state.activeWorkspaceId) {
       return [];
@@ -115,6 +119,17 @@ export const WorkspaceCanvas: React.FC<{
     });
   }, [onViewportCenterChange, scale]);
 
+  const persistViewport = useCallback((workspaceId: string | null) => {
+    if (!workspaceId) {
+      return;
+    }
+
+    setWorkspaceViewport(workspaceId, {
+      x: x.get(),
+      y: y.get(),
+    });
+  }, [setWorkspaceViewport, x, y]);
+
   const stopKeyboardNavigation = useCallback(() => {
     pressedKeysRef.current.clear();
     lastKeyboardFrameRef.current = null;
@@ -171,6 +186,8 @@ export const WorkspaceCanvas: React.FC<{
   }, [reportCenter, x, y]);
 
   useEffect(() => () => {
+    persistViewport(activeWorkspaceId);
+
     if (persistZoomTimeoutRef.current) {
       clearTimeout(persistZoomTimeoutRef.current);
       persistZoomTimeoutRef.current = null;
@@ -181,7 +198,32 @@ export const WorkspaceCanvas: React.FC<{
     }
 
     stopKeyboardNavigation();
-  }, [scale, stopKeyboardNavigation]);
+  }, [activeWorkspaceId, persistViewport, scale, stopKeyboardNavigation]);
+
+  const previousWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+
+  useEffect(() => {
+    const previousWorkspaceId = previousWorkspaceIdRef.current;
+    if (previousWorkspaceId && previousWorkspaceId !== activeWorkspaceId) {
+      persistViewport(previousWorkspaceId);
+    }
+
+    previousWorkspaceIdRef.current = activeWorkspaceId;
+
+    if (!activeWorkspaceId) {
+      return;
+    }
+
+    const nextViewport = useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId];
+    const nextX = nextViewport?.x ?? initialX;
+    const nextY = nextViewport?.y ?? initialY;
+    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, scale.get());
+
+    x.set(clampedX);
+    y.set(clampedY);
+    setConstraints(bounds);
+    reportCenter(clampedX, clampedY);
+  }, [activeWorkspaceId, clampPosition, initialX, initialY, persistViewport, reportCenter, scale, x, y]);
 
   const applyZoom = useCallback((targetScale: number, clientX: number, clientY: number) => {
     const container = containerRef.current;
@@ -471,7 +513,7 @@ export const WorkspaceCanvas: React.FC<{
           backgroundImage: patternStyle.backgroundImage,
           backgroundSize: patternStyle.backgroundSize,
         }}
-        initial={{ x: initialX, y: initialY }}
+        initial={false}
         className="relative cursor-grab active:cursor-grabbing"
       >
         <WorkspaceOverlayLayerProvider zIndex={50}>

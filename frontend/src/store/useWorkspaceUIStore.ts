@@ -62,9 +62,15 @@ type FeedbackPillState = {
   message: string;
 };
 
+type WorkspaceViewport = {
+  x: number;
+  y: number;
+};
+
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
+  workspaceViewportById: Record<string, WorkspaceViewport>;
   workspaceZoom: number;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
@@ -78,6 +84,8 @@ type WorkspaceUIStore = {
   trackerActiveTaskId: string | null;
   setFocusedWidgetId: (id: string | null) => void;
   setViewportTargetWidgetId: (id: string | null) => void;
+  setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
+  clearWorkspaceViewport: (workspaceId: string) => void;
   setWorkspaceZoom: (zoom: number) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
   registerOpenedWorkspace: (workspaceId: string) => void;
@@ -102,6 +110,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
     (set) => ({
       focusedWidgetId: null,
       viewportTargetWidgetId: null,
+      workspaceViewportById: {},
       workspaceZoom: 1,
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
@@ -115,6 +124,23 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       trackerActiveTaskId: null,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
+      setWorkspaceViewport: (workspaceId, viewport) => set((state) => ({
+        workspaceViewportById: {
+          ...state.workspaceViewportById,
+          [workspaceId]: viewport,
+        },
+      })),
+      clearWorkspaceViewport: (workspaceId) => set((state) => {
+        if (!(workspaceId in state.workspaceViewportById)) {
+          return state;
+        }
+
+        const remainingViewports = { ...state.workspaceViewportById };
+        delete remainingViewports[workspaceId];
+        return {
+          workspaceViewportById: remainingViewports,
+        };
+      }),
       setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
       registerOpenedWorkspace: (workspaceId) => set((state) => ({
@@ -164,6 +190,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       name: 'taskflow-workspace-ui',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
+        workspaceViewportById: state.workspaceViewportById,
         workspaceZoom: state.workspaceZoom,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds,

@@ -118,6 +118,7 @@ La UI trabaja con:
 - El orden visual de widgets en el canvas debe seguir la interacción del usuario, no sólo el orden de creación. Al enfocar/clicar un widget, su `layout.zIndex` debe subir y persistirse en backend.
 - Ese stack de `layout.zIndex` debe mantenerse compacto dentro de cada workspace. Si un widget pasa al frente, reindexar el orden relativo a una secuencia corta (`1..n`) en vez de dejar crecer el contador sin límite.
 - El zoom del workspace es una preferencia persistente de UI. Debe sobrevivir a recargas y a cambios de foco/ventana de la app, no resetearse a `1` al desmontar el canvas.
+- El viewport del workspace también debe sobrevivir a cambios `Home <-> workspace` y restaurarse por workspace cuando el canvas se desmonta y vuelve a montarse.
 - El minimizado de widgets debe tratarse como parte del `layout` persistido del widget, no como foco efímero.
   Si un widget está minimizado, su estado vive en backend/SQLite dentro de `layout.minimized` y `layout.minimizedAt`.
   La rail de restauración debe vivir fuera del canvas escalado para no heredar el zoom del workspace.

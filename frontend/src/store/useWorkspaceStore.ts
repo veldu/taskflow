@@ -133,6 +133,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
       useInitiativeStore.getState().removeWorkspaceInitiativeCache(workspaceId);
       useCalendarStore.getState().invalidateWorkspaceCalendar(workspaceId);
+      useWorkspaceUIStore.getState().clearWorkspaceViewport(workspaceId);
       const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
       const nextActiveWorkspaceId =
         previousActiveWorkspaceId === workspaceId
