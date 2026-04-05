@@ -481,8 +481,14 @@ async def list_tasks(session: AsyncSession, board_widget_id: str) -> List[Task]:
     )
 
 
-async def _list_tasks_in_column(session: AsyncSession, workflow_id: str, column_id: str) -> List[Task]:
-    result = await session.execute(
+async def _list_tasks_in_column(
+    session: AsyncSession,
+    workflow_id: str,
+    column_id: str,
+    *,
+    exclude_task_id: Optional[str] = None,
+) -> List[Task]:
+    statement = (
         select(Task)
         .where(
             Task.workflow_id == workflow_id,
@@ -490,11 +496,26 @@ async def _list_tasks_in_column(session: AsyncSession, workflow_id: str, column_
         )
         .order_by(Task.position.asc(), Task.created_at.asc())
     )
+    if exclude_task_id:
+        statement = statement.where(Task.id != exclude_task_id)
+
+    result = await session.execute(statement)
     return list(result.scalars().all())
 
 
-async def compact_positions(session: AsyncSession, workflow_id: str, column_id: str) -> List[Task]:
-    tasks = await _list_tasks_in_column(session, workflow_id, column_id)
+async def compact_positions(
+    session: AsyncSession,
+    workflow_id: str,
+    column_id: str,
+    *,
+    exclude_task_id: Optional[str] = None,
+) -> List[Task]:
+    tasks = await _list_tasks_in_column(
+        session,
+        workflow_id,
+        column_id,
+        exclude_task_id=exclude_task_id,
+    )
     now = _utcnow()
     for index, task in enumerate(tasks):
         next_position = (index + 1) * 1000
@@ -539,11 +560,23 @@ async def _resolve_insert_position(
     workflow_id: str,
     column_id: str,
     target_index: int,
+    *,
+    exclude_task_id: Optional[str] = None,
 ) -> int:
-    tasks = await _list_tasks_in_column(session, workflow_id, column_id)
+    tasks = await _list_tasks_in_column(
+        session,
+        workflow_id,
+        column_id,
+        exclude_task_id=exclude_task_id,
+    )
     new_position = _compute_insert_position(tasks, target_index)
     if _position_collision(tasks, target_index, new_position):
-        tasks = await compact_positions(session, workflow_id, column_id)
+        tasks = await compact_positions(
+            session,
+            workflow_id,
+            column_id,
+            exclude_task_id=exclude_task_id,
+        )
         new_position = _compute_insert_position(tasks, target_index)
     return new_position
 
@@ -685,13 +718,15 @@ async def move_task(
         )
         if not can_transition:
             raise KanbanDomainError("La transición solicitada no está permitida en este workflow.")
-    task.current_state_id = target_column_id
-    task.position = await _resolve_insert_position(
+    next_position = await _resolve_insert_position(
         session=session,
         workflow_id=task.workflow_id,
         column_id=target_column_id,
         target_index=target_index,
+        exclude_task_id=task.id,
     )
+    task.current_state_id = target_column_id
+    task.position = next_position
 
     now = _utcnow()
     await sync_task_completed_field(

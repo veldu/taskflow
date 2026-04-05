@@ -107,6 +107,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const [taskDragState, setTaskDragState] = useState<KanbanTaskInteractionState | null>(null);
   const [taskDragGhostStyle, setTaskDragGhostStyle] = useState<React.CSSProperties | null>(null);
   const boardConfigRef = useRef(boardConfig);
+  const taskDragStateRef = useRef<KanbanTaskInteractionState | null>(null);
   const boardScrollContainerRef = useRef<HTMLDivElement | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workflowBuilderWidget = useWorkspaceStore((state) => {
@@ -222,12 +223,17 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   }, [boardConfig]);
 
   useEffect(() => {
+    taskDragStateRef.current = taskDragState;
+  }, [taskDragState]);
+
+  useEffect(() => {
     if (!taskDragState) {
       return;
     }
 
     const activeTaskStillVisible = kanbanTasks.some((task) => task.id === taskDragState.activeTaskId);
     if (!activeTaskStillVisible) {
+      taskDragStateRef.current = null;
       setTaskDragState(null);
       setTaskDragGhostStyle(null);
     }
@@ -577,7 +583,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
 
     clearFeedbackPill();
 
-    setTaskDragState({
+    const nextDragState: KanbanTaskInteractionState = {
       activeTaskId: payload.taskId,
       activeTask,
       sourceColumnId: payload.columnId,
@@ -591,22 +597,11 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       pointerOffsetY: payload.pointerOffsetY,
       cardWidth: payload.cardWidth,
       cardHeight: payload.cardHeight,
-    });
-    setTaskDragGhostStyle(computeDragGhostStyle({
-      activeTaskId: payload.taskId,
-      activeTask,
-      sourceColumnId: payload.columnId,
-      sourceIndex: payload.index,
-      targetColumnId: payload.columnId,
-      targetIndex: payload.index,
-      pointerId: payload.pointerId,
-      currentClientX: payload.clientX,
-      currentClientY: payload.clientY,
-      pointerOffsetX: payload.pointerOffsetX,
-      pointerOffsetY: payload.pointerOffsetY,
-      cardWidth: payload.cardWidth,
-      cardHeight: payload.cardHeight,
-    }));
+    };
+
+    taskDragStateRef.current = nextDragState;
+    setTaskDragState(nextDragState);
+    setTaskDragGhostStyle(computeDragGhostStyle(nextDragState));
   }, [clearFeedbackPill, computeDragGhostStyle, kanbanTasks]);
 
   useEffect(() => {
@@ -615,14 +610,15 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     const handlePointerMove = (event: PointerEvent) => {
-      if (event.pointerId !== taskDragState.pointerId) {
+      const currentDragState = taskDragStateRef.current;
+      if (!currentDragState || event.pointerId !== currentDragState.pointerId) {
         return;
       }
 
       event.preventDefault();
-      const target = resolveTaskDragTarget(event.clientX, event.clientY, taskDragState.activeTaskId);
+      const target = resolveTaskDragTarget(event.clientX, event.clientY, currentDragState.activeTaskId);
       setTaskDragGhostStyle(computeDragGhostStyle({
-        ...taskDragState,
+        ...currentDragState,
         currentClientX: event.clientX,
         currentClientY: event.clientY,
       }));
@@ -642,22 +638,26 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
           return current;
         }
 
-        return {
+        const nextDragState = {
           ...current,
           currentClientX: event.clientX,
           currentClientY: event.clientY,
           targetColumnId: nextTargetColumnId,
           targetIndex: nextTargetIndex,
         };
+
+        taskDragStateRef.current = nextDragState;
+        return nextDragState;
       });
     };
 
     const finishDrag = (pointerId: number) => {
-      if (pointerId !== taskDragState.pointerId) {
+      const current = taskDragStateRef.current;
+      if (!current || pointerId !== current.pointerId) {
         return;
       }
 
-      const current = taskDragState;
+      taskDragStateRef.current = null;
       setTaskDragState(null);
       setTaskDragGhostStyle(null);
 
@@ -681,7 +681,9 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     };
 
     const handlePointerCancel = (event: PointerEvent) => {
-      if (event.pointerId === taskDragState.pointerId) {
+      const current = taskDragStateRef.current;
+      if (current && event.pointerId === current.pointerId) {
+        taskDragStateRef.current = null;
         setTaskDragState(null);
         setTaskDragGhostStyle(null);
       }

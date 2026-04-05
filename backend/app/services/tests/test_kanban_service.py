@@ -380,6 +380,57 @@ async def test_move_task_syncs_completed_for_workflow_terminal():
 
 
 @pytest.mark.asyncio
+async def test_move_task_resolves_target_position_without_counting_the_same_task(monkeypatch):
+    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
+    doing = WorkflowState(id="doing", workflow_id="board-1", name="Doing", position=1, category="active")
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="board-1",
+        current_state_id="todo",
+        completed=False,
+        position=1000,
+    )
+    session = _FakeSession(task=task, states={"todo": todo, "doing": doing})
+    captured: dict[str, object] = {}
+
+    async def _fake_get_workflow_presentation(*args, **kwargs):
+        return {
+            "id": "board-1",
+            "column_order": ["todo", "doing"],
+            "columns": {
+                "todo": {"id": "todo", "title": "Todo", "color": "#64748b", "kind": "pending"},
+                "doing": {"id": "doing", "title": "Doing", "color": "#0ea5e9", "kind": "active"},
+            },
+            "completion_mode": "manual",
+        }
+
+    async def _fake_can_transition_to(*args, **kwargs):
+        return True
+
+    async def _fake_resolve_insert_position(*args, **kwargs):
+        captured["exclude_task_id"] = kwargs.get("exclude_task_id")
+        captured["target_index"] = kwargs.get("target_index")
+        return 2500
+
+    monkeypatch.setattr(kanban_service, "get_workflow_presentation", _fake_get_workflow_presentation)
+    monkeypatch.setattr(kanban_service, "can_transition_to", _fake_can_transition_to)
+    monkeypatch.setattr(kanban_service, "_resolve_insert_position", _fake_resolve_insert_position)
+
+    result = await kanban_service.move_task(
+        session,
+        task_id="task-1",
+        target_column_id="doing",
+        target_index=1,
+    )
+
+    assert captured == {"exclude_task_id": "task-1", "target_index": 1}
+    assert result.current_state_id == "doing"
+    assert result.position == 2500
+    assert session.commits == 2
+
+
+@pytest.mark.asyncio
 async def test_get_workflow_presentation_uses_implicit_board_completion_mode():
     board = Widget(
         id="board-1",
