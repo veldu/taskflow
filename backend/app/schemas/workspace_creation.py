@@ -25,6 +25,7 @@ WorkspaceCreationStrategyPattern = Literal[
 WorkspaceCreationInternalPhase = Literal["interview", "strategy_synthesis", "freeze", "build"]
 WorkspaceCreationDetailLevel = Literal["low", "medium", "high"]
 WorkspaceCreationNextAction = Literal["none", "start_build", "proposal_ready", "needs_revision"]
+WorkspaceCreationPresentationMode = Literal["question", "proposal"]
 WorkspaceCreationMessageIntent = Literal[
     "provide_context",
     "answer_followup",
@@ -37,12 +38,38 @@ WorkspaceCreationMessageIntent = Literal[
 ]
 WorkspaceCreationPreferenceDecision = Literal["include", "exclude", "unchanged"]
 WorkspaceCreationPreferenceState = Literal["include", "exclude", "unspecified"]
+WorkspaceCreationContextChipKind = Literal[
+    "workspace_goal",
+    "work_type",
+    "primary_job",
+    "friction",
+    "actor",
+    "source_of_truth",
+    "preference",
+    "archetype",
+]
+WorkspaceCreationContextPatchAction = Literal["update_chip", "remove_chip"]
 
 
 class WorkspaceCreationMessage(BaseModel):
     id: str
     role: Literal["system", "user", "assistant"]
     content: str
+
+
+class WorkspaceCreationPresentation(BaseModel):
+    mode: WorkspaceCreationPresentationMode = "question"
+    headline: str = ""
+    supporting_lines: List[str] = Field(default_factory=list)
+
+
+class WorkspaceCreationContextChip(BaseModel):
+    id: str
+    kind: WorkspaceCreationContextChipKind
+    label: str
+    value: str
+    editable: bool = True
+    removable: bool = True
 
 
 class WorkspaceSeedPolicy(BaseModel):
@@ -265,6 +292,8 @@ class WorkspaceCreationSessionRead(SQLModel):
     status: WorkspaceCreationStatus
     messages: List[WorkspaceCreationMessage]
     blueprint_draft: Dict[str, Any]
+    presentation: WorkspaceCreationPresentation = Field(default_factory=WorkspaceCreationPresentation)
+    context_chips: List[WorkspaceCreationContextChip] = Field(default_factory=list)
     missing_info: List[str]
     created_workspace_id: Optional[str] = None
     can_build: bool = False
@@ -280,6 +309,12 @@ class WorkspaceCreationSessionEnvelope(SQLModel):
 
 class WorkspaceCreationMessageRequest(BaseModel):
     content: str
+
+
+class WorkspaceCreationContextPatchRequest(BaseModel):
+    action: WorkspaceCreationContextPatchAction
+    chip_id: str
+    value: Optional[str] = None
 
 
 class WorkspaceCreationBuildRequest(BaseModel):

@@ -99,8 +99,68 @@ async def test_get_or_create_active_session_creates_initial_system_message():
     assert len(result.session.messages) == 1
     assert result.session.messages[0].role == "system"
     assert result.session.can_build is False
+    assert result.session.presentation.mode == "question"
+    assert result.session.presentation.headline == "What should this support?"
+    assert result.session.presentation.supporting_lines == ["Tell me the main outcome this workspace should support day to day."]
+    assert result.session.context_chips == []
+    assert result.session.missing_info == ["Tell me the main outcome this workspace should support day to day."]
     assert "conversation_state" in result.session.blueprint_draft
     assert session.commits == 1
+
+
+def test_infer_obvious_intent_patch_does_not_copy_workspace_goal_into_primary_job():
+    intent_patch = workspace_creation_service._infer_obvious_intent_patch(
+        current_intent={},
+        transcript_messages=[
+            {
+                "id": "user-1",
+                "role": "user",
+                "content": (
+                    "Quiero un workspace para llevar mi estudio freelance: proyectos web, "
+                    "entregas con clientes, tareas técnicas y seguimiento de facturas. "
+                    "Necesito ver qué está en curso, qué bloquea entregas y qué tengo pendiente esta semana."
+                ),
+            },
+        ],
+    )
+
+    assert intent_patch["workspace_goal"]
+    assert intent_patch["primary_job"] == ""
+
+
+def test_build_question_presentation_filters_low_signal_acknowledgements():
+    presentation = workspace_creation_service._build_question_presentation(
+        messages=[
+            workspace_creation_service.WorkspaceCreationMessage(
+                id="assistant-1",
+                role="assistant",
+                content=(
+                    "Perfecto. Perfecto. Entendido. "
+                    "How should the workspace handle client work, technical tasks and invoicing day to day?"
+                ),
+            ),
+        ],
+        missing_info=[],
+    )
+
+    assert presentation.headline == "How should it work day to day?"
+    assert presentation.supporting_lines == [
+        "How should the workspace handle client work, technical tasks and invoicing day to day?",
+    ]
+
+
+def test_build_context_chips_omits_duplicate_primary_job():
+    draft = workspace_creation_service._build_initial_creation_draft()
+    draft["intent_profile"] = {
+        **draft["intent_profile"],
+        "workspace_goal": "See what is in flight, what is blocking delivery, and what needs attention this week.",
+        "primary_job": "See what is in flight, what is blocking delivery, and what needs attention this week.",
+    }
+
+    chips = workspace_creation_service._build_context_chips(draft)
+
+    assert any(chip.id == "workspace_goal" for chip in chips)
+    assert all(chip.id != "primary_job" for chip in chips)
 
 
 @pytest.mark.asyncio
@@ -210,8 +270,72 @@ async def test_process_user_message_returns_proposal_ready_after_classified_cont
     assert result.next_action == "proposal_ready"
     assert result.session.status == "ready_to_build"
     assert result.session.can_build is True
+    assert result.session.presentation.mode == "proposal"
+    assert result.session.presentation.headline == "Discovery and delivery."
+    assert any(chip.kind == "workspace_goal" for chip in result.session.context_chips)
+    assert any(chip.kind == "archetype" for chip in result.session.context_chips)
     assert result.session.blueprint_draft["strategy_synthesis"]["archetype"] == "discovery_plus_delivery"
     assert result.session.blueprint_draft["conversation_state"]["last_user_intent"] == "provide_context"
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_generates_short_workspace_name_when_user_does_not_provide_one(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    creation_session = WorkspaceCreationSession(
+        id="session-generated-name",
+        status="interviewing",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=workspace_creation_service._build_initial_creation_draft(),
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-generated-name": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(message_intent="provide_context")
+
+    async def fake_generate_interview_result(intent, transcript_messages):
+        return WorkspaceCreationInterviewResult(
+            assistant_message="I have enough context to propose a strong structure.",
+            intent_patch={
+                "workspace_goal": "Manage product discovery and delivery with clear traceability.",
+                "work_type": "product_software",
+                "needs_discovery": True,
+                "needs_delivery": True,
+                "needs_traceability": True,
+            },
+            missing_info=[],
+            readiness="ready_for_strategy",
+        )
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="discovery_plus_delivery",
+            confidence=0.91,
+            source_of_truth="Discovery decisions should feed delivery.",
+            structure_decisions=["Separate discovery from delivery."],
+            user_proposal="I recommend separating the work into discovery and delivery before building.",
+            blueprint_seed={},
+            reasoning_notes_internal="Generated short workspace name.",
+        )
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_interview_result", fake_generate_interview_result)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-generated-name",
+        "Quiero organizar discovery y delivery con trazabilidad clara.",
+    )
+
+    assert result.status == "success"
+    assert result.next_action == "proposal_ready"
+    assert result.session.status == "ready_to_build"
+    assert result.session.can_build is True
+    assert result.session.blueprint_draft["intent_profile"]["workspace_name"] == "Product Flow"
+    assert result.session.blueprint_draft["blueprint"]["workspace_name"] == "Product Flow"
 
 
 @pytest.mark.asyncio
@@ -786,3 +910,117 @@ async def test_build_session_workspace_supports_legacy_blueprint_sessions(monkey
     assert result.workspace.id == "workspace-2"
     assert "conversation_state" in result.session.blueprint_draft
     assert result.session.blueprint_draft["blueprint"]["workspace_name"] == "Legacy Space"
+
+
+@pytest.mark.asyncio
+async def test_patch_session_context_removes_workspace_goal_and_returns_to_question_mode():
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "work_type": "product_software",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "single_execution_flow",
+        "confidence": 0.9,
+        "source_of_truth": "Keep work aligned in one place.",
+        "structure_decisions": ["Use one main execution flow."],
+        "user_proposal": "Proposal ready.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Workspace Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+
+    creation_session = WorkspaceCreationSession(
+        id="session-chip-remove",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-chip-remove": creation_session})
+
+    result = await workspace_creation_service.patch_session_context(
+        session,
+        "session-chip-remove",
+        action="remove_chip",
+        chip_id="workspace_goal",
+    )
+
+    assert result.status == "success"
+    assert result.next_action == "needs_revision"
+    assert result.session.status == "interviewing"
+    assert result.session.can_build is False
+    assert result.session.presentation.mode == "question"
+    assert result.session.presentation.headline == "What should this support?"
+    assert all(chip.id != "workspace_goal" for chip in result.session.context_chips)
+
+
+@pytest.mark.asyncio
+async def test_patch_session_context_updates_preference_chip_and_rebuilds_context():
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Omni",
+        "workspace_goal": "Coordinate product work.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+    }
+
+    creation_session = WorkspaceCreationSession(
+        id="session-chip-update",
+        status="interviewing",
+        messages_json=[
+            workspace_creation_service._build_initial_system_message(),
+            {"id": "assistant-1", "role": "assistant", "content": "What matters most in the day-to-day flow?"},
+        ],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-chip-update": creation_session})
+
+    result = await workspace_creation_service.patch_session_context(
+        session,
+        "session-chip-update",
+        action="update_chip",
+        chip_id="preference:seed_examples",
+        value="excluded",
+    )
+
+    assert result.status == "success"
+    assert result.session.blueprint_draft["intent_profile"]["seed_policy"]["include_example_tasks"] is False
+    assert any(
+        chip.id == "preference:seed_examples" and chip.value == "Excluded"
+        for chip in result.session.context_chips
+    )

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/apiClient';
 import type {
+  WorkspaceCreationContextPatchAction,
   WorkspaceCreationBuildResponse,
   WorkspaceCreationSession,
   WorkspaceCreationSessionEnvelope,
@@ -11,10 +12,12 @@ type WorkspaceCreationStore = {
   isLoadingSession: boolean;
   isSendingMessage: boolean;
   isBuildingWorkspace: boolean;
+  updatingChipId: string | null;
   error: string | null;
   lastNextAction: WorkspaceCreationSessionEnvelope['next_action'];
   ensureSession: () => Promise<WorkspaceCreationSession | null>;
   sendMessage: (content: string) => Promise<WorkspaceCreationSessionEnvelope | null>;
+  patchContextChip: (action: WorkspaceCreationContextPatchAction, chipId: string, value?: string) => Promise<WorkspaceCreationSessionEnvelope | null>;
   discardSession: () => Promise<WorkspaceCreationSession | null>;
   buildWorkspace: (confirmationMessage?: string) => Promise<WorkspaceCreationBuildResponse | null>;
   clearError: () => void;
@@ -25,6 +28,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
   isLoadingSession: false,
   isSendingMessage: false,
   isBuildingWorkspace: false,
+  updatingChipId: null,
   error: null,
   lastNextAction: 'none',
 
@@ -86,6 +90,44 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
     }
   },
 
+  patchContextChip: async (action, chipId, value) => {
+    const session = get().session;
+    if (!session) {
+      return null;
+    }
+
+    set({ updatingChipId: chipId, error: null });
+    try {
+      const data = await apiRequest<WorkspaceCreationSessionEnvelope>(
+        `/workspace_creation/sessions/${session.id}/context`,
+        {
+          method: 'PATCH',
+          body: {
+            action,
+            chip_id: chipId,
+            value,
+          },
+        },
+      );
+
+      set({
+        session: data.session,
+        updatingChipId: null,
+        lastNextAction: data.next_action,
+        error: data.status === 'error' ? data.error_message ?? 'The context chip could not be updated.' : null,
+      });
+      return data;
+    } catch (error) {
+      console.error(error);
+      set({
+        updatingChipId: null,
+        lastNextAction: 'none',
+        error: 'The context chip could not be updated.',
+      });
+      return null;
+    }
+  },
+
   discardSession: async () => {
     const session = get().session;
     if (!session) {
@@ -98,7 +140,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
         `/workspace_creation/sessions/${session.id}`,
         { method: 'DELETE' },
       );
-      set({ session: null, isLoadingSession: false, lastNextAction: 'none' });
+      set({ session: null, isLoadingSession: false, lastNextAction: 'none', updatingChipId: null });
       return await get().ensureSession();
     } catch (error) {
       console.error(error);
@@ -128,6 +170,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       set({
         session: data.session,
         isBuildingWorkspace: false,
+        updatingChipId: null,
         lastNextAction: 'none',
         error: data.status === 'failed' ? data.error_message ?? 'The workspace could not be built.' : null,
       });
@@ -136,6 +179,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       console.error(error);
       set({
         isBuildingWorkspace: false,
+        updatingChipId: null,
         lastNextAction: 'none',
         error: 'The workspace could not be built.',
       });

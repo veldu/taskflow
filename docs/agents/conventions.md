@@ -103,6 +103,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - La entrevista de `Create With AI` debe actuar como consultor y no preguntar al usuario cómo resolver problemas ya declarados
   como trazabilidad, orden, claridad o handoffs.
   Si el brief ya es rico, debe proponer pronto.
+- El nombre del workspace no debe bloquear la propuesta ni el build-ready state.
+  Si el usuario no da un nombre explícito, backend debe generar uno corto y razonable a partir del contexto.
 - `Create With AI` tiene un límite conversacional explícito:
   como máximo dos follow-ups antes de forzar propuesta estructural en backend.
 - El arquetipo organizativo pertenece a la `Strategy Layer`, no al builder.
@@ -111,6 +113,14 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   deben resolverse en backend mediante clasificación de intención, no con listas de frases en frontend.
 - Si `Create With AI` necesita reaccionar a un mensaje del usuario, frontend debe leer `next_action` devuelto por backend
   y no reinterpretar el texto por su cuenta.
+- Si `Create With AI` necesita mostrar una pregunta central, una propuesta resumida o un banco de contexto editable,
+  esa capa también debe venir estructurada desde backend (`presentation`, `context_chips`).
+  Frontend no debe deducir chips ni proposal copy parseando mensajes libres.
+- La síntesis visible de `Create With AI` debe filtrar muletillas conversacionales y evitar duplicar la misma señal
+  entre `headline`, `supporting_lines` y `context_chips`.
+  Si backend no tiene una señal distinta y fiable, debe omitirla en lugar de rellenarla con una copia del objetivo.
+- Si el usuario edita o elimina una chip de contexto en `Create With AI`, esa mutación debe ir por un endpoint backend
+  específico de contexto de sesión y devolver la sesión ya recalculada.
 - Si la síntesis estratégica no tiene suficiente certeza para un arquetipo fuerte,
   el fallback actual es `single_execution_flow`.
 - Si un cambio altera el borrador persistido de `WorkspaceCreationSession`, mantener compatibilidad con sesiones legacy normalizándolas en memoria siempre que sea posible.

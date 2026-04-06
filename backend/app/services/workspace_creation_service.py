@@ -3,6 +3,7 @@ import logging
 import re
 import uuid
 from datetime import datetime
+from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,10 +13,12 @@ from app.db.models import WorkspaceCreationSession
 from app.schemas.workspace_creation import (
     WorkspaceCreationBlueprint,
     WorkspaceCreationBuildResponse,
+    WorkspaceCreationContextChip,
     WorkspaceCreationInterviewResult,
     WorkspaceCreationLayeredDraft,
     WorkspaceCreationMessage,
     WorkspaceCreationMessageIntentResult,
+    WorkspaceCreationPresentation,
     WorkspaceCreationSessionEnvelope,
     WorkspaceCreationSessionRead,
     WorkspaceCreationStrategyResult,
@@ -42,6 +45,15 @@ SUPPORTED_STRATEGY_PATTERNS = {
     "client_pipeline",
 }
 FALLBACK_STRATEGY_PATTERN = "single_execution_flow"
+WORK_TYPE_LABELS = {
+    "product_software": "Product software",
+    "client_pipeline": "Client pipeline",
+}
+ARCHETYPE_LABELS = {
+    "discovery_plus_delivery": "Discovery + delivery",
+    "single_execution_flow": "Single execution flow",
+    "client_pipeline": "Client pipeline",
+}
 
 
 def _utcnow() -> datetime:
@@ -66,6 +78,124 @@ def _sanitize_string_list(values: Any) -> List[str]:
     if not isinstance(values, list):
         return []
     return _unique_strings([_normalize_text(value) for value in values if isinstance(value, str)])
+
+
+def _normalize_text_key(value: Any) -> str:
+    clean_value = _normalize_text(value).lower()
+    if not clean_value:
+        return ""
+    return re.sub(r"[^a-z0-9]+", " ", clean_value).strip()
+
+
+def _text_is_substantially_similar(left: Any, right: Any) -> bool:
+    left_key = _normalize_text_key(left)
+    right_key = _normalize_text_key(right)
+    if not left_key or not right_key:
+        return False
+    if left_key == right_key:
+        return True
+    if min(len(left_key), len(right_key)) >= 20 and (left_key in right_key or right_key in left_key):
+        return True
+    return SequenceMatcher(None, left_key, right_key).ratio() >= 0.86
+
+
+def _looks_like_low_signal_chip_value(value: Any) -> bool:
+    clean_value = _normalize_text(value)
+    if not clean_value:
+        return True
+    if len(clean_value) > 90:
+        return True
+    if clean_value.count(",") >= 2:
+        return True
+    return False
+
+
+LOW_SIGNAL_ACKNOWLEDGEMENTS = {
+    "ok",
+    "okay",
+    "vale",
+    "bien",
+    "perfect",
+    "perfecto",
+    "entendido",
+    "understood",
+    "got it",
+    "sounds good",
+    "de acuerdo",
+}
+
+
+def _is_low_signal_sentence(sentence: Any) -> bool:
+    clean_sentence = _normalize_text(sentence)
+    if not clean_sentence:
+        return True
+
+    sentence_key = _normalize_text_key(clean_sentence)
+    if not sentence_key:
+        return True
+    if sentence_key in LOW_SIGNAL_ACKNOWLEDGEMENTS:
+        return True
+    if len(sentence_key.split()) <= 4 and sentence_key.startswith(("perfecto", "entendido", "got it", "sounds good", "de acuerdo")):
+        return True
+    if sentence_key in {"lets do it", "vamos a ello", "vamos con eso"}:
+        return True
+    return False
+
+
+def _curate_supporting_lines(
+    values: List[str],
+    limit: int,
+    avoid: Optional[List[str]] = None,
+) -> List[str]:
+    curated: List[str] = []
+    avoid_values = avoid or []
+    for value in values:
+        clean_value = _normalize_text(value)
+        if not clean_value or _is_low_signal_sentence(clean_value):
+            continue
+        if any(_text_is_substantially_similar(clean_value, existing) for existing in curated):
+            continue
+        if any(_text_is_substantially_similar(clean_value, blocked) for blocked in avoid_values):
+            continue
+        curated.append(clean_value)
+        if len(curated) >= limit:
+            break
+    return curated
+
+
+def _pick_generated_workspace_name(intent: Dict[str, Any]) -> str:
+    goal_text = " ".join(filter(None, [
+        _normalize_text(intent.get("workspace_goal")),
+        _normalize_text(intent.get("primary_job")),
+    ])).lower()
+    work_type = _normalize_text(intent.get("work_type")).lower().replace(" ", "_")
+
+    if not goal_text and not work_type and not bool(intent.get("needs_discovery")) and not bool(intent.get("needs_delivery")):
+        return ""
+
+    if work_type == "client_pipeline":
+        return "Client Flow"
+    if "support" in goal_text:
+        return "Support Desk"
+    if "market" in goal_text or "campaign" in goal_text or "content" in goal_text:
+        return "Marketing Hub"
+    if "sale" in goal_text or "lead" in goal_text or "pipeline" in goal_text:
+        return "Sales Flow"
+    if "freelance" in goal_text or "client" in goal_text:
+        return "Client Desk"
+    if "design" in goal_text:
+        return "Design Flow"
+    if "operation" in goal_text or re.search(r"\bops\b", goal_text):
+        return "Ops Desk"
+    if "product" in goal_text or "software" in goal_text or (
+        bool(intent.get("needs_discovery")) and bool(intent.get("needs_delivery"))
+    ):
+        return "Product Flow"
+    if "time" in goal_text or "focus" in goal_text:
+        return "Focus Hub"
+    if goal_text:
+        return "Work Hub"
+    return ""
 
 
 def _normalize_seed_policy(raw_seed_policy: Any) -> Dict[str, bool]:
@@ -107,6 +237,308 @@ def _build_initial_system_message() -> Dict[str, str]:
     }
 
 
+def _humanize_token(value: str) -> str:
+    return " ".join(part.capitalize() for part in value.replace("-", " ").replace("_", " ").split())
+
+
+def _format_work_type_label(work_type: str) -> str:
+    clean_work_type = _normalize_text(work_type).lower().replace(" ", "_")
+    if not clean_work_type:
+        return ""
+    return WORK_TYPE_LABELS.get(clean_work_type, _humanize_token(clean_work_type))
+
+
+def _format_archetype_label(archetype: str) -> str:
+    clean_archetype = _normalize_text(archetype).lower().replace(" ", "_")
+    if not clean_archetype:
+        return ""
+    return ARCHETYPE_LABELS.get(clean_archetype, _humanize_token(clean_archetype))
+
+
+def _normalize_work_type_chip_value(value: Any) -> str:
+    clean_value = _normalize_text(value)
+    if not clean_value:
+        return ""
+    return clean_value.lower().replace("-", " ").replace(" ", "_")
+
+
+def _normalize_archetype_chip_value(value: Any) -> Optional[str]:
+    clean_value = _normalize_text(value).lower().replace("-", " ").replace("_", " ")
+    if not clean_value:
+        return None
+
+    normalized_value = clean_value.replace(" ", "_")
+    if normalized_value in SUPPORTED_STRATEGY_PATTERNS:
+        return normalized_value
+    if "discovery" in clean_value and "delivery" in clean_value:
+        return "discovery_plus_delivery"
+    if "client" in clean_value and "pipeline" in clean_value:
+        return "client_pipeline"
+    if "single" in clean_value and ("execution" in clean_value or "flow" in clean_value):
+        return "single_execution_flow"
+    return None
+
+
+def _append_context_chip(
+    chips: List[WorkspaceCreationContextChip],
+    chip_id: str,
+    kind: str,
+    label: str,
+    value: str,
+    editable: bool = True,
+    removable: bool = True,
+) -> None:
+    clean_value = _normalize_text(value)
+    if not clean_value:
+        return
+    chips.append(WorkspaceCreationContextChip(
+        id=chip_id,
+        kind=kind,
+        label=label,
+        value=clean_value,
+        editable=editable,
+        removable=removable,
+    ))
+
+
+def _build_context_chips(draft: Dict[str, Any]) -> List[WorkspaceCreationContextChip]:
+    intent = draft.get("intent_profile", {})
+    strategy = draft.get("strategy_synthesis", {})
+    conversation_state = draft.get("conversation_state", {})
+    preference_flags = conversation_state.get("preference_flags", {})
+    seed_policy = intent.get("seed_policy", _normalize_seed_policy({}))
+    chips: List[WorkspaceCreationContextChip] = []
+
+    _append_context_chip(
+        chips,
+        "workspace_goal",
+        "workspace_goal",
+        "Outcome",
+        intent.get("workspace_goal", ""),
+    )
+    _append_context_chip(
+        chips,
+        "work_type",
+        "work_type",
+        "Work type",
+        _format_work_type_label(intent.get("work_type", "")),
+    )
+    primary_job = intent.get("primary_job", "")
+    workspace_goal = intent.get("workspace_goal", "")
+    if (
+        primary_job
+        and not _text_is_substantially_similar(primary_job, workspace_goal)
+        and not _looks_like_low_signal_chip_value(primary_job)
+    ):
+        _append_context_chip(
+            chips,
+            "primary_job",
+            "primary_job",
+            "Role",
+            primary_job,
+        )
+
+    for index, friction in enumerate(intent.get("frictions", [])):
+        _append_context_chip(
+            chips,
+            "friction:%s" % index,
+            "friction",
+            "Friction",
+            friction,
+        )
+
+    for index, actor in enumerate(intent.get("actors", [])):
+        _append_context_chip(
+            chips,
+            "actor:%s" % index,
+            "actor",
+            "Actor",
+            actor,
+        )
+
+    source_of_truth = strategy.get("source_of_truth") or intent.get("source_of_truth", "")
+    _append_context_chip(
+        chips,
+        "source_of_truth",
+        "source_of_truth",
+        "Source of truth",
+        source_of_truth,
+    )
+
+    if preference_flags.get("seed_examples") != "unspecified" or not seed_policy.get("include_example_tasks", True):
+        _append_context_chip(
+            chips,
+            "preference:seed_examples",
+            "preference",
+            "Starter tasks",
+            "Included" if seed_policy.get("include_example_tasks", True) else "Excluded",
+        )
+
+    if preference_flags.get("guidance_notes") != "unspecified" or not seed_policy.get("include_guidance_notes", True):
+        _append_context_chip(
+            chips,
+            "preference:guidance_notes",
+            "preference",
+            "Guidance notes",
+            "Included" if seed_policy.get("include_guidance_notes", True) else "Excluded",
+        )
+
+    _append_context_chip(
+        chips,
+        "archetype",
+        "archetype",
+        "Structure",
+        _format_archetype_label(strategy.get("archetype", "") or ""),
+    )
+
+    return chips
+
+
+def _get_last_assistant_message(messages: List[WorkspaceCreationMessage]) -> str:
+    for message in reversed(messages):
+        if message.role != "assistant":
+            continue
+        clean_content = _normalize_text(message.content)
+        if clean_content and not _contains_internal_terms(clean_content):
+            return clean_content
+    return ""
+
+
+def _split_text_into_sentences(text: str) -> List[str]:
+    clean_text = _normalize_text(text)
+    if not clean_text:
+        return []
+    parts = re.split(r'(?<=[.!?])\s+', clean_text)
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _summarize_text_for_supporting_lines(text: str, limit: int = 2) -> List[str]:
+    sentences = _curate_supporting_lines(_split_text_into_sentences(text), limit=limit)
+    if sentences:
+        return sentences
+    clean_text = _normalize_text(text)
+    if clean_text and not _is_low_signal_sentence(clean_text):
+        return [clean_text]
+    return []
+
+
+def _build_compact_question_headline(sentence: str) -> str:
+    clean_sentence = _normalize_text(sentence)
+    lowered = clean_sentence.lower()
+    if not clean_sentence:
+        return ""
+    if "day to day" in lowered or "daily" in lowered:
+        return "How should it work day to day?"
+    if lowered.startswith("how should the workspace") or lowered.startswith("how should this workspace"):
+        return "How should it work?"
+    if lowered.startswith("what matters most"):
+        return "What matters most?"
+    if lowered.startswith("where should"):
+        return "Where should it live?"
+    if lowered.startswith("who needs"):
+        return "Who needs to use it?"
+    return ""
+
+
+def _build_short_question_headline(
+    assistant_message: str,
+    missing_info: List[str],
+) -> str:
+    primary_missing = missing_info[0].lower() if missing_info else ""
+    if "main outcome" in primary_missing or "goal" in primary_missing:
+        return "What should this support?"
+    if "change" in primary_missing:
+        return "What should I change?"
+    if "organized day to day" in primary_missing or "flow" in primary_missing:
+        return "How should it flow?"
+
+    clean_message = _normalize_text(assistant_message)
+    if clean_message:
+        first_sentence = _curate_supporting_lines(_split_text_into_sentences(clean_message), limit=1)
+        if first_sentence:
+            if len(first_sentence[0]) <= 80:
+                return first_sentence[0]
+            compact_headline = _build_compact_question_headline(first_sentence[0])
+            if compact_headline:
+                return compact_headline
+
+    return "Tell me a bit more."
+
+
+def _build_question_presentation(
+    messages: List[WorkspaceCreationMessage],
+    missing_info: List[str],
+) -> WorkspaceCreationPresentation:
+    assistant_message = _get_last_assistant_message(messages)
+    has_user_message = any(message.role == "user" for message in messages)
+    if not assistant_message and not has_user_message and not missing_info:
+        headline = "What are we organizing?"
+        supporting_lines = ["Describe the kind of work this workspace should support."]
+    else:
+        headline = _build_short_question_headline(assistant_message, missing_info)
+        supporting_lines = _summarize_text_for_supporting_lines(assistant_message, limit=2)
+        supporting_lines.extend(_sanitize_missing_info_for_ui(missing_info))
+        supporting_lines = _curate_supporting_lines(supporting_lines, limit=3, avoid=[headline])
+
+        if not supporting_lines and missing_info:
+            supporting_lines = _curate_supporting_lines(_sanitize_missing_info_for_ui(missing_info), limit=2, avoid=[headline])
+
+    return WorkspaceCreationPresentation(
+        mode="question",
+        headline=headline,
+        supporting_lines=supporting_lines,
+    )
+
+
+def _build_proposal_headline(archetype: str, intent: Dict[str, Any]) -> str:
+    if archetype == "discovery_plus_delivery":
+        return "Discovery and delivery."
+    if archetype == "client_pipeline":
+        return "A clear client pipeline."
+    return "One execution flow."
+
+
+def _build_proposal_presentation(draft: Dict[str, Any]) -> WorkspaceCreationPresentation:
+    intent = draft.get("intent_profile", {})
+    strategy = draft.get("strategy_synthesis", {})
+    archetype = strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN
+
+    supporting_lines = _summarize_text_for_supporting_lines(strategy.get("user_proposal", ""), limit=2)
+    supporting_lines.extend(_sanitize_string_list(strategy.get("structure_decisions"))[:3])
+    if not supporting_lines:
+        supporting_lines = _default_structure_decisions(archetype, intent)[:3]
+    if not supporting_lines:
+        source_of_truth = strategy.get("source_of_truth") or intent.get("source_of_truth") or _default_source_of_truth(intent)
+        supporting_lines = [source_of_truth] if source_of_truth else []
+    supporting_lines = _curate_supporting_lines(supporting_lines, limit=4, avoid=[_build_proposal_headline(archetype, intent)])
+
+    return WorkspaceCreationPresentation(
+        mode="proposal",
+        headline=_build_proposal_headline(archetype, intent),
+        supporting_lines=supporting_lines,
+    )
+
+
+def _build_session_presentation(
+    session_status: str,
+    draft: Dict[str, Any],
+    messages: List[WorkspaceCreationMessage],
+    missing_info: List[str],
+) -> WorkspaceCreationPresentation:
+    freeze_state = draft.get("freeze_state", {})
+    strategy = draft.get("strategy_synthesis", {})
+    if (
+        session_status in {"ready_to_build", "completed", "building"}
+        or (
+            freeze_state.get("proposal_ready")
+            and freeze_state.get("validated")
+            and strategy.get("archetype")
+        )
+    ):
+        return _build_proposal_presentation(draft)
+    return _build_question_presentation(messages, missing_info)
+
+
 def _serialize_messages(raw_messages: Any) -> List[WorkspaceCreationMessage]:
     if not isinstance(raw_messages, list):
         return []
@@ -128,13 +560,17 @@ def _make_session_read(session_record: WorkspaceCreationSession) -> WorkspaceCre
         if isinstance(item, str) and item.strip()
     ]
     can_build = session_record.status == "ready_to_build" and len(missing_info) == 0
+    normalized_draft = _normalize_creation_draft(
+        session_record.blueprint_draft_json or _build_initial_creation_draft()
+    )
+    messages = _serialize_messages(session_record.messages_json)
     return WorkspaceCreationSessionRead(
         id=str(session_record.id),
         status=session_record.status,
-        messages=_serialize_messages(session_record.messages_json),
-        blueprint_draft=_normalize_creation_draft(
-            session_record.blueprint_draft_json or _build_initial_creation_draft()
-        ),
+        messages=messages,
+        blueprint_draft=normalized_draft,
+        presentation=_build_session_presentation(session_record.status, normalized_draft, messages, missing_info),
+        context_chips=_build_context_chips(normalized_draft),
         missing_info=missing_info,
         created_workspace_id=session_record.created_workspace_id,
         can_build=can_build,
@@ -264,6 +700,24 @@ def _infer_workspace_goal_from_text(text: str) -> str:
     return cleaned[:260].strip()
 
 
+def _infer_primary_job_from_text(text: str) -> str:
+    cleaned = _normalize_text(text)
+    if not cleaned:
+        return ""
+
+    patterns = [
+        r"(?:i am|i'm|soy|trabajo como)\s+([^,.!?:;]{3,80})",
+        r"(?:for|para)\s+my\s+role\s+as\s+([^,.!?:;]{3,80})",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, cleaned, flags=re.IGNORECASE)
+        if match:
+            candidate = _normalize_text(match.group(1))
+            if candidate and not _looks_like_low_signal_chip_value(candidate):
+                return candidate
+    return ""
+
+
 def _infer_obvious_intent_patch(
     current_intent: Dict[str, Any],
     transcript_messages: List[Dict[str, str]],
@@ -285,7 +739,7 @@ def _infer_obvious_intent_patch(
     return {
         "workspace_name": current_intent.get("workspace_name") or _extract_workspace_name_from_text(user_text),
         "workspace_goal": current_intent.get("workspace_goal") or _infer_workspace_goal_from_text(user_text),
-        "primary_job": current_intent.get("primary_job") or _infer_workspace_goal_from_text(user_text),
+        "primary_job": current_intent.get("primary_job") or _infer_primary_job_from_text(user_text),
         "work_type": inferred_work_type,
         "needs_discovery": needs_discovery,
         "needs_delivery": needs_delivery,
@@ -296,11 +750,25 @@ def _infer_obvious_intent_patch(
 def _normalize_intent_profile(raw_intent: Any) -> Dict[str, Any]:
     intent = raw_intent if isinstance(raw_intent, dict) else {}
     normalized_seed_policy = _normalize_seed_policy(intent.get("seed_policy"))
+    workspace_goal = _normalize_text(intent.get("workspace_goal"))
+    primary_job = _normalize_text(intent.get("primary_job"))
+    work_type = _normalize_text(intent.get("work_type"))
+    workspace_name = _normalize_text(intent.get("workspace_name"))
+
+    if not workspace_name:
+        workspace_name = _pick_generated_workspace_name({
+            "workspace_goal": workspace_goal,
+            "primary_job": primary_job,
+            "work_type": work_type,
+            "needs_discovery": bool(intent.get("needs_discovery", False)),
+            "needs_delivery": bool(intent.get("needs_delivery", False)),
+        })
+
     return {
-        "workspace_name": _normalize_text(intent.get("workspace_name")),
-        "workspace_goal": _normalize_text(intent.get("workspace_goal")),
-        "work_type": _normalize_text(intent.get("work_type")),
-        "primary_job": _normalize_text(intent.get("primary_job")),
+        "workspace_name": workspace_name,
+        "workspace_goal": workspace_goal,
+        "work_type": work_type,
+        "primary_job": primary_job,
         "frictions": _sanitize_string_list(intent.get("frictions")),
         "actors": _sanitize_string_list(intent.get("actors")),
         "phases": _sanitize_string_list(intent.get("phases")),
@@ -486,8 +954,6 @@ def _normalize_creation_draft(raw_draft: Any) -> Dict[str, Any]:
 
 def _collect_intent_missing_info(intent: Dict[str, Any]) -> List[str]:
     missing: List[str] = []
-    if not intent.get("workspace_name"):
-        missing.append("Tell me what you want to call this workspace.")
     if not intent.get("workspace_goal"):
         missing.append("Tell me the main outcome this workspace should support day to day.")
     return missing
@@ -495,8 +961,6 @@ def _collect_intent_missing_info(intent: Dict[str, Any]) -> List[str]:
 
 def _collect_blueprint_blocking_missing_info(draft: Dict[str, Any]) -> List[str]:
     missing: List[str] = []
-    if not draft.get("workspace_name"):
-        missing.append("Tell me what you want to call this workspace.")
     if not draft.get("workspace_goal"):
         missing.append("Tell me the main outcome this workspace should support day to day.")
 
@@ -521,7 +985,7 @@ def _collect_blueprint_blocking_missing_info(draft: Dict[str, Any]) -> List[str]
 
 
 def _intent_has_strategy_minimum(intent: Dict[str, Any]) -> bool:
-    return bool(intent.get("workspace_name")) and bool(intent.get("workspace_goal"))
+    return bool(intent.get("workspace_goal"))
 
 
 def _count_user_turns(transcript_messages: List[Dict[str, str]]) -> int:
@@ -1034,6 +1498,197 @@ def _finalize_strategy_result(
     return strategy
 
 
+def _infer_strategy_pattern(intent: Dict[str, Any]) -> str:
+    if intent.get("work_type") == "client_pipeline":
+        return "client_pipeline"
+    if intent.get("needs_discovery") and intent.get("needs_delivery"):
+        return "discovery_plus_delivery"
+    return FALLBACK_STRATEGY_PATTERN
+
+
+def _synthesize_strategy_from_draft(
+    intent: Dict[str, Any],
+    strategy: Dict[str, Any],
+) -> Dict[str, Any]:
+    normalized_strategy = _normalize_strategy_synthesis(strategy)
+    archetype = normalized_strategy.get("archetype") or _infer_strategy_pattern(intent)
+    raw_strategy = WorkspaceCreationStrategyResult(
+        archetype=archetype,
+        confidence=max(_clamp_confidence(normalized_strategy.get("confidence")), 0.72),
+        source_of_truth=normalized_strategy.get("source_of_truth") or intent.get("source_of_truth") or "",
+        structure_decisions=normalized_strategy.get("structure_decisions") or _default_structure_decisions(archetype, intent),
+        user_proposal=normalized_strategy.get("user_proposal") or "",
+        blueprint_seed=normalized_strategy.get("blueprint_seed") or {},
+        reasoning_notes_internal=normalized_strategy.get("strategic_rationale_internal") or "",
+    )
+    return _finalize_strategy_result(raw_strategy, intent)
+
+
+def _parse_preference_chip_value(value: Any) -> Optional[bool]:
+    clean_value = _normalize_text(value).lower()
+    if not clean_value:
+        return None
+    if clean_value in {"include", "included", "yes", "on", "true"}:
+        return True
+    if clean_value in {"exclude", "excluded", "no", "off", "false"}:
+        return False
+    return None
+
+
+def _parse_indexed_chip_id(chip_id: str, prefix: str) -> Optional[int]:
+    if not chip_id.startswith(prefix + ":"):
+        return None
+    try:
+        return int(chip_id.split(":", 1)[1])
+    except (TypeError, ValueError):
+        return None
+
+
+def _apply_context_patch_to_draft(
+    draft: Dict[str, Any],
+    action: str,
+    chip_id: str,
+    value: Optional[str],
+) -> Dict[str, Any]:
+    next_draft = _normalize_creation_draft(draft)
+    intent = dict(next_draft.get("intent_profile", {}))
+    strategy = dict(next_draft.get("strategy_synthesis", {}))
+    conversation_state = dict(next_draft.get("conversation_state", {}))
+    preference_flags = dict(conversation_state.get("preference_flags", {}))
+    seed_policy = dict(intent.get("seed_policy", _normalize_seed_policy({})))
+
+    def _require_value() -> str:
+        clean_value = _normalize_text(value)
+        if not clean_value:
+            raise ValueError("Write a value before updating this context chip.")
+        return clean_value
+
+    if chip_id == "workspace_goal":
+        intent["workspace_goal"] = "" if action == "remove_chip" else _require_value()
+    elif chip_id == "work_type":
+        intent["work_type"] = "" if action == "remove_chip" else _normalize_work_type_chip_value(_require_value())
+    elif chip_id == "primary_job":
+        intent["primary_job"] = "" if action == "remove_chip" else _require_value()
+    elif chip_id == "source_of_truth":
+        next_value = "" if action == "remove_chip" else _require_value()
+        intent["source_of_truth"] = next_value
+        strategy["source_of_truth"] = next_value
+    elif chip_id == "archetype":
+        if action == "remove_chip":
+            strategy["archetype"] = None
+        else:
+            next_archetype = _normalize_archetype_chip_value(_require_value())
+            if next_archetype is None:
+                raise ValueError("Choose a valid structure for this workspace.")
+            strategy["archetype"] = next_archetype
+        strategy["structure_decisions"] = []
+        strategy["user_proposal"] = ""
+    elif chip_id == "preference:seed_examples":
+        if action == "remove_chip":
+            seed_policy["include_example_tasks"] = True
+            preference_flags["seed_examples"] = "unspecified"
+        else:
+            preference_value = _parse_preference_chip_value(_require_value())
+            if preference_value is None:
+                raise ValueError("Use included or excluded for starter tasks.")
+            seed_policy["include_example_tasks"] = preference_value
+            preference_flags["seed_examples"] = "include" if preference_value else "exclude"
+    elif chip_id == "preference:guidance_notes":
+        if action == "remove_chip":
+            seed_policy["include_guidance_notes"] = True
+            preference_flags["guidance_notes"] = "unspecified"
+        else:
+            preference_value = _parse_preference_chip_value(_require_value())
+            if preference_value is None:
+                raise ValueError("Use included or excluded for guidance notes.")
+            seed_policy["include_guidance_notes"] = preference_value
+            preference_flags["guidance_notes"] = "include" if preference_value else "exclude"
+    else:
+        friction_index = _parse_indexed_chip_id(chip_id, "friction")
+        actor_index = _parse_indexed_chip_id(chip_id, "actor")
+
+        if friction_index is not None:
+            frictions = list(intent.get("frictions", []))
+            if friction_index >= len(frictions):
+                raise ValueError("That context chip no longer exists.")
+            if action == "remove_chip":
+                del frictions[friction_index]
+            else:
+                frictions[friction_index] = _require_value()
+            intent["frictions"] = _sanitize_string_list(frictions)
+        elif actor_index is not None:
+            actors = list(intent.get("actors", []))
+            if actor_index >= len(actors):
+                raise ValueError("That context chip no longer exists.")
+            if action == "remove_chip":
+                del actors[actor_index]
+            else:
+                actors[actor_index] = _require_value()
+            intent["actors"] = _sanitize_string_list(actors)
+        else:
+            raise ValueError("That context chip is not supported.")
+
+    intent["seed_policy"] = _normalize_seed_policy(seed_policy)
+    conversation_state["preference_flags"] = preference_flags
+    next_draft["intent_profile"] = _normalize_intent_profile(intent)
+    next_draft["strategy_synthesis"] = _normalize_strategy_synthesis(strategy)
+    next_draft["conversation_state"] = _normalize_conversation_state(conversation_state)
+    return next_draft
+
+
+def _recalculate_session_draft_after_context_patch(
+    draft: Dict[str, Any],
+    current_status: str,
+) -> Tuple[Dict[str, Any], str, str, List[str]]:
+    next_draft = _normalize_creation_draft(draft)
+    intent = next_draft.get("intent_profile", {})
+    prior_conversation_state = next_draft.get("conversation_state", {})
+    prior_freeze_state = next_draft.get("freeze_state", {})
+    missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(intent))
+    next_status = "interviewing"
+    next_action = "none"
+
+    if _intent_has_strategy_minimum(intent):
+        strategy = _synthesize_strategy_from_draft(intent, next_draft.get("strategy_synthesis", {}))
+        blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
+            intent,
+            strategy,
+            prior_freeze_state,
+        )
+        next_draft["strategy_synthesis"] = strategy
+        next_draft["blueprint"] = blueprint
+        next_draft["freeze_state"] = freeze_state
+
+        if not blocking_missing_info and freeze_state.get("proposal_ready") and freeze_state.get("validated"):
+            next_status = "ready_to_build"
+            next_action = "proposal_ready"
+            missing_info = []
+        else:
+            next_status = "interviewing"
+            next_action = "needs_revision" if current_status == "ready_to_build" else "none"
+            missing_info = blocking_missing_info
+    else:
+        next_draft["strategy_synthesis"] = _normalize_strategy_synthesis({})
+        next_draft["blueprint"] = _build_empty_blueprint(intent.get("seed_policy"))
+        next_draft["freeze_state"] = _normalize_freeze_state({
+            "proposal_ready": False,
+            "defaults_applied": False,
+            "validated": False,
+            "user_confirmed": False,
+            "phase": "interview",
+        })
+        next_action = "needs_revision" if current_status == "ready_to_build" else "none"
+
+    next_draft["conversation_state"] = _normalize_conversation_state({
+        **prior_conversation_state,
+        "proposal_revision_requested": bool(prior_conversation_state.get("proposal_revision_requested", False)) or current_status == "ready_to_build",
+        "build_confirmed": False,
+        "last_next_action": next_action,
+    })
+
+    return next_draft, next_status, next_action, missing_info
+
+
 def _freeze_blueprint(
     intent: Dict[str, Any],
     strategy: Dict[str, Any],
@@ -1269,7 +1924,6 @@ async def get_or_create_active_session(
             messages_json=[_build_initial_system_message()],
             blueprint_draft_json=_build_initial_creation_draft(),
             missing_info_json=[
-                "Tell me what you want to call this workspace.",
                 "Tell me the main outcome this workspace should support day to day.",
             ],
             created_at=now,
@@ -1298,6 +1952,54 @@ async def discard_session(
     return WorkspaceCreationSessionEnvelope(
         status="success",
         session=_make_session_read(session_record),
+    )
+
+
+async def patch_session_context(
+    session: AsyncSession,
+    session_id: str,
+    action: str,
+    chip_id: str,
+    value: Optional[str] = None,
+) -> WorkspaceCreationSessionEnvelope:
+    session_record = await _get_session_or_raise(session, session_id)
+    if session_record.status in {"completed", "discarded", "building"}:
+        return WorkspaceCreationSessionEnvelope(
+            status="error",
+            session=_make_session_read(session_record),
+            error_message="This workspace creation session cannot be edited right now.",
+        )
+
+    try:
+        patched_draft = _apply_context_patch_to_draft(
+            session_record.blueprint_draft_json or _build_initial_creation_draft(),
+            action=action,
+            chip_id=chip_id,
+            value=value,
+        )
+        next_draft, next_status, next_action, missing_info = _recalculate_session_draft_after_context_patch(
+            patched_draft,
+            session_record.status,
+        )
+    except ValueError as exc:
+        return WorkspaceCreationSessionEnvelope(
+            status="error",
+            session=_make_session_read(session_record),
+            error_message=str(exc),
+        )
+
+    session_record.blueprint_draft_json = next_draft
+    session_record.missing_info_json = [] if next_status == "ready_to_build" else missing_info
+    session_record.status = next_status
+    session_record.updated_at = _utcnow()
+    session.add(session_record)
+    await session.commit()
+    await session.refresh(session_record)
+
+    return WorkspaceCreationSessionEnvelope(
+        status="success",
+        session=_make_session_read(session_record),
+        next_action=next_action,
     )
 
 

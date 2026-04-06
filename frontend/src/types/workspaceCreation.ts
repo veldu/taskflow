@@ -14,10 +14,37 @@ export type WorkspaceCreationNextAction =
   | 'proposal_ready'
   | 'needs_revision';
 
+export type WorkspaceCreationPresentationMode = 'question' | 'proposal';
+export type WorkspaceCreationContextChipKind =
+  | 'workspace_goal'
+  | 'work_type'
+  | 'primary_job'
+  | 'friction'
+  | 'actor'
+  | 'source_of_truth'
+  | 'preference'
+  | 'archetype';
+export type WorkspaceCreationContextPatchAction = 'update_chip' | 'remove_chip';
+
 export interface WorkspaceCreationMessage {
   id: string;
   role: 'system' | 'user' | 'assistant';
   content: string;
+}
+
+export interface WorkspaceCreationPresentation {
+  mode: WorkspaceCreationPresentationMode;
+  headline: string;
+  supporting_lines: string[];
+}
+
+export interface WorkspaceCreationContextChip {
+  id: string;
+  kind: WorkspaceCreationContextChipKind;
+  label: string;
+  value: string;
+  editable: boolean;
+  removable: boolean;
 }
 
 export interface WorkspaceCreationSession {
@@ -25,6 +52,8 @@ export interface WorkspaceCreationSession {
   status: WorkspaceCreationStatus;
   messages: WorkspaceCreationMessage[];
   blueprint_draft: Record<string, unknown>;
+  presentation: WorkspaceCreationPresentation;
+  context_chips: WorkspaceCreationContextChip[];
   missing_info: string[];
   created_workspace_id: string | null;
   can_build: boolean;

@@ -7,6 +7,7 @@ from app.db.database import get_session
 from app.schemas.workspace_creation import (
     WorkspaceCreationBuildResponse,
     WorkspaceCreationBuildRequest,
+    WorkspaceCreationContextPatchRequest,
     WorkspaceCreationMessageRequest,
     WorkspaceCreationSessionEnvelope,
 )
@@ -32,6 +33,21 @@ async def post_workspace_creation_message(
         session,
         session_id,
         request.content,
+    )
+
+
+@router.patch("/sessions/{session_id}/context", response_model=WorkspaceCreationSessionEnvelope)
+async def patch_workspace_creation_context(
+    session_id: str,
+    request: WorkspaceCreationContextPatchRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    return await workspace_creation_service.patch_session_context(
+        session,
+        session_id,
+        action=request.action,
+        chip_id=request.chip_id,
+        value=request.value,
     )
 
 

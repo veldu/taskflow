@@ -1,41 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, LoaderCircle, RotateCcw, SendHorizontal } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  ArrowUp,
+  LoaderCircle,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react';
+import { LiquidContainer } from '../../components/ui/LiquidContainer';
 import { useWorkspaceCreationStore } from '../../store/useWorkspaceCreationStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
-import type { WorkspaceCreationMessage } from '../../types/workspaceCreation';
 import type { Workspace } from '../../types/workspace';
 
 const surfaceStyles = {
   panel: {
-    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.62)',
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.52)',
     borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
-    boxShadow: '0 10px 28px -18px rgba(15,23,42,0.18)',
+    boxShadow: '0 12px 36px -24px rgba(15,23,42,0.24)',
   },
   panelStrong: {
-    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)',
+    background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.7)',
     borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.84)',
+    boxShadow: '0 16px 40px -28px rgba(15,23,42,0.28)',
+  },
+  chip: {
+    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.14)',
+    borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.22)',
+    color: 'var(--text-primary)',
   },
   accentButton: {
-    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.78)',
+    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.82)',
     borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.92)',
     color: 'var(--accent-foreground)',
-    boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.42)',
+    boxShadow: '0 16px 28px -20px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.88)',
   },
 } as const;
+
+const normalizeLineKey = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 
 interface CreateWithAIViewProps {
   onBack: () => void;
   onWorkspaceCreated: (workspaceId: string) => void;
 }
-
-const messageWidthClassByRole: Record<WorkspaceCreationMessage['role'], string> = {
-  system: 'max-w-[720px]',
-  assistant: 'max-w-[720px]',
-  user: 'max-w-[620px]',
-};
-
-const getMessageAuthorLabel = (role: WorkspaceCreationMessage['role']) =>
-  role === 'user' ? 'You' : 'TaskFlow AI';
 
 const getInitialFocusWidgetId = (workspace: Workspace | null | undefined): string | null => {
   const widgets = workspace?.widgets ?? [];
@@ -55,14 +65,69 @@ const getInitialFocusWidgetId = (workspace: Workspace | null | undefined): strin
     })[0]?.id ?? null;
 };
 
+const ThinkingPresentation = () => (
+  <motion.div
+    key="thinking-presentation"
+    initial={{ opacity: 0, y: 26, filter: 'blur(14px)' }}
+    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+    exit={{ opacity: 0, y: -26, filter: 'blur(14px)' }}
+    transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+    className="flex w-full flex-col items-center text-center"
+  >
+    <div className="mb-5 flex items-center gap-2">
+      {[0, 1, 2].map((dotIndex) => (
+        <motion.span
+          key={dotIndex}
+          className="h-2.5 w-2.5 rounded-full bg-[var(--text-primary)]/80"
+          animate={{ y: [0, -9, 0], opacity: [0.24, 1, 0.24], scale: [0.88, 1.12, 0.88], filter: ['blur(0px)', 'blur(0.35px)', 'blur(0px)'] }}
+          transition={{
+            duration: 1.12,
+            repeat: Infinity,
+            ease: [0.4, 0, 0.2, 1],
+            delay: dotIndex * 0.14,
+          }}
+        />
+      ))}
+    </div>
+
+    <motion.h1
+      className="mt-7 max-w-[820px] font-black leading-[1.05] tracking-[-0.06em] text-[var(--text-primary)]"
+      style={{ fontSize: 'clamp(1.9rem, 4vw, 3.35rem)' }}
+      animate={{ opacity: [0.48, 1, 0.48], filter: ['blur(3.5px)', 'blur(0px)', 'blur(3.5px)'], scale: [0.994, 1, 0.994] }}
+      transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      Shaping the next version of your workspace...
+    </motion.h1>
+
+    <div className="mt-5 flex w-full max-w-[520px] flex-col gap-2">
+      {[0, 1, 2].map((lineIndex) => (
+        <motion.div
+          key={lineIndex}
+          className="h-[10px] rounded-full bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)]"
+          animate={{ opacity: [0.16, 0.42, 0.16], scaleX: [0.978, 1, 0.978], filter: ['blur(0.75px)', 'blur(0px)', 'blur(0.75px)'] }}
+          transition={{
+            duration: 1.55,
+            repeat: Infinity,
+            ease: 'easeInOut',
+            delay: lineIndex * 0.16,
+          }}
+          style={{
+            width: lineIndex === 1 ? '88%' : lineIndex === 2 ? '72%' : '100%',
+            transformOrigin: 'center',
+          }}
+        />
+      ))}
+    </div>
+  </motion.div>
+);
+
 export const CreateWithAIView = ({
   onBack,
   onWorkspaceCreated,
 }: CreateWithAIViewProps) => {
   const uiBuildConfirmationMessage = 'Create the workspace now.';
   const [draftMessage, setDraftMessage] = useState('');
-  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
-  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const session = useWorkspaceCreationStore((state) => state.session);
   const isLoadingSession = useWorkspaceCreationStore((state) => state.isLoadingSession);
@@ -79,34 +144,38 @@ export const CreateWithAIView = ({
     void ensureSession();
   }, [ensureSession]);
 
-  const userMessageCount = useMemo(
-    () => session?.messages.filter((message) => message.role === 'user').length ?? 0,
-    [session?.messages],
-  );
-
-  const renderedMessages = useMemo(() => {
-    const messages = [...(session?.messages ?? [])];
-    if (pendingMessage) {
-      messages.push({
-        id: 'pending-user-message',
-        role: 'user',
-        content: pendingMessage,
-      });
+  useEffect(() => {
+    if (!isLoadingSession && !isSendingMessage && !isBuildingWorkspace) {
+      inputRef.current?.focus();
     }
-    return messages;
-  }, [pendingMessage, session?.messages]);
+  }, [isBuildingWorkspace, isLoadingSession, isSendingMessage, session?.id, session?.presentation.headline]);
 
   useEffect(() => {
-    const chatViewport = chatScrollRef.current;
-    if (!chatViewport) {
-      return;
+    if (draftMessage === '' && inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
+  }, [draftMessage]);
+
+  const visibleContextLines = useMemo(() => {
+    const chips = session?.context_chips ?? [];
+    const lines: string[] = [];
+    const seen = new Set<string>();
+
+    for (const chip of chips) {
+      const line = `${chip.label}: ${chip.value}`.trim();
+      const valueKey = normalizeLineKey(chip.value);
+      if (!line || !valueKey || seen.has(valueKey)) {
+        continue;
+      }
+      seen.add(valueKey);
+      lines.push(line);
+      if (lines.length >= 6) {
+        break;
+      }
     }
 
-    chatViewport.scrollTo({
-      top: chatViewport.scrollHeight,
-      behavior: 'smooth',
-    });
-  }, [isLoadingSession, isSendingMessage, pendingMessage, renderedMessages.length]);
+    return lines;
+  }, [session?.context_chips]);
 
   const completeWorkspaceBuild = async (confirmationMessage?: string) => {
     const result = await buildWorkspace(confirmationMessage);
@@ -119,25 +188,36 @@ export const CreateWithAIView = ({
     }
   };
 
-  const handleSendMessage = async () => {
-    const content = draftMessage.trim();
-    if (!content || isSendingMessage) {
+  const handleTextareaChange = (value: string) => {
+    setDraftMessage(value);
+    if (!inputRef.current) {
       return;
     }
 
-    setPendingMessage(content);
+    inputRef.current.style.height = 'auto';
+    inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 72)}px`;
+  };
+
+  const handleSendMessage = async () => {
+    const content = draftMessage.trim();
+    if (!content || isSendingMessage || isBuildingWorkspace) {
+      return;
+    }
+
     setDraftMessage('');
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto';
+    }
+
     const response = await sendMessage(content);
     if (!response) {
       setDraftMessage(content);
-      setPendingMessage(null);
       return;
     }
 
     if (response.next_action === 'start_build') {
       await completeWorkspaceBuild();
     }
-    setPendingMessage(null);
   };
 
   const handleCreateWorkspace = async () => {
@@ -148,37 +228,39 @@ export const CreateWithAIView = ({
     await completeWorkspaceBuild(uiBuildConfirmationMessage);
   };
 
-  const buildStatusMessage = userMessageCount === 0 && isSendingMessage
-    ? 'Preparing the local model for the first AI exchange...'
-    : isSendingMessage
-      ? 'Thinking through the workspace plan...'
-      : 'Building your workspace from the agreed plan...';
-
-  const showThinkingBubble = isSendingMessage && !!session;
+  const buildStatusMessage = isSendingMessage
+    ? 'TaskFlow is shaping the next version of the workspace.'
+    : isBuildingWorkspace
+      ? 'TaskFlow is materializing the workspace structure now.'
+      : session?.can_build
+        ? 'The structure is ready. Create it now or refine it through the spotlight.'
+        : 'Write naturally. TaskFlow will capture the signal and shape the workspace around it.';
+  const isSendDisabled = !draftMessage.trim() || isLoadingSession || isSendingMessage || isBuildingWorkspace;
 
   if (isBuildingWorkspace || session?.status === 'building') {
     return (
       <div className="pointer-events-auto h-full overflow-hidden px-4 pb-4 pt-[68px] md:px-6 md:pb-6 md:pt-[76px] lg:px-8 lg:pt-[84px]">
         <div className="mx-auto flex h-full w-full max-w-[960px] items-center justify-center">
-          <div
-            className="flex w-full max-w-[620px] flex-col items-center gap-5 rounded-[28px] border px-8 py-10 text-center"
+          <LiquidContainer
+            className="w-full max-w-[620px] rounded-[32px] border px-8 py-10"
+            contentClassName="flex flex-col items-center gap-5 text-center"
             style={surfaceStyles.panel}
           >
             <div
-              className="flex h-14 w-14 items-center justify-center rounded-[18px] border"
+              className="flex h-16 w-16 items-center justify-center rounded-[20px] border"
               style={surfaceStyles.panelStrong}
             >
-              <LoaderCircle className="animate-spin text-[var(--text-primary)]" size={24} />
+              <LoaderCircle className="animate-spin text-[var(--text-primary)]" size={26} />
             </div>
             <div>
-              <h2 className="text-[26px] font-black tracking-[-0.04em] text-[var(--text-primary)]">
+              <h2 className="text-[28px] font-black tracking-[-0.05em] text-[var(--text-primary)]">
                 Building your workspace
               </h2>
               <p className="mt-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
-                The plan is locked. TaskFlow is now creating the structure, configuring the modules and seeding the initial content.
+                The plan is frozen. TaskFlow is creating the structure, seeding the initial surfaces and opening the workspace.
               </p>
             </div>
-          </div>
+          </LiquidContainer>
         </div>
       </div>
     );
@@ -186,171 +268,196 @@ export const CreateWithAIView = ({
 
   return (
     <div className="pointer-events-auto h-full overflow-hidden px-4 pb-4 pt-[68px] md:px-6 md:pb-6 md:pt-[76px] lg:px-8 lg:pt-[84px]">
-      <div className="mx-auto flex h-full w-full max-w-[1080px] flex-col gap-5 overflow-hidden">
-        <header className="shrink-0 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex items-center gap-3">
-              <h1
-                className="font-black leading-none tracking-[-0.06em] text-[var(--text-primary)]"
-                style={{ fontSize: 'clamp(2.2rem, 3.5vw, 3.2rem)' }}
-              >
-                Create With AI
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)] hover:scale-[1.02]"
-              style={surfaceStyles.panel}
-            >
-              <ArrowLeft size={14} />
-              Back
-            </button>
-            <button
-              type="button"
-              onClick={() => void discardSession()}
-              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)] hover:scale-[1.02]"
-              style={surfaceStyles.panel}
-            >
-              <RotateCcw size={14} />
-              Start Over
-            </button>
-          </div>
-        </header>
-
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border px-4 py-5 md:px-6"
-            style={surfaceStyles.panel}
-          >
-            <div
-              ref={chatScrollRef}
-              className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
-            >
-              {isLoadingSession && !session ? (
-                <div className="flex items-center gap-3 rounded-[22px] border px-4 py-4 text-[14px] text-[var(--text-secondary)]" style={surfaceStyles.panelStrong}>
-                  <LoaderCircle className="animate-spin" size={16} />
-                  Opening the AI setup session...
-                </div>
-              ) : null}
-
-              {renderedMessages.map((message) => {
-                const isUser = message.role === 'user';
-                return (
-                  <div
-                    key={message.id}
-                    className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <article
-                      className={`${messageWidthClassByRole[message.role]} rounded-[24px] border px-4 py-3 md:px-5 md:py-4`}
-                      style={message.role === 'user' ? surfaceStyles.panelStrong : surfaceStyles.panel}
-                    >
-                      <div className="mb-1 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                        {getMessageAuthorLabel(message.role)}
-                      </div>
-                      <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text-primary)]">
-                        {message.content}
-                      </p>
-                    </article>
-                  </div>
-                );
-              })}
-
-              {showThinkingBubble ? (
-                <div className="flex justify-start">
-                  <article
-                    className="max-w-[380px] rounded-[24px] border px-4 py-3 md:px-5 md:py-4"
-                    style={surfaceStyles.panel}
-                  >
-                    <div className="mb-2 text-[10px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                      TaskFlow AI
-                    </div>
-                    <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-secondary)]">
-                      <span>Thinking</span>
-                      <span className="flex items-center gap-1">
-                        {[0, 1, 2].map((dotIndex) => (
-                          <span
-                            key={dotIndex}
-                            className="h-2 w-2 rounded-full bg-[var(--text-secondary)] animate-pulse"
-                            style={{
-                              animationDelay: `${dotIndex * 180}ms`,
-                              animationDuration: '1.1s',
-                            }}
-                          />
-                        ))}
-                      </span>
-                    </div>
-                  </article>
-                </div>
-              ) : null}
-
-              {!isLoadingSession && !session?.messages.length ? (
-                <div className="rounded-[22px] border px-4 py-4 text-[14px] text-[var(--text-secondary)]" style={surfaceStyles.panelStrong}>
-                  The conversation is still loading.
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="mt-4 shrink-0 flex flex-col gap-3">
-            {error ? (
-              <div
-                className="rounded-[18px] border px-4 py-3 text-[13px] font-medium text-[var(--text-primary)]"
+      <div className="relative mx-auto flex h-full w-full max-w-[1120px] rounded-[36px] px-1">
+        <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[36px]">
+          <header className="z-10 flex shrink-0 items-center justify-between gap-3 px-3 pb-4 pt-1">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)]"
                 style={surfaceStyles.panel}
               >
-                {error}
+                <ArrowLeft size={14} />
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => void discardSession()}
+                className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold text-[var(--text-secondary)] transition-all hover:text-[var(--text-primary)]"
+                style={surfaceStyles.panel}
+              >
+                <RotateCcw size={14} />
+                Start over
+              </button>
+            </div>
+          </header>
+
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2">
+            <div className="relative z-0 flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 overflow-y-auto px-1">
+                <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center pt-6">
+                  <div className="min-h-[88px] w-full">
+                    <AnimatePresence initial={false}>
+                      {visibleContextLines.length ? (
+                        <motion.div
+                          key={`context-lines-${session?.updated_at ?? 'empty'}`}
+                          initial={{ opacity: 0, y: -8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          className="flex flex-col items-center gap-1 text-center"
+                        >
+                          {visibleContextLines.map((line, index) => (
+                            <p
+                              key={`${line}-${index}`}
+                              className="text-[12px] leading-relaxed text-[var(--text-secondary)]"
+                            >
+                              {line}
+                            </p>
+                          ))}
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  </div>
+
+                  <div className="mt-6 flex w-full flex-col items-center pb-16">
+                    {isLoadingSession && !session ? (
+                      <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex items-center gap-3 rounded-full border px-5 py-3 text-[13px] font-medium text-[var(--text-secondary)]"
+                        style={surfaceStyles.panel}
+                      >
+                        <LoaderCircle className="animate-spin" size={14} />
+                        Opening the workspace design session...
+                      </motion.div>
+                    ) : (
+                      <AnimatePresence mode="wait">
+                        {isSendingMessage ? (
+                          <ThinkingPresentation />
+                        ) : (
+                          <motion.div
+                            key={`${session?.presentation.mode ?? 'question'}-${session?.presentation.headline ?? 'loading'}`}
+                            initial={{ opacity: 0, y: 26, filter: 'blur(18px)' }}
+                            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                            exit={{ opacity: 0, y: -26, filter: 'blur(18px)' }}
+                            transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+                            className="flex w-full flex-col items-center text-center"
+                          >
+                            {session?.presentation.mode === 'proposal' ? (
+                              <div
+                                className="mb-5 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold"
+                                style={surfaceStyles.chip}
+                              >
+                                <Sparkles size={14} />
+                                Proposal ready
+                              </div>
+                            ) : null}
+
+                            <h1
+                              className="max-w-[760px] font-black leading-[1.08] tracking-[-0.05em] text-[var(--text-primary)]"
+                              style={{ fontSize: 'clamp(1.45rem, 2.6vw, 2.2rem)' }}
+                            >
+                              {session?.presentation.headline ?? 'What kind of work are we organizing in this workspace?'}
+                            </h1>
+
+                            {session?.presentation.supporting_lines?.length ? (
+                              <div className="mt-5 flex max-w-[760px] flex-col gap-3">
+                                {session.presentation.supporting_lines.map((line, index) => (
+                                  <p
+                                    key={`${line}-${index}`}
+                                    className="text-[15px] leading-[1.65] text-[var(--text-secondary)]"
+                                  >
+                                    {line}
+                                  </p>
+                                ))}
+                              </div>
+                            ) : null}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    )}
+                  </div>
+                </div>
               </div>
-            ) : null}
 
-            <div
-              className="rounded-[28px] border px-4 py-4 md:px-5"
-              style={surfaceStyles.panelStrong}
-            >
-              <div className="flex flex-col gap-3">
-                <textarea
-                  value={draftMessage}
-                  onChange={(event) => setDraftMessage(event.target.value)}
-                  placeholder="Describe the workspace you need, the kind of work you manage, or answer the latest question..."
-                  className="min-h-[92px] max-h-[160px] w-full resize-none bg-transparent text-[14px] leading-relaxed text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
-                  disabled={isLoadingSession || isSendingMessage || isBuildingWorkspace}
-                />
+              <div className="relative z-20 flex w-full shrink-0 flex-col items-center pt-4">
+                {error ? (
+                  <div
+                    className="mb-4 w-full max-w-2xl rounded-[20px] border px-4 py-3 text-[13px] font-medium text-[var(--text-primary)]"
+                    style={surfaceStyles.panel}
+                  >
+                    {error}
+                  </div>
+                ) : null}
 
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="flex w-full max-w-2xl items-end gap-3">
+                  {/** Keep the spotlight visually aligned with the main app command bar. */}
+                  <LiquidContainer
+                    className="flex min-h-[44px] h-auto w-full flex-shrink-0 rounded-[22px] shadow-lg"
+                    contentClassName="flex h-full w-full items-center gap-3 px-5 py-[12px]"
+                    style={surfaceStyles.panel}
+                  >
+                    {isSendingMessage ? (
+                      <div className="flex items-center justify-center text-[var(--text-secondary)]">
+                        <LoaderCircle size={14} strokeWidth={2.4} className="animate-spin" />
+                      </div>
+                    ) : null}
+
+                    <textarea
+                      ref={inputRef}
+                      rows={1}
+                      value={draftMessage}
+                      onChange={(event) => handleTextareaChange(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                          event.preventDefault();
+                          void handleSendMessage();
+                        }
+                      }}
+                      placeholder="Describe the work, answer the prompt, or refine the proposal..."
+                      className="w-full resize-none overflow-y-auto border-none bg-transparent text-[14px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] focus:ring-0"
+                      disabled={isLoadingSession || isSendingMessage || isBuildingWorkspace}
+                      style={{ height: '20px', lineHeight: '20px' }}
+                    />
+                  </LiquidContainer>
+
+                  <LiquidContainer
+                    as="button"
+                    onClick={isSendDisabled ? undefined : () => void handleSendMessage()}
+                    isInteractive={!isSendDisabled}
+                    aria-disabled={isSendDisabled}
+                    aria-label="Send message"
+                    className={`flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-[22px] text-[var(--text-primary)] shadow-lg ${isSendDisabled ? 'pointer-events-none opacity-55' : ''}`}
+                    style={surfaceStyles.panel}
+                  >
+                    <ArrowUp size={18} strokeWidth={2.5} className="group-hover:translate-y-[-2px] transition-transform duration-300" />
+                  </LiquidContainer>
+                </div>
+
+                <div className="mt-4 flex min-h-[48px] w-full max-w-2xl flex-col items-center justify-center gap-3 text-center">
                   <p className="text-[12px] text-[var(--text-secondary)]">
-                    {isSendingMessage || isBuildingWorkspace
-                      ? buildStatusMessage
-                      : session?.can_build
-                        ? 'The plan is ready. Create the workspace now or ask for changes in chat.'
-                        : 'The AI will keep asking until the first workspace version is clear enough to build.'}
+                    {buildStatusMessage}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <AnimatePresence initial={false}>
                     {session?.can_build ? (
-                      <button
+                      <motion.button
+                        key="build-workspace"
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 8 }}
                         type="button"
                         onClick={() => void handleCreateWorkspace()}
                         disabled={isLoadingSession || isSendingMessage || isBuildingWorkspace}
-                        className="inline-flex items-center justify-center rounded-full border px-4 py-2 text-[13px] font-semibold transition-all hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-55"
+                        className="inline-flex items-center justify-center gap-2 rounded-full border px-5 py-3 text-[13px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-55"
                         style={surfaceStyles.accentButton}
                       >
+                        <Sparkles size={14} />
                         Create Workspace
-                      </button>
+                      </motion.button>
                     ) : null}
-
-                    <button
-                      type="button"
-                      onClick={() => void handleSendMessage()}
-                      disabled={!draftMessage.trim() || isLoadingSession || isSendingMessage || isBuildingWorkspace}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold text-[var(--text-primary)] transition-all disabled:cursor-not-allowed disabled:opacity-55"
-                      style={surfaceStyles.panel}
-                    >
-                      {isSendingMessage ? <LoaderCircle className="animate-spin" size={14} /> : <SendHorizontal size={14} />}
-                      Send
-                    </button>
-                  </div>
+                  </AnimatePresence>
                 </div>
               </div>
             </div>

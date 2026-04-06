@@ -88,6 +88,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
   [`backend/app/api/task_types.py`](../../backend/app/api/task_types.py)
 - IA/spotlight:
   [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
+- Create With AI:
+  [`backend/app/api/workspace_creation.py`](../../backend/app/api/workspace_creation.py)
 
 ## Regla clave de mutación
 
