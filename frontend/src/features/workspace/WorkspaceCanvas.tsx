@@ -47,7 +47,7 @@ export const WorkspaceCanvas: React.FC<{
     : null;
   const x = useMotionValue(initialViewport?.x ?? initialX);
   const y = useMotionValue(initialViewport?.y ?? initialY);
-  const scale = useMotionValue(1);
+  const scale = useMotionValue(clampWorkspaceZoom(useWorkspaceUIStore.getState().workspaceZoom));
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const viewportTargetWidgetId = useWorkspaceUIStore((state) => state.viewportTargetWidgetId);
