@@ -2,8 +2,8 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
+from app.llm import LLMModelRole, llm_service
 from app.schemas.workspace_creation import WorkspaceCreationMessageIntentResult
-from app.engine.mlx_engine import get_create_model_path, get_spotlight_model_path
 
 logger = logging.getLogger(__name__)
 
@@ -98,8 +98,6 @@ async def classify_workspace_creation_user_intent(
     last_assistant_message: Optional[str],
     state_summary: Dict[str, Any],
 ) -> WorkspaceCreationMessageIntentResult:
-    from app.engine.mlx_engine import engine
-
     messages = [{
         "role": "system",
         "content": _build_classifier_prompt(
@@ -111,13 +109,14 @@ async def classify_workspace_creation_user_intent(
     }]
 
     try:
-        response_text = await engine.generate_response_with_fallback(
+        response = await llm_service.generate_with_fallback(
             messages,
             max_tokens=256,
             temperature=0.05,
-            primary_model_path=get_create_model_path(),
-            fallback_model_path=get_spotlight_model_path(),
+            primary_role=LLMModelRole.CREATE,
+            fallback_role=LLMModelRole.SPOTLIGHT,
         )
+        response_text = response.text
         return _parse_classifier_result(response_text)
     except Exception as exc:
         logger.warning("Workspace creation intent classification failed: %s", exc)
@@ -126,11 +125,12 @@ async def classify_workspace_creation_user_intent(
             "role": "user",
             "content": _build_retry_message(str(exc)),
         })
-        response_text = await engine.generate_response_with_fallback(
+        response = await llm_service.generate_with_fallback(
             retry_messages,
             max_tokens=256,
             temperature=0.0,
-            primary_model_path=get_create_model_path(),
-            fallback_model_path=get_spotlight_model_path(),
+            primary_role=LLMModelRole.CREATE,
+            fallback_role=LLMModelRole.SPOTLIGHT,
         )
+        response_text = response.text
         return _parse_classifier_result(response_text)

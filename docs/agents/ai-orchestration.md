@@ -1,11 +1,17 @@
 # AI Orchestration
 
-Guía para tocar el flujo de IA local sin romper el contrato actual.
+Guía para tocar el flujo de IA sin romper el contrato actual.
 
 ## Componentes principales
 
-- Registry MLX por `model_path`:
-  [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
+- Capa LLM neutral por rol:
+  [`backend/app/llm/service.py`](../../backend/app/llm/service.py)
+- Tipos y resultados LLM:
+  [`backend/app/llm/types.py`](../../backend/app/llm/types.py)
+- Protocolo de proveedor:
+  [`backend/app/llm/provider.py`](../../backend/app/llm/provider.py)
+- Adaptador MLX por defecto:
+  [`backend/app/llm/providers/mlx.py`](../../backend/app/llm/providers/mlx.py)
 - Flujo spotlight sobre workspace existente:
 - Prompts:
   [`backend/app/engine/prompts.py`](../../backend/app/engine/prompts.py)
@@ -32,7 +38,7 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 1. El frontend envía un prompt, el workspace activo y opcionalmente un widget enfocado.
 2. El backend recupera un historial corto de `ChatHistory`.
 3. El orquestador construye el system prompt con contexto de widgets y schema de tools.
-4. MLX genera texto.
+4. La capa LLM resuelve el proveedor/modelo para el rol `spotlight` y genera texto.
 5. El backend valida la salida como lista de tool calls.
 6. Si falla la validación, hay un reintento de self-correction.
 7. Se ejecutan mutaciones seguras contra la base de datos.
@@ -50,8 +56,8 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
    Además tiene límite duro de entrevista: como máximo dos follow-ups; al tercer turno del usuario debe pasar a propuesta.
 4. Antes de decidir el flujo conversacional, el backend clasifica el último mensaje del usuario con una capa dedicada de intención.
    Esa clasificación decide confirmación de build, cierre de entrevista, petición de cambios y preferencias semilla.
-   `Create With AI` intenta usar el modelo `14B` dedicado y, si ese modelo falla al cargar o inferir,
-   cae automáticamente al modelo de spotlight para no bloquear la sesión.
+   `Create With AI` intenta usar el rol `create` y, si esa ruta falla, cae automáticamente al rol `spotlight`
+   para no bloquear la sesión.
 5. Si hay suficiente contexto, la capa `Strategy Synthesis` corre de forma interna y elige uno de ocho arquetipos:
    `software_product`, `discovery_plus_delivery`, `client_pipeline`, `content_creation`, `operations_sop`, `research_project`, `personal_productivity`, `single_execution_flow`.
    El arquetipo se elige por reglas de mapeo ordenadas (primero match gana).
@@ -96,14 +102,20 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 
 ## Reglas que ya existen en código
 
-- La inferencia bloqueante se aísla con `asyncio.to_thread()`.
-- El engine mantiene un registry por `model_path`, pero solo permite un modelo residente a la vez.
+- La interfaz LLM interna ya es asíncrona, devuelve `LLMResult` estructurado y reserva `stream()` para providers cloud.
+- El provider MLX actual sigue aislando la inferencia bloqueante con `asyncio.to_thread()`.
+- El adaptador MLX mantiene un registry por `model_name`, pero solo permite un modelo residente a la vez.
   Antes de cargar otro, descarga el anterior.
-- `Create With AI` libera explícitamente el `14B` al terminar cada request para no dejarlo residente en máquinas locales modestas.
-- El spotlight usa `TASKFLOW_MLX_SPOTLIGHT_MODEL` y `Create With AI` usa `TASKFLOW_MLX_CREATE_MODEL`.
-  Defaults actuales:
-  spotlight = `mlx-community/Qwen2.5-7B-Instruct-4bit`
-  create = `mlx-community/Qwen2.5-14B-Instruct-4bit`
+- `Create With AI` libera explícitamente el modelo `create` al terminar cada request para no dejarlo residente en máquinas locales modestas.
+- El core ya no debe hablar en términos de `model_path`, sino de roles lógicos: `spotlight` y `create`.
+- Configuración vigente del provider/modelos:
+  `TASKFLOW_LLM_PROVIDER`
+  `TASKFLOW_LLM_SPOTLIGHT_MODEL`
+  `TASKFLOW_LLM_CREATE_MODEL`
+  Compat legacy temporal:
+  `TASKFLOW_MLX_SPOTLIGHT_MODEL`
+  `TASKFLOW_MLX_CREATE_MODEL`
+  `TASKFLOW_MLX_MODEL`
 - `Create With AI` usa tres prompts IA internos separados del spotlight:
   entrevista (`temperature=0.2`), síntesis estratégica (`temperature=0.15`) y Blueprint Enricher (`temperature=0.35, max_tokens=3072`).
 - El Blueprint Enricher ya no envía un schema global único:

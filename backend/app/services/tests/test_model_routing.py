@@ -1,8 +1,10 @@
 import pytest
 
-from app.engine.mlx_engine import MLXEngineRegistry, get_create_model_path, get_spotlight_model_path
 from app.features import workspace_creation as workspace_creation_service
 from app.features.orchestrator.service import AIOrchestrator
+from app.llm import LLMModelRole, llm_service
+from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
+from app.llm.types import LLMGenerationOptions, LLMRequest, LLMResult, LLMStreamChunk
 
 
 class _FakeResidentEngine:
@@ -18,96 +20,121 @@ class _FakeResidentEngine:
         self.model = None
         self.tokenizer = None
 
-    async def generate_response(self, prompt, max_tokens=512, temperature=0.1):
+    async def generate(self, request):
         self.generate_calls += 1
         self.model = object()
         self.tokenizer = object()
-        return self.model_path
+        return LLMResult(text=self.model_path)
 
 
 @pytest.mark.asyncio
-async def test_generate_response_with_fallback_uses_spotlight_after_create_failure(monkeypatch):
-    registry = MLXEngineRegistry()
+async def test_llm_service_generate_with_fallback_uses_spotlight_after_create_failure(monkeypatch):
     calls = []
 
-    async def fake_generate_response(prompt, max_tokens=512, temperature=0.1, model_path=None):
-        calls.append(model_path)
-        if model_path == "create-14b":
+    async def fake_generate(messages, *, role, max_tokens=512, temperature=0.1):
+        calls.append(role)
+        if role == LLMModelRole.CREATE:
             raise RuntimeError("load failed")
-        return "ok"
+        return LLMResult(text="ok")
 
-    monkeypatch.setattr(registry, "generate_response", fake_generate_response)
+    monkeypatch.setattr(llm_service, "generate", fake_generate)
 
-    response = await registry.generate_response_with_fallback(
+    response = await llm_service.generate_with_fallback(
         [{"role": "system", "content": "hi"}],
         max_tokens=64,
         temperature=0.0,
-        primary_model_path="create-14b",
-        fallback_model_path="spotlight-7b",
+        primary_role=LLMModelRole.CREATE,
+        fallback_role=LLMModelRole.SPOTLIGHT,
     )
 
-    assert response == "ok"
-    assert calls == ["create-14b", "spotlight-7b"]
+    assert response.text == "ok"
+    assert calls == [LLMModelRole.CREATE, LLMModelRole.SPOTLIGHT]
 
 
 @pytest.mark.asyncio
-async def test_generate_response_enforces_single_resident_model(monkeypatch):
-    registry = MLXEngineRegistry()
+async def test_mlx_provider_enforces_single_resident_model(monkeypatch):
+    provider = MLXProvider()
     spotlight_engine = _FakeResidentEngine("spotlight-7b", loaded=True)
     create_engine = _FakeResidentEngine("create-14b", loaded=False)
-    registry._engines = {
+    provider._engines = {
         "spotlight-7b": spotlight_engine,
         "create-14b": create_engine,
     }
 
-    async def fake_get_engine(model_path=None):
-        return registry._engines[model_path]
+    async def fake_get_engine(model_name):
+        return provider._engines[model_name]
 
-    monkeypatch.setattr(registry, "_get_engine", fake_get_engine)
+    monkeypatch.setattr(provider, "_get_engine", fake_get_engine)
 
-    response = await registry.generate_response(
-        [{"role": "system", "content": "hi"}],
-        model_path="create-14b",
+    response = await provider.generate(
+        LLMRequest(
+            messages=[{"role": "system", "content": "hi"}],
+            model_name="create-14b",
+            options=LLMGenerationOptions(),
+        ),
     )
 
-    assert response == "create-14b"
+    assert response.text == "create-14b"
     assert spotlight_engine.unload_calls
     assert spotlight_engine.model is None
     assert create_engine.generate_calls == 1
 
 
 @pytest.mark.asyncio
-async def test_unload_model_releases_explicit_model():
-    registry = MLXEngineRegistry()
+async def test_mlx_provider_release_releases_explicit_model():
+    provider = MLXProvider()
     create_engine = _FakeResidentEngine("create-14b", loaded=True)
-    registry._engines = {
+    provider._engines = {
         "create-14b": create_engine,
     }
 
-    await registry.unload_model("create-14b")
+    await provider.release("create-14b")
 
     assert create_engine.unload_calls == ["explicit release after request completion"]
     assert create_engine.model is None
 
 
 @pytest.mark.asyncio
+async def test_llm_service_stream_returns_async_generator(monkeypatch):
+    async def fake_stream(messages, *, role, max_tokens=512, temperature=0.1):
+        yield LLMStreamChunk(delta="hello ", done=False)
+        yield LLMStreamChunk(delta="world", done=True, result=LLMResult(text="hello world"))
+
+    monkeypatch.setattr(llm_service, "stream", fake_stream)
+
+    chunks = []
+    async for chunk in llm_service.stream(
+        [{"role": "system", "content": "hi"}],
+        role=LLMModelRole.SPOTLIGHT,
+    ):
+        chunks.append(chunk)
+
+    assert [chunk.delta for chunk in chunks] == ["hello ", "world"]
+    assert chunks[-1].done is True
+    assert chunks[-1].result is not None
+    assert chunks[-1].result.text == "hello world"
+
+
+@pytest.mark.asyncio
 async def test_generate_strategy_result_uses_create_model_route(monkeypatch):
-    monkeypatch.setenv("TASKFLOW_MLX_CREATE_MODEL", "create-14b")
-    monkeypatch.setenv("TASKFLOW_MLX_SPOTLIGHT_MODEL", "spotlight-7b")
+    monkeypatch.setenv("TASKFLOW_LLM_CREATE_MODEL", "create-14b")
+    monkeypatch.setenv("TASKFLOW_LLM_SPOTLIGHT_MODEL", "spotlight-7b")
     calls = []
 
-    async def fake_generate_response_with_fallback(prompt, **kwargs):
+    async def fake_generate_with_fallback(prompt, **kwargs):
         calls.append(kwargs)
-        return (
-            '{"archetype":"single_execution_flow","confidence":0.9,'
-            '"source_of_truth":"Keep work aligned.","structure_decisions":["Use one flow."],'
-            '"user_proposal":"Proposal ready.","blueprint_seed":{},'
-            '"reasoning_notes_internal":"ok"}'
+        return LLMResult(
+            text=(
+                '{"archetype":"single_execution_flow","confidence":0.9,'
+                '"source_of_truth":"Keep work aligned.","structure_decisions":["Use one flow."],'
+                '"user_proposal":"Proposal ready.","blueprint_seed":{},'
+                '"reasoning_notes_internal":"ok"}'
+            )
         )
 
     monkeypatch.setattr(
-        "app.engine.mlx_engine.engine.generate_response_with_fallback",
-        fake_generate_response_with_fallback,
+        "app.features.workspace_creation.draft.llm_service.generate_with_fallback",
+        fake_generate_with_fallback,
     )
 
     result = await workspace_creation_service._generate_strategy_result(
@@ -116,25 +143,34 @@ async def test_generate_strategy_result_uses_create_model_route(monkeypatch):
     )
 
     assert result.archetype == "single_execution_flow"
-    assert calls[0]["primary_model_path"] == get_create_model_path()
-    assert calls[0]["fallback_model_path"] == get_spotlight_model_path()
+    assert calls[0]["primary_role"] == LLMModelRole.CREATE
+    assert calls[0]["fallback_role"] == LLMModelRole.SPOTLIGHT
 
 
 @pytest.mark.asyncio
 async def test_orchestrator_uses_spotlight_model_route(monkeypatch):
-    monkeypatch.setenv("TASKFLOW_MLX_SPOTLIGHT_MODEL", "spotlight-7b")
     orchestrator = AIOrchestrator()
-    model_paths = []
+    roles = []
 
-    async def fake_generate_response(prompt, max_tokens=512, temperature=0.1, model_path=None):
-        model_paths.append(model_path)
-        return "{}"
+    async def fake_generate(prompt, *, role, max_tokens=512, temperature=0.1):
+        roles.append(role)
+        return LLMResult(text="{}")
 
     monkeypatch.setattr("app.features.orchestrator.service.prompts.build_system_prompt", lambda *args, **kwargs: "system prompt")
-    monkeypatch.setattr("app.engine.mlx_engine.engine.generate_response", fake_generate_response)
+    monkeypatch.setattr("app.features.orchestrator.service.llm_service.generate", fake_generate)
     monkeypatch.setattr(orchestrator, "_parse_and_validate", lambda text: "parsed")
 
     result = await orchestrator._generate_with_retry("Organize the workspace.", widgets=[])
 
     assert result == "parsed"
-    assert model_paths == [get_spotlight_model_path()]
+    assert roles == [LLMModelRole.SPOTLIGHT]
+
+
+def test_llm_model_name_resolution_supports_legacy_env(monkeypatch):
+    monkeypatch.delenv("TASKFLOW_LLM_CREATE_MODEL", raising=False)
+    monkeypatch.delenv("TASKFLOW_LLM_SPOTLIGHT_MODEL", raising=False)
+    monkeypatch.setenv("TASKFLOW_MLX_CREATE_MODEL", "legacy-create")
+    monkeypatch.setenv("TASKFLOW_MLX_SPOTLIGHT_MODEL", "legacy-spotlight")
+
+    assert get_create_model_name() == "legacy-create"
+    assert get_spotlight_model_name() == "legacy-spotlight"

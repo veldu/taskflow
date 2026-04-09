@@ -24,11 +24,10 @@ from app.features.workspace_creation import api as workspace_creation
 from app.bootstrap import run_startup_tasks
 from app.db.database import engine
 from app.db import models
-from app.engine.mlx_engine import engine as llm_engine
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await run_startup_tasks(engine, llm_engine)
+    await run_startup_tasks(engine)
     yield
     await engine.dispose()
 

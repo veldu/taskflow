@@ -10,6 +10,8 @@ El backend es un sidecar local en FastAPI con SQLite y SQLModel. La fuente de ve
 
 - El repo está evolucionando hacia una estructura backend orientada por feature.
 - Los slices con más lógica interna ya no viven principalmente en `app/services/`, sino en `app/features/`.
+- La capa de acceso a modelos ya no debe depender directamente de MLX desde el core.
+  La fuente de verdad para proveedores/modelos está en `app/llm/`.
 - Hoy las dos features verticales claras son:
   [`backend/app/features/orchestrator/`](../../backend/app/features/orchestrator)
   y
@@ -131,6 +133,10 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/services/kanban_service.py`](../../backend/app/services/kanban_service.py)
 - Temporal/calendar:
   [`backend/app/services/temporal_service.py`](../../backend/app/services/temporal_service.py)
+- Capa LLM neutral y routing por rol:
+  [`backend/app/llm/service.py`](../../backend/app/llm/service.py)
+- Adaptador MLX por defecto:
+  [`backend/app/llm/providers/mlx.py`](../../backend/app/llm/providers/mlx.py)
 - Orquestación IA:
   [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
 - Create With AI (orquestación, interview, strategy, enricher, freeze):
@@ -148,6 +154,7 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/features/workspace_creation/builder.py`](../../backend/app/features/workspace_creation/builder.py)
 - MLX registry y routing por modelo:
   [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
+  Nota: ese módulo queda como shim de compatibilidad. El core no debe importarlo; la fuente de verdad nueva es `app/llm/`.
 
 ## Create With AI backend notes
 

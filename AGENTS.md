@@ -56,6 +56,7 @@ Este archivo es un índice. Antes de tocar código, lee solo los documentos rele
 - README general: [`README.md`](README.md)
 - Modelos backend: [`backend/app/db/models.py`](backend/app/db/models.py)
 - Schemas de tools IA: [`backend/app/schemas/tools.py`](backend/app/schemas/tools.py)
+- Capa LLM backend: [`backend/app/llm/service.py`](backend/app/llm/service.py)
 - Orquestador IA: [`backend/app/features/orchestrator/service.py`](backend/app/features/orchestrator/service.py)
 - Handlers de tools: [`backend/app/features/orchestrator/handlers.py`](backend/app/features/orchestrator/handlers.py)
 - Create With AI: [`backend/app/features/workspace_creation/__init__.py`](backend/app/features/workspace_creation/__init__.py)

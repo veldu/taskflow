@@ -129,7 +129,7 @@ async def purge_archived_widgets(db_engine, retention_days: int = 7) -> int:
         return result.rowcount or 0
 
 
-async def run_startup_tasks(db_engine, llm_engine) -> None:
+async def run_startup_tasks(db_engine, llm_engine=None) -> None:
     logger.info("Iniciando conexión a la base de datos...")
     await ensure_database_ready(db_engine)
     await ensure_sqlite_schema_compatibility(db_engine)

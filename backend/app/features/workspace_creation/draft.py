@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app.db.models import WorkspaceCreationSession
+from app.llm import LLMModelRole, llm_service
 from app.schemas.workspace_creation import (
     WorkspaceCreationBlueprint,
     WorkspaceCreationBuildResponse,
@@ -31,7 +32,6 @@ from app.schemas.workspace_creation import (
 )
 from .builder import build_workspace_from_blueprint
 from .intent_classifier import classify_workspace_creation_user_intent
-from app.engine.mlx_engine import get_create_model_path, get_spotlight_model_path
 
 logger = logging.getLogger(__name__)
 
@@ -178,26 +178,20 @@ async def _generate_create_surface_response(
     max_tokens: int,
     temperature: float,
 ) -> str:
-    from app.engine.mlx_engine import engine
-
-    return await engine.generate_response_with_fallback(
+    result = await llm_service.generate_with_fallback(
         prompt,
         max_tokens=max_tokens,
         temperature=temperature,
-        primary_model_path=get_create_model_path(),
-        fallback_model_path=get_spotlight_model_path(),
+        primary_role=LLMModelRole.CREATE,
+        fallback_role=LLMModelRole.SPOTLIGHT,
     )
+    return result.text
 
 
 async def _release_create_model_after_request() -> None:
-    create_model_path = get_create_model_path()
-    spotlight_model_path = get_spotlight_model_path()
-    if not create_model_path or create_model_path == spotlight_model_path:
+    if llm_service.get_model_name_for_role(LLMModelRole.CREATE) == llm_service.get_model_name_for_role(LLMModelRole.SPOTLIGHT):
         return
-
-    from app.engine.mlx_engine import engine
-
-    await engine.unload_model(create_model_path)
+    await llm_service.release(role=LLMModelRole.CREATE)
 
 
 def _clamp_confidence(value: Any) -> float:
