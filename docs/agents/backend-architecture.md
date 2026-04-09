@@ -29,6 +29,8 @@ Entidades relevantes hoy:
 - `WorkspaceCreationSession` — persiste sesiones de `Create With AI` con `messages_json`, `blueprint_draft_json`
   (contiene `intent_profile`, `strategy_synthesis`, `blueprint`, `freeze_state`, `conversation_state`)
   y `missing_info_json`
+  Nota: `conversation_state` ahora puede incluir `enrichment_meta` interno para saber qué familias del enrich
+  quedaron en `success | retry_success | fallback` y cuáles merecen retry diferido. No exponerlo en el envelope público.
 
 Nota práctica de workflows:
 
@@ -122,10 +124,31 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
 - Create With AI (orquestación, interview, strategy, enricher, freeze):
   [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
+- Split interno de `Create With AI`:
+  [`backend/app/services/workspace_creation_flow.py`](../../backend/app/services/workspace_creation_flow.py)
+  [`backend/app/services/workspace_creation_draft.py`](../../backend/app/services/workspace_creation_draft.py)
+  [`backend/app/services/workspace_creation_strategy.py`](../../backend/app/services/workspace_creation_strategy.py)
+  [`backend/app/services/workspace_creation_baseline.py`](../../backend/app/services/workspace_creation_baseline.py)
+  [`backend/app/services/workspace_creation_enrichment.py`](../../backend/app/services/workspace_creation_enrichment.py)
+  [`backend/app/services/workspace_creation_notes.py`](../../backend/app/services/workspace_creation_notes.py)
+  [`backend/app/services/workspace_creation_preview.py`](../../backend/app/services/workspace_creation_preview.py)
+  [`backend/app/services/workspace_creation_context_patches.py`](../../backend/app/services/workspace_creation_context_patches.py)
 - Create With AI (builder determinista de widgets desde blueprint):
   [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
 - MLX registry y routing por modelo:
   [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
+
+## Create With AI backend notes
+
+- El builder sigue siendo determinista y solo consume el blueprint congelado.
+- El enrich visible ya no se resuelve con un único bloque global:
+  `workspace_creation_service.py` orquesta familias por tipo de módulo y hace merge parcial de resultados.
+- El baseline determinista debe ser presentable por sí solo.
+  Si una familia falla tras retry, esa familia cae al baseline limpio y el resto del blueprint puede seguir enriquecido.
+- `notes` tiene baseline y prompt propios; no debe copiar el `workspace_goal` casi literal ni usar siempre los mismos headings.
+- `tracker` no debe recibir helper copy generado por IA.
+  Si el blueprint incluye tracker, debe salir neutro salvo que en el futuro exista una acción explícita y editable equivalente en UI.
+- Al recalcular por context chips o por nueva propuesta, backend debe volver a ejecutar `strategy + enrich + freeze` completos.
 
 ## Criterios al tocar backend
 

@@ -116,6 +116,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Si falla, el workspace se crea con el contenido base hardcoded sin que el usuario lo note.
   Los módulos base persistibles no deben contener marcadores internos tipo `[REWRITE]`.
   Al editar context chips, recalcular `strategy + enrich + freeze` completos.
+- `Create With AI` solo debe rellenar contenido que el usuario pueda editar de forma equivalente en la UI final.
+  Regla concreta hoy: no generar helper copy dentro de `tracker` (`focusNote`) desde IA.
 - El prompt del enricher solo debe incluir las reglas y esquemas de los tipos de widget que realmente están en el blueprint.
   No pasar la enciclopedia completa de widgets si el arquetipo solo usa kanban y notes.
 - Las decisiones conversacionales de control (`confirm_build`, `close_context`, `request_changes`, preferencias semilla)

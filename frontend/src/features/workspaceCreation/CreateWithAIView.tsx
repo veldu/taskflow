@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowUp,
   LoaderCircle,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { LiquidContainer } from '../../components/ui/LiquidContainer';
 import { useWorkspaceCreationStore } from '../../store/useWorkspaceCreationStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import type { Workspace } from '../../types/workspace';
-import type { WorkspaceCreationProposalPreviewModule } from '../../types/workspaceCreation';
 
 const surfaceStyles = {
   panel: {
@@ -24,87 +22,12 @@ const surfaceStyles = {
     borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.84)',
     boxShadow: '0 16px 40px -28px rgba(15,23,42,0.28)',
   },
-  chip: {
-    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.14)',
-    borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.22)',
-    color: 'var(--text-primary)',
-  },
   accentButton: {
     background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.82)',
     borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.92)',
     color: 'var(--accent-foreground)',
-    boxShadow: '0 16px 28px -20px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.88)',
   },
 } as const;
-
-const normalizeLineKey = (value: string): string =>
-  value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-
-const MODULE_TYPE_LABELS: Record<WorkspaceCreationProposalPreviewModule['type'], string> = {
-  kanban: 'Board',
-  notes: 'Notes',
-  checklist: 'Checklist',
-  task_list: 'Task List',
-  tracker: 'Tracker',
-  calendar: 'Calendar',
-};
-
-const formatProposalPreviewLines = (module: WorkspaceCreationProposalPreviewModule): string[] => {
-  if (module.type === 'kanban') {
-    const lines: string[] = [];
-    if (module.summary.columns.length) {
-      lines.push(`Columns: ${module.summary.columns.join(' • ')}`);
-    }
-    if (module.summary.starter_tasks.length) {
-      lines.push(`Starter tasks: ${module.summary.starter_tasks.join(' • ')}`);
-    }
-    return lines;
-  }
-
-  if (module.type === 'checklist') {
-    return module.summary.labels.length
-      ? [`First steps: ${module.summary.labels.join(' • ')}`]
-      : [];
-  }
-
-  if (module.type === 'notes') {
-    return module.summary.headings.length
-      ? [`Sections: ${module.summary.headings.join(' • ')}`]
-      : [];
-  }
-
-  if (module.type === 'task_list') {
-    const filters = [
-      module.summary.filters.completion ? `Completion: ${module.summary.filters.completion}` : '',
-      module.summary.filters.date ? `Date: ${module.summary.filters.date}` : '',
-    ].filter(Boolean);
-    return [
-      module.summary.linked_module_name ? `Linked to: ${module.summary.linked_module_name}` : '',
-      module.summary.sort ? `Sort: ${module.summary.sort}` : '',
-      filters.length ? filters.join(' • ') : '',
-    ].filter(Boolean);
-  }
-
-  if (module.type === 'calendar') {
-    const lines: string[] = [];
-    if (module.summary.initial_view) {
-      lines.push(`Initial view: ${module.summary.initial_view}`);
-    }
-    if (module.summary.visible_layers.length) {
-      lines.push(`Layers: ${module.summary.visible_layers.join(' • ')}`);
-    }
-    return lines;
-  }
-
-  if (module.type === 'tracker') {
-    return module.summary.focusNote ? [module.summary.focusNote] : [];
-  }
-
-  return [];
-};
 
 interface CreateWithAIViewProps {
   onBack: () => void;
@@ -132,32 +55,16 @@ const getInitialFocusWidgetId = (workspace: Workspace | null | undefined): strin
 const ThinkingPresentation = () => (
   <motion.div
     key="thinking-presentation"
-    initial={{ opacity: 0, y: 26, filter: 'blur(14px)' }}
+    initial={{ opacity: 0, y: 26, filter: 'blur(10px)' }}
     animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-    exit={{ opacity: 0, y: -26, filter: 'blur(14px)' }}
+    exit={{ opacity: 0, y: -26, filter: 'blur(10px)' }}
     transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
     className="flex w-full flex-col items-center text-center"
   >
-    <div className="mb-5 flex items-center gap-2">
-      {[0, 1, 2].map((dotIndex) => (
-        <motion.span
-          key={dotIndex}
-          className="h-2.5 w-2.5 rounded-full bg-[var(--text-primary)]/80"
-          animate={{ y: [0, -9, 0], opacity: [0.24, 1, 0.24], scale: [0.88, 1.12, 0.88], filter: ['blur(0px)', 'blur(0.35px)', 'blur(0px)'] }}
-          transition={{
-            duration: 1.12,
-            repeat: Infinity,
-            ease: [0.4, 0, 0.2, 1],
-            delay: dotIndex * 0.14,
-          }}
-        />
-      ))}
-    </div>
-
     <motion.h1
-      className="mt-7 max-w-[820px] font-black leading-[1.05] tracking-[-0.06em] text-[var(--text-primary)]"
-      style={{ fontSize: 'clamp(1.9rem, 4vw, 3.35rem)' }}
-      animate={{ opacity: [0.48, 1, 0.48], filter: ['blur(3.5px)', 'blur(0px)', 'blur(3.5px)'], scale: [0.994, 1, 0.994] }}
+      className="max-w-[780px] font-black leading-[1.05] tracking-[-0.06em] text-[var(--text-primary)]"
+      style={{ fontSize: 'clamp(1.7rem, 3.2vw, 2.7rem)' }}
+      animate={{ opacity: [0.52, 1, 0.52], filter: ['blur(2.2px)', 'blur(0px)', 'blur(2.2px)'], scale: [0.996, 1, 0.996] }}
       transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
     >
       Shaping the next version of your workspace...
@@ -168,7 +75,7 @@ const ThinkingPresentation = () => (
         <motion.div
           key={lineIndex}
           className="h-[10px] rounded-full bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)]"
-          animate={{ opacity: [0.16, 0.42, 0.16], scaleX: [0.978, 1, 0.978], filter: ['blur(0.75px)', 'blur(0px)', 'blur(0.75px)'] }}
+          animate={{ opacity: [0.18, 0.42, 0.18], scaleX: [0.982, 1, 0.982], filter: ['blur(0.45px)', 'blur(0px)', 'blur(0.45px)'] }}
           transition={{
             duration: 1.55,
             repeat: Infinity,
@@ -219,30 +126,6 @@ export const CreateWithAIView = ({
       inputRef.current.style.height = 'auto';
     }
   }, [draftMessage]);
-
-  const visibleContextLines = useMemo(() => {
-    const chips = session?.context_chips ?? [];
-    const lines: string[] = [];
-    const seen = new Set<string>();
-
-    for (const chip of chips) {
-      const line = `${chip.label}: ${chip.value}`.trim();
-      const valueKey = normalizeLineKey(chip.value);
-      if (!line || !valueKey || seen.has(valueKey)) {
-        continue;
-      }
-      seen.add(valueKey);
-      lines.push(line);
-      if (lines.length >= 6) {
-        break;
-      }
-    }
-
-    return lines;
-  }, [session?.context_chips]);
-  const proposalPreviewModules = session?.presentation.mode === 'proposal'
-    ? (session.proposal_preview?.modules ?? [])
-    : [];
 
   const completeWorkspaceBuild = async (confirmationMessage?: string) => {
     const result = await buildWorkspace(confirmationMessage);
@@ -295,13 +178,6 @@ export const CreateWithAIView = ({
     await completeWorkspaceBuild(uiBuildConfirmationMessage);
   };
 
-  const buildStatusMessage = isSendingMessage
-    ? 'TaskFlow is shaping the next version of the workspace.'
-    : isBuildingWorkspace
-      ? 'TaskFlow is materializing the workspace structure now.'
-      : session?.can_build
-        ? 'The structure is ready. Create it now or refine it through the spotlight.'
-        : 'Write naturally. TaskFlow will capture the signal and shape the workspace around it.';
   const isSendDisabled = !draftMessage.trim() || isLoadingSession || isSendingMessage || isBuildingWorkspace;
 
   if (isBuildingWorkspace || session?.status === 'building') {
@@ -363,31 +239,10 @@ export const CreateWithAIView = ({
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-2">
             <div className="relative z-0 flex min-h-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto px-1">
-                <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center pt-6">
-                  <div className="min-h-[88px] w-full">
-                    <AnimatePresence initial={false}>
-                      {visibleContextLines.length ? (
-                        <motion.div
-                          key={`context-lines-${session?.updated_at ?? 'empty'}`}
-                          initial={{ opacity: 0, y: -8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          className="flex flex-col items-center gap-1 text-center"
-                        >
-                          {visibleContextLines.map((line, index) => (
-                            <p
-                              key={`${line}-${index}`}
-                              className="text-[12px] leading-relaxed text-[var(--text-secondary)]"
-                            >
-                              {line}
-                            </p>
-                          ))}
-                        </motion.div>
-                      ) : null}
-                    </AnimatePresence>
-                  </div>
-
-                  <div className="mt-6 flex w-full flex-col items-center pb-16">
+                <div
+                  className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center justify-center px-2 pb-[18vh] pt-[10vh] md:pb-[20vh] md:pt-[12vh]"
+                >
+                  <div className="flex w-full flex-col items-center">
                     {isLoadingSession && !session ? (
                       <motion.div
                         initial={{ opacity: 0, y: 12 }}
@@ -405,25 +260,15 @@ export const CreateWithAIView = ({
                         ) : (
                           <motion.div
                             key={`${session?.presentation.mode ?? 'question'}-${session?.presentation.headline ?? 'loading'}`}
-                            initial={{ opacity: 0, y: 26, filter: 'blur(18px)' }}
+                            initial={{ opacity: 0, y: 26, filter: 'blur(12px)' }}
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                            exit={{ opacity: 0, y: -26, filter: 'blur(18px)' }}
+                            exit={{ opacity: 0, y: -26, filter: 'blur(12px)' }}
                             transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
                             className="flex w-full flex-col items-center text-center"
                           >
-                            {session?.presentation.mode === 'proposal' ? (
-                              <div
-                                className="mb-5 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12px] font-semibold"
-                                style={surfaceStyles.chip}
-                              >
-                                <Sparkles size={14} />
-                                Proposal ready
-                              </div>
-                            ) : null}
-
                             <h1
-                              className="max-w-[760px] font-black leading-[1.08] tracking-[-0.05em] text-[var(--text-primary)]"
-                              style={{ fontSize: 'clamp(1.45rem, 2.6vw, 2.2rem)' }}
+                              className="max-w-[780px] font-black leading-[1.08] tracking-[-0.05em] text-[var(--text-primary)]"
+                              style={{ fontSize: 'clamp(1.7rem, 3.2vw, 2.7rem)' }}
                             >
                               {session?.presentation.headline ?? 'What kind of work are we organizing in this workspace?'}
                             </h1>
@@ -438,52 +283,6 @@ export const CreateWithAIView = ({
                                     {line}
                                   </p>
                                 ))}
-                              </div>
-                            ) : null}
-
-                            {proposalPreviewModules.length ? (
-                              <div className="mt-8 grid w-full max-w-[960px] gap-3 text-left md:grid-cols-2">
-                                {proposalPreviewModules.map((module) => {
-                                  const previewLines = formatProposalPreviewLines(module);
-
-                                  return (
-                                    <div
-                                      key={`${module.type}-${module.name}`}
-                                      className="rounded-[24px] border p-4"
-                                      style={surfaceStyles.panel}
-                                    >
-                                      <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                                            {MODULE_TYPE_LABELS[module.type]}
-                                          </p>
-                                          <h2 className="mt-1 text-[16px] font-semibold text-[var(--text-primary)]">
-                                            {module.name}
-                                          </h2>
-                                        </div>
-                                      </div>
-
-                                      {module.purpose ? (
-                                        <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                                          {module.purpose}
-                                        </p>
-                                      ) : null}
-
-                                      {previewLines.length ? (
-                                        <div className="mt-3 flex flex-col gap-2">
-                                          {previewLines.map((line, index) => (
-                                            <p
-                                              key={`${module.name}-${index}`}
-                                              className="text-[12px] leading-relaxed text-[var(--text-secondary)]"
-                                            >
-                                              {line}
-                                            </p>
-                                          ))}
-                                        </div>
-                                      ) : null}
-                                    </div>
-                                  );
-                                })}
                               </div>
                             ) : null}
                           </motion.div>
@@ -541,18 +340,14 @@ export const CreateWithAIView = ({
                     isInteractive={!isSendDisabled}
                     aria-disabled={isSendDisabled}
                     aria-label="Send message"
-                    className={`flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-[22px] text-[var(--text-primary)] shadow-lg ${isSendDisabled ? 'pointer-events-none opacity-55' : ''}`}
+                    className={`flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-[22px] text-[var(--text-primary)] shadow-lg ${isSendDisabled ? 'pointer-events-none' : ''}`}
                     style={surfaceStyles.panel}
                   >
                     <ArrowUp size={18} strokeWidth={2.5} className="group-hover:translate-y-[-2px] transition-transform duration-300" />
                   </LiquidContainer>
                 </div>
 
-                <div className="mt-4 flex min-h-[48px] w-full max-w-2xl flex-col items-center justify-center gap-3 text-center">
-                  <p className="text-[12px] text-[var(--text-secondary)]">
-                    {buildStatusMessage}
-                  </p>
-
+                <div className="mt-4 flex min-h-[48px] w-full max-w-2xl items-center justify-center">
                   <AnimatePresence initial={false}>
                     {session?.can_build ? (
                       <motion.button
@@ -563,10 +358,9 @@ export const CreateWithAIView = ({
                         type="button"
                         onClick={() => void handleCreateWorkspace()}
                         disabled={isLoadingSession || isSendingMessage || isBuildingWorkspace}
-                        className="inline-flex items-center justify-center gap-2 rounded-full border px-5 py-3 text-[13px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-55"
+                        className="inline-flex items-center justify-center rounded-full border px-5 py-3 text-[13px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-55"
                         style={surfaceStyles.accentButton}
                       >
-                        <Sparkles size={14} />
                         Create Workspace
                       </motion.button>
                     ) : null}

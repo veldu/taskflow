@@ -285,7 +285,7 @@ export const MainLayout = () => {
           </AnimatePresence>
 
           <main
-            className={`absolute inset-0 w-full h-full z-10 ${appView === 'home' ? 'overflow-y-auto' : 'overflow-hidden'}`}
+            className="absolute inset-0 z-10 h-full w-full overflow-hidden"
             style={{ background: 'transparent' }}
           >
             {appView === 'home' ? (

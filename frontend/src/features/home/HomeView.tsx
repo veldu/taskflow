@@ -95,11 +95,11 @@ export const HomeView = ({
 
   return (
     <div
-      className="pointer-events-auto min-h-full px-5 pb-8 pt-16 md:px-8 md:pt-20 lg:px-12 lg:pt-24"
+      className="pointer-events-auto box-border h-full overflow-hidden px-5 pb-8 pt-16 md:px-8 md:pt-20 lg:px-12 lg:pt-24"
       style={{ background: 'transparent' }}
     >
       <div
-        className="mx-auto flex min-h-[calc(100vh-6rem)] w-full max-w-[1060px] flex-col"
+        className="mx-auto flex h-full w-full max-w-[1060px] flex-col overflow-hidden"
         style={{ background: 'transparent' }}
       >
         {/* Header Section */}
@@ -133,7 +133,7 @@ export const HomeView = ({
         </header>
 
         {/* Content Section (Stacked Vertically) */}
-        <div className="mt-10 flex flex-col gap-12 lg:mt-12">
+        <div className="mt-10 flex min-h-0 flex-1 flex-col gap-12 overflow-hidden lg:mt-12">
 
           {/* Top Row: Create Workspaces */}
           <section className="flex flex-col gap-4">
@@ -185,25 +185,27 @@ export const HomeView = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-4">
-              {orderedWorkspaces.length === 0 ? (
-                <div
-                  className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
-                  style={{
-                    ...homeSurfaceStyles.panel,
-                  }}
-                >
-                  {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
-                </div>
-              ) : (
-                orderedWorkspaces.map((workspace) => (
-                  <WorkspacePill
-                    key={workspace.id}
-                    workspace={workspace}
-                    onOpen={() => onOpenWorkspace(workspace.id)}
-                  />
-                ))
-              )}
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-4 pr-1">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {orderedWorkspaces.length === 0 ? (
+                  <div
+                    className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
+                    style={{
+                      ...homeSurfaceStyles.panel,
+                    }}
+                  >
+                    {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
+                  </div>
+                ) : (
+                  orderedWorkspaces.map((workspace) => (
+                    <WorkspacePill
+                      key={workspace.id}
+                      workspace={workspace}
+                      onOpen={() => onOpenWorkspace(workspace.id)}
+                    />
+                  ))
+                )}
+              </div>
             </div>
           </section>
         </div>

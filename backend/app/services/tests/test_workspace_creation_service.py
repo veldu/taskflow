@@ -8,7 +8,10 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationMessageIntentResult,
     WorkspaceCreationStrategyResult,
 )
+from app.services import workspace_creation_intent_classifier
 from app.services import workspace_creation_service
+
+_REAL_GENERATE_ENRICHED_MODULES_WITH_META = workspace_creation_service._generate_enriched_modules_with_meta
 
 
 class _FakeScalarResult:
@@ -89,13 +92,13 @@ def _build_classifier_result(**overrides):
 
 @pytest.fixture(autouse=True)
 def _stub_enricher(monkeypatch):
-    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
-        return base_modules
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
+        return base_modules, workspace_creation_service._normalize_enrichment_meta({})
 
     monkeypatch.setattr(
         workspace_creation_service,
-        "_generate_enriched_modules",
-        fake_generate_enriched_modules,
+        "_generate_enriched_modules_with_meta",
+        fake_generate_enriched_modules_with_meta,
     )
 
 
@@ -115,6 +118,15 @@ def test_detect_targeted_module_request_ignores_unclear_or_conflicting_mentions(
     assert workspace_creation_service._detect_targeted_module_request(
         "I like the calendar view for this kind of workspace.",
     ) is None
+
+
+def test_classifier_parser_normalizes_unspecified_preferences():
+    result = workspace_creation_intent_classifier._parse_classifier_result(
+        '{"message_intent":"provide_context","confidence":0.2,"seed_examples_preference":"unspecified","guidance_notes_preference":"unspecified","should_exit_interview":false,"should_trigger_build":false,"requires_revision":false,"language_hint":"es"}'
+    )
+
+    assert result.seed_examples_preference == "unchanged"
+    assert result.guidance_notes_preference == "unchanged"
     assert workspace_creation_service._detect_targeted_module_request(
         "Add a calendar and remove the checklist.",
     ) is None
@@ -228,6 +240,37 @@ def test_build_context_chips_omits_duplicate_primary_job():
 
     assert any(chip.id == "workspace_goal" for chip in chips)
     assert all(chip.id != "primary_job" for chip in chips)
+
+
+def test_build_proposal_presentation_uses_only_user_facing_copy_when_available():
+    draft = workspace_creation_service._build_initial_creation_draft()
+    draft["intent_profile"] = {
+        **draft["intent_profile"],
+        "workspace_goal": "Separar discovery y delivery y mantener la trazabilidad.",
+        "needs_discovery": True,
+        "needs_delivery": True,
+        "needs_traceability": True,
+    }
+    draft["strategy_synthesis"] = {
+        **draft["strategy_synthesis"],
+        "archetype": "discovery_plus_delivery",
+        "user_proposal": (
+            "Propuesta: Diseñaremos un espacio de trabajo para un producto SaaS B2B que permita "
+            "separar claramente las fases de discovery y delivery. "
+            "Mantendremos la trazabilidad entre las decisiones y la ejecución."
+        ),
+        "structure_decisions": [
+            "Define a clear separation between discovery and delivery phases.",
+            "Maintain traceability between decisions and execution.",
+        ],
+    }
+
+    presentation = workspace_creation_service._build_proposal_presentation(draft)
+
+    assert presentation.supporting_lines == [
+        "Propuesta: Diseñaremos un espacio de trabajo para un producto SaaS B2B que permita separar claramente las fases de discovery y delivery.",
+        "Mantendremos la trazabilidad entre las decisiones y la ejecución.",
+    ]
 
 
 @pytest.mark.asyncio
@@ -836,12 +879,20 @@ async def test_process_user_message_fallback_without_enricher_keeps_blueprint_cl
             reasoning_notes_internal="Ops flow.",
         )
 
-    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
-        return None
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
+        meta = workspace_creation_service._normalize_enrichment_meta({})
+        meta["families"]["notes"] = {
+            "status": "fallback",
+            "reason": "notes failed",
+            "attempts": 2,
+            "deferred_retry": True,
+        }
+        meta["pending_families"] = ["notes"]
+        return base_modules, meta
 
     monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
     monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
-    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules", fake_generate_enriched_modules)
+    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules_with_meta", fake_generate_enriched_modules_with_meta)
 
     result = await workspace_creation_service.process_user_message(
         session,
@@ -854,6 +905,9 @@ async def test_process_user_message_fallback_without_enricher_keeps_blueprint_cl
     assert result.session.status == "ready_to_build"
     assert "[REWRITE" not in serialized_blueprint
     assert "[REWRITE THIS]" not in serialized_blueprint
+    enrichment_meta = result.session.blueprint_draft["conversation_state"]["enrichment_meta"]
+    assert enrichment_meta["pending_families"] == ["notes"]
+    assert enrichment_meta["families"]["notes"]["status"] == "fallback"
 
 
 @pytest.mark.asyncio
@@ -920,7 +974,7 @@ async def test_patch_session_context_reenriches_visible_content(monkeypatch):
     )
     session = _FakeSession(creation_sessions={"session-reenrich": creation_session})
 
-    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
         enriched_modules = []
         for module in base_modules:
             next_module = dict(module)
@@ -934,9 +988,9 @@ async def test_patch_session_context_reenriches_visible_content(monkeypatch):
                     ],
                 }
             enriched_modules.append(next_module)
-        return enriched_modules
+        return enriched_modules, workspace_creation_service._normalize_enrichment_meta({})
 
-    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules", fake_generate_enriched_modules)
+    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules_with_meta", fake_generate_enriched_modules_with_meta)
 
     result = await workspace_creation_service.patch_session_context(
         session,
@@ -955,6 +1009,332 @@ async def test_patch_session_context_reenriches_visible_content(monkeypatch):
     assert "Updated for customer onboarding with approvals." in notes_module["payload"]["sections"][0]["body_markdown"]
     assert "[REWRITE" not in notes_module["payload"]["sections"][0]["body_markdown"]
     assert result.session.proposal_preview is not None
+
+
+def test_build_modules_for_archetype_creates_archetype_specific_spanish_notes():
+    intent = workspace_creation_service._normalize_intent_profile({
+        "workspace_goal": "Separar discovery y delivery, mantener trazabilidad y decidir qué entra al sprint.",
+        "needs_discovery": True,
+        "needs_delivery": True,
+        "needs_traceability": True,
+        "work_type": "product_software",
+    })
+    strategy = {
+        "archetype": "software_product",
+        "source_of_truth": "Sprint Board y Backlog sostienen la verdad operativa.",
+    }
+
+    modules = workspace_creation_service._build_modules_for_archetype("software_product", intent, strategy)
+    notes_module = next(module for module in modules if module["module_type"] == "notes")
+    headings = [section["heading"] for section in notes_module["payload"]["sections"]]
+    body = " ".join(section["body_markdown"] for section in notes_module["payload"]["sections"])
+
+    assert headings == ["Entrada al sprint", "Cadencia de entrega", "Fuente de verdad"]
+    assert "Este workspace separa el trabajo de discovery" in body
+    assert "This workspace is designed to" not in body
+
+
+def test_evaluate_family_genericity_rejects_generic_notes():
+    signal_packet = {
+        "dominant_language": "en",
+        "domain_vocabulary": ["backlog", "sprint", "release"],
+        "modules_to_reference": ["Sprint Board", "Backlog"],
+    }
+    modules = [
+        {
+            "module_type": "notes",
+            "name": "Tech Guide",
+            "purpose": "Keep the team aligned.",
+            "layout_role": "secondary",
+            "payload": {
+                "sections": [
+                    {
+                        "heading": "Workspace Intent",
+                        "body_markdown": "This workspace is designed to keep work aligned and support the team.",
+                    },
+                ],
+            },
+        },
+    ]
+
+    reason = workspace_creation_service._evaluate_family_genericity(
+        "notes",
+        modules,
+        intent={"workspace_goal": "Keep sprint work and backlog aligned."},
+        signal_packet=signal_packet,
+    )
+
+    assert reason is not None
+    assert "generic" in reason.lower()
+
+
+def test_parse_enriched_family_output_normalizes_module_wrappers_and_loose_note_sections():
+    kanban_result = workspace_creation_service._parse_enriched_family_output(
+        '{"kanbans":[{"module_type":"kanban","payload":{"columns":[{"title":"To Do","kind":"pending"}],"tasks":[{"title":"Ship onboarding slice","description":"Use the first sprint slice.","column_name":"To Do"}]}}]}',
+        "kanban",
+        [
+            {
+                "module_type": "kanban",
+                "name": "Sprint Board",
+                "purpose": "Track active sprint work.",
+                "layout_role": "primary",
+                "payload": {},
+            },
+        ],
+    )
+    notes_result = workspace_creation_service._parse_enriched_family_output(
+        '{"notes":[{"heading":"Entrada al sprint","body_markdown":"Backlog prepara criterios antes de mover trabajo a Sprint Board."},{"heading":"Cadencia de entrega","body_markdown":"Sprint Board concentra el trabajo comprometido y la release checklist cierra el envío."},{"heading":"Fuente de verdad","body_markdown":"Sprint Board y Backlog sostienen la referencia operativa."}]}',
+        "notes",
+        [
+            {
+                "module_type": "notes",
+                "name": "Tech Guide",
+                "purpose": "Architecture decisions and working agreements.",
+                "layout_role": "secondary",
+                "payload": {},
+            },
+        ],
+    )
+
+    assert kanban_result.kanbans[0].name == "Sprint Board"
+    assert kanban_result.kanbans[0].columns[0].title == "To Do"
+    assert notes_result.notes[0].name == "Tech Guide"
+    assert len(notes_result.notes[0].sections) == 3
+
+
+@pytest.mark.asyncio
+async def test_run_family_enricher_retries_notes_after_generic_first_pass(monkeypatch):
+    signal_packet = {
+        "dominant_language": "en",
+        "domain_vocabulary": ["backlog", "sprint", "release"],
+        "entities_to_reference": ["Sprint Board", "Backlog"],
+        "modules_to_reference": ["Sprint Board", "Backlog"],
+        "kanban_names": ["Sprint Board", "Backlog"],
+        "focus_anchor": "feature delivery",
+        "operational_tone": "delivery_rhythm",
+        "banned_phrases": [],
+    }
+    base_modules = [
+        {
+            "module_type": "notes",
+            "name": "Tech Guide",
+            "purpose": "Architecture decisions, conventions and working agreements.",
+            "layout_role": "secondary",
+            "payload": {
+                "sections": [
+                    {"heading": "Entry To Sprint", "body_markdown": "Backlog clarifies what is ready before Sprint Board takes it."},
+                    {"heading": "Delivery Rhythm", "body_markdown": "Sprint Board runs committed work and Release Checklist closes the release."},
+                    {"heading": "Source Of Truth", "body_markdown": "Sprint Board is the source of truth for committed work."},
+                ],
+            },
+        },
+    ]
+    responses = iter([
+        '{"notes":[{"name":"Tech Guide","purpose":"Architecture decisions, conventions and working agreements.","layout_role":"secondary","sections":[{"heading":"Entry To Sprint","body_markdown":"This workspace is designed to keep work aligned."},{"heading":"Delivery Rhythm","body_markdown":"This workspace helps the team."},{"heading":"Source Of Truth","body_markdown":"Keep work aligned."}]}]}',
+        '{"notes":[{"name":"Tech Guide","purpose":"Architecture decisions, conventions and working agreements.","layout_role":"secondary","sections":[{"heading":"Entry To Sprint","body_markdown":"Backlog keeps story detail and acceptance criteria visible before anything moves into Sprint Board."},{"heading":"Delivery Rhythm","body_markdown":"Sprint Board is reserved for committed work, and the Release Checklist closes the final release gate."},{"heading":"Source Of Truth","body_markdown":"Sprint Board is the live source of truth for committed work while Backlog stays focused on refinement."}]}]}',
+    ])
+
+    async def fake_generate_create_surface_response(prompt, *, max_tokens, temperature):
+        return next(responses)
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "_generate_create_surface_response",
+        fake_generate_create_surface_response,
+    )
+
+    modules, meta = await workspace_creation_service._run_family_enricher(
+        "notes",
+        intent={"workspace_name": "Product Flow", "workspace_goal": "Separate backlog refinement from sprint execution."},
+        strategy={"archetype": "software_product", "source_of_truth": "Sprint Board is the source of truth."},
+        signal_packet=signal_packet,
+        base_modules=base_modules,
+        language_hint="en",
+    )
+
+    assert meta["status"] == "retry_success"
+    assert meta["attempts"] == 2
+    assert "Sprint Board" in modules[0]["payload"]["sections"][0]["body_markdown"]
+
+
+@pytest.mark.asyncio
+async def test_generate_enriched_modules_with_meta_keeps_partial_success_when_notes_fail(monkeypatch):
+    base_modules = [
+        {
+            "module_type": "kanban",
+            "name": "Sprint Board",
+            "purpose": "Track active sprint work.",
+            "layout_role": "primary",
+            "payload": {
+                "columns": [{"title": "To Do", "kind": "pending"}],
+                "tasks": [{"title": "Define sprint goal", "description": "Align the team.", "column_name": "To Do"}],
+            },
+        },
+        {
+            "module_type": "notes",
+            "name": "Tech Guide",
+            "purpose": "Keep decisions visible.",
+            "layout_role": "secondary",
+            "payload": {
+                "sections": [{"heading": "Entry To Sprint", "body_markdown": "Base body."}],
+            },
+        },
+    ]
+
+    async def fake_run_family_enricher(family, **kwargs):
+        if family == "kanban":
+            return [
+                {
+                    **base_modules[0],
+                    "payload": {
+                        "columns": [{"title": "To Do", "kind": "pending"}],
+                        "tasks": [{"title": "Align sprint around onboarding", "description": "Use the first slice.", "column_name": "To Do"}],
+                    },
+                },
+            ], {
+                "status": "success",
+                "reason": "",
+                "attempts": 1,
+                "deferred_retry": False,
+            }
+        if family == "notes":
+            return [base_modules[1]], {
+                "status": "fallback",
+                "reason": "generic notes",
+                "attempts": 2,
+                "deferred_retry": True,
+            }
+        return [], {
+            "status": "skipped",
+            "reason": "",
+            "attempts": 0,
+            "deferred_retry": False,
+        }
+
+    monkeypatch.setattr(workspace_creation_service, "_run_family_enricher", fake_run_family_enricher)
+
+    modules, meta = await _REAL_GENERATE_ENRICHED_MODULES_WITH_META(
+        intent={"workspace_name": "Product Flow", "workspace_goal": "Ship onboarding improvements."},
+        strategy={"archetype": "software_product", "source_of_truth": "Sprint Board is the source of truth."},
+        base_modules=base_modules,
+        language_hint="en",
+    )
+
+    kanban_module = next(module for module in modules if module["module_type"] == "kanban")
+    notes_module = next(module for module in modules if module["module_type"] == "notes")
+
+    assert kanban_module["payload"]["tasks"][0]["title"] == "Align sprint around onboarding"
+    assert notes_module["payload"]["sections"][0]["body_markdown"]
+    assert meta["families"]["kanban"]["status"] == "success"
+    assert meta["families"]["notes"]["status"] == "fallback"
+    assert meta["pending_families"] == ["notes"]
+
+
+@pytest.mark.asyncio
+async def test_retry_pending_enrichment_families_in_draft_retries_only_pending_family(monkeypatch):
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Product Flow",
+        "workspace_goal": "Separate refinement from sprint execution.",
+        "needs_discovery": True,
+        "needs_delivery": True,
+        "work_type": "product_software",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "software_product",
+        "confidence": 0.95,
+        "source_of_truth": "Sprint Board is the source of truth.",
+        "structure_decisions": ["Keep backlog and sprint separate."],
+        "user_proposal": "Proposal ready.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Product Flow",
+        "workspace_goal": "Separate refinement from sprint execution.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "kanban",
+                "name": "Sprint Board",
+                "purpose": "Track active sprint work.",
+                "layout_role": "primary",
+                "payload": {
+                    "columns": [{"title": "To Do", "kind": "pending"}],
+                    "tasks": [{"title": "Define sprint goal", "description": "Align the sprint.", "column_name": "To Do"}],
+                },
+            },
+            {
+                "module_type": "notes",
+                "name": "Tech Guide",
+                "purpose": "Keep decisions visible.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sections": [{"heading": "Entry To Sprint", "body_markdown": "Existing note body."}],
+                },
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    layered_draft["conversation_state"] = {
+        **layered_draft["conversation_state"],
+        "enrichment_meta": {
+            "families": {
+                "kanban": {"status": "fallback", "reason": "shape error", "attempts": 2, "deferred_retry": True},
+                "notes": {"status": "success", "reason": "", "attempts": 1, "deferred_retry": False},
+            },
+            "pending_families": ["kanban"],
+        },
+    }
+
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint="", families_to_run=None, prior_meta=None):
+        assert families_to_run == ["kanban"]
+        next_modules = []
+        for module in base_modules:
+            if module["module_type"] == "kanban":
+                next_modules.append({
+                    **module,
+                    "payload": {
+                        "columns": [{"title": "To Do", "kind": "pending"}],
+                        "tasks": [{"title": "Ship onboarding slice", "description": "Use Sprint Board for committed work.", "column_name": "To Do"}],
+                    },
+                })
+            else:
+                next_modules.append(module)
+        next_meta = workspace_creation_service._normalize_enrichment_meta(prior_meta)
+        next_meta["families"]["kanban"] = {
+            "status": "retry_success",
+            "reason": "",
+            "attempts": 2,
+            "deferred_retry": False,
+        }
+        next_meta["pending_families"] = []
+        return next_modules, next_meta
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "_generate_enriched_modules_with_meta",
+        fake_generate_enriched_modules_with_meta,
+    )
+
+    next_draft, changed = await workspace_creation_service._retry_pending_enrichment_families_in_draft(
+        layered_draft,
+        language_hint="en",
+    )
+
+    kanban_module = next(module for module in next_draft["blueprint"]["modules"] if module["module_type"] == "kanban")
+    assert changed is True
+    assert kanban_module["payload"]["tasks"][0]["title"] == "Ship onboarding slice"
+    assert next_draft["conversation_state"]["enrichment_meta"]["pending_families"] == []
 
 
 def test_make_session_read_includes_proposal_preview():

@@ -26,6 +26,9 @@ def _parse_classifier_result(text_response: str) -> WorkspaceCreationMessageInte
             "Intent classifier response is not valid JSON. "
             f"Raw response: {text_response}"
         ) from exc
+    for key in ("seed_examples_preference", "guidance_notes_preference"):
+        if payload.get(key) in {None, "", "unspecified"}:
+            payload[key] = "unchanged"
     return WorkspaceCreationMessageIntentResult.model_validate(payload)
 
 

@@ -20,6 +20,10 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 - Flujo `Create With AI` para crear un workspace nuevo:
   [`backend/app/api/workspace_creation.py`](../../backend/app/api/workspace_creation.py)
   [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
+  [`backend/app/services/workspace_creation_flow.py`](../../backend/app/services/workspace_creation_flow.py)
+  [`backend/app/services/workspace_creation_draft.py`](../../backend/app/services/workspace_creation_draft.py)
+  [`backend/app/services/workspace_creation_baseline.py`](../../backend/app/services/workspace_creation_baseline.py)
+  [`backend/app/services/workspace_creation_enrichment.py`](../../backend/app/services/workspace_creation_enrichment.py)
   [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
   [`backend/app/schemas/workspace_creation.py`](../../backend/app/schemas/workspace_creation.py)
 
@@ -53,14 +57,19 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
    El arquetipo se elige por reglas de mapeo ordenadas (primero match gana).
    Si la confianza no supera 0.60 para cualquier arquetipo especializado, el fallback es `single_execution_flow`.
 6. La capa `Blueprint Enricher` corre internamente después de strategy y antes de freeze.
-   Toma el archetype, el intent_profile y una copia de prompt de los módulos base generados de forma determinista,
-   y hace una llamada IA adicional para reescribir el contenido de cada módulo con términos y tareas específicos del dominio del usuario.
-   El prompt solo incluye las reglas y esquemas de los tipos de widget presentes en el blueprint concreto (inyección dinámica de esquemas).
-   Los módulos base persistibles deben mantenerse limpios y presentables aunque el enricher falle.
-   Si el enricher falla por cualquier razón, el sistema vuelve silenciosamente al contenido hardcoded base.
+   Ya no es un único paso “todo o nada”: orquesta familias separadas en orden
+   `kanban -> checklist -> task_list -> calendar -> notes`.
+   Cada familia recibe el mismo `signal packet` determinista derivado del brief
+   (idioma dominante, vocabulario de dominio, entidades a mencionar, módulos a referenciar, tono operativo y blacklist genérica).
+   Cada familia se valida por separado y tiene un retry inmediato con feedback correctivo.
+   Si una familia vuelve a fallar, solo esa familia cae al baseline determinista limpio;
+   el resto puede mantenerse enriquecido.
+   `notes` tiene prompt propio, ejemplos buenos/malos y guardrails extra contra copy plantilla.
+   El `tracker` queda fuera del contenido generado por IA:
+   `Create With AI` no debe meter helper copy dentro del widget; si se propone un tracker, se crea neutro.
 7. La capa `Freeze / Validate` convierte esa estrategia en el único blueprint que el builder puede consumir,
    rellena defaults y decide si la propuesta ya está lista para build.
-   Si `enriched_modules` está disponible, los usa en lugar de regenerar los módulos base.
+   Usa un merge de éxitos parciales + fallbacks por familia, no un booleano global de enrich.
 8. Cuando la sesión queda `ready_to_build`, el mensaje visible para el usuario ya es una propuesta estructural humana.
    El endpoint de mensajes devuelve además `next_action` y `proposal_preview`
    para que frontend reaccione a la decisión backend y enseñe la propuesta real antes del build.
@@ -88,17 +97,23 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 ## Reglas que ya existen en código
 
 - La inferencia bloqueante se aísla con `asyncio.to_thread()`.
-- El engine mantiene modelos cargados con TTL y ahora ya no se precalientan en startup:
-  la primera interacción real con IA puede ser la que cargue el `7B` o el `14B`.
+- El engine mantiene un registry por `model_path`, pero solo permite un modelo residente a la vez.
+  Antes de cargar otro, descarga el anterior.
+- `Create With AI` libera explícitamente el `14B` al terminar cada request para no dejarlo residente en máquinas locales modestas.
 - El spotlight usa `TASKFLOW_MLX_SPOTLIGHT_MODEL` y `Create With AI` usa `TASKFLOW_MLX_CREATE_MODEL`.
   Defaults actuales:
   spotlight = `mlx-community/Qwen2.5-7B-Instruct-4bit`
   create = `mlx-community/Qwen2.5-14B-Instruct-4bit`
 - `Create With AI` usa tres prompts IA internos separados del spotlight:
   entrevista (`temperature=0.2`), síntesis estratégica (`temperature=0.15`) y Blueprint Enricher (`temperature=0.35, max_tokens=3072`).
-- El Blueprint Enricher inyecta dinámicamente solo las reglas y esquemas de los tipos de widget presentes en el blueprint concreto,
-  para no inflar el prompt con información irrelevante para ese arquetipo.
-- Si el enricher falla (parse error, validación Pydantic, timeout), el fallback es transparente: se usan los módulos base hardcoded limpios.
+- El Blueprint Enricher ya no envía un schema global único:
+  construye prompts por familia y solo inyecta reglas del tipo concreto que está enriqueciendo.
+- `Create With AI` no debe generar `focusNote` para `tracker`.
+  Ese campo se mantiene compatible a nivel de builder/frontend para configuraciones manuales, pero la IA no lo rellena.
+- El fallback ya no es global:
+  parse errors, schema errors o `genericity guard` solo degradan la familia afectada.
+- Si una familia cae a fallback, backend deja metadata interna en `conversation_state.enrichment_meta`
+  para poder reintentarla en una iteración posterior sin exponer nada en el contrato público.
 - La edición de context chips (`PATCH /workspace_creation/sessions/:id/context`) recalcula `strategy + enrich + freeze`.
   No dejar la sesión en un estado recalculado pero sin re-enriquecer.
 - La revisión granular de `add/remove calendar|tracker|checklist` ya no usa LLM:
