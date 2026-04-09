@@ -114,7 +114,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Se seleccionan por reglas de mapeo ordenadas; el fallback es `single_execution_flow` si la confianza no supera 0.60.
 - El `Blueprint Enricher` corre internamente entre strategy y freeze. No debe exponerse como paso conversacional.
   Si falla, el workspace se crea con el contenido base hardcoded sin que el usuario lo note.
-  No volver a llamar al enricher al editar context chips; el enriquecimiento es de una sola pasada.
+  Los módulos base persistibles no deben contener marcadores internos tipo `[REWRITE]`.
+  Al editar context chips, recalcular `strategy + enrich + freeze` completos.
 - El prompt del enricher solo debe incluir las reglas y esquemas de los tipos de widget que realmente están en el blueprint.
   No pasar la enciclopedia completa de widgets si el arquetipo solo usa kanban y notes.
 - Las decisiones conversacionales de control (`confirm_build`, `close_context`, `request_changes`, preferencias semilla)
@@ -122,7 +123,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Si `Create With AI` necesita reaccionar a un mensaje del usuario, frontend debe leer `next_action` devuelto por backend
   y no reinterpretar el texto por su cuenta.
 - Si `Create With AI` necesita mostrar una pregunta central, una propuesta resumida o un banco de contexto editable,
-  esa capa también debe venir estructurada desde backend (`presentation`, `context_chips`).
+  esa capa también debe venir estructurada desde backend (`presentation`, `context_chips`, `proposal_preview` si aplica).
   Frontend no debe deducir chips ni proposal copy parseando mensajes libres.
 - La síntesis visible de `Create With AI` debe filtrar muletillas conversacionales y evitar duplicar la misma señal
   entre `headline`, `supporting_lines` y `context_chips`.

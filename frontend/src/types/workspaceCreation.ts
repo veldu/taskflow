@@ -38,6 +38,30 @@ export interface WorkspaceCreationPresentation {
   supporting_lines: string[];
 }
 
+export interface WorkspaceCreationProposalPreviewSummary {
+  columns: string[];
+  starter_tasks: string[];
+  labels: string[];
+  headings: string[];
+  linked_module_name: string | null;
+  sort: 'due_date_asc' | 'created_desc' | null;
+  filters: Record<string, string>;
+  initial_view: 'day' | 'three_day' | 'week' | 'month' | null;
+  visible_layers: Array<'events' | 'deadlines' | 'planned' | 'tracked' | 'epics'>;
+  focusNote: string | null;
+}
+
+export interface WorkspaceCreationProposalPreviewModule {
+  type: 'kanban' | 'notes' | 'checklist' | 'task_list' | 'tracker' | 'calendar';
+  name: string;
+  purpose: string;
+  summary: WorkspaceCreationProposalPreviewSummary;
+}
+
+export interface WorkspaceCreationProposalPreview {
+  modules: WorkspaceCreationProposalPreviewModule[];
+}
+
 export interface WorkspaceCreationContextChip {
   id: string;
   kind: WorkspaceCreationContextChipKind;
@@ -53,6 +77,7 @@ export interface WorkspaceCreationSession {
   messages: WorkspaceCreationMessage[];
   blueprint_draft: Record<string, unknown>;
   presentation: WorkspaceCreationPresentation;
+  proposal_preview: WorkspaceCreationProposalPreview | null;
   context_chips: WorkspaceCreationContextChip[];
   missing_info: string[];
   created_workspace_id: string | null;

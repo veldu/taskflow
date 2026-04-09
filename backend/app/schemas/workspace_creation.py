@@ -133,6 +133,7 @@ class WorkspaceCreationConversationPreferences(BaseModel):
 class WorkspaceCreationConversationState(BaseModel):
     last_user_intent: WorkspaceCreationMessageIntent = "unclear"
     last_classifier_confidence: float = 0.0
+    last_language_hint: str = ""
     preference_flags: WorkspaceCreationConversationPreferences = Field(default_factory=WorkspaceCreationConversationPreferences)
     interview_closed_by_user: bool = False
     proposal_revision_requested: bool = False
@@ -213,8 +214,8 @@ class WorkspaceCreationTaskListFilters(BaseModel):
     stateTypes: List[str] = Field(default_factory=list)
     stateId: Optional[str] = None
     tagIds: List[str] = Field(default_factory=list)
-    completion: str = "all"
-    date: str = "all"
+    completion: Literal["all", "open", "completed"] = "all"
+    date: Literal["all", "overdue", "today", "this_week", "unscheduled"] = "all"
 
 
 class WorkspaceCreationTaskListPayload(BaseModel):
@@ -371,8 +372,8 @@ class _EnrichedTaskList(BaseModel):
     layout_role: str
     linked_module_name: Optional[str] = None
     sort: Literal["due_date_asc", "created_desc"] = "due_date_asc"
-    completion_filter: Literal["all", "active"] = "active"
-    date_filter: Literal["all", "this_week"] = "all"
+    completion_filter: Literal["all", "open", "completed"] = "open"
+    date_filter: Literal["all", "overdue", "today", "this_week", "unscheduled"] = "all"
 
 
 class WorkspaceCreationEnrichedBlueprintResult(BaseModel):
@@ -384,12 +385,47 @@ class WorkspaceCreationEnrichedBlueprintResult(BaseModel):
     task_lists: List[_EnrichedTaskList] = Field(default_factory=list)
 
 
+WorkspaceCreationProposalPreviewModuleType = Literal[
+    "kanban",
+    "notes",
+    "checklist",
+    "task_list",
+    "tracker",
+    "calendar",
+]
+
+
+class WorkspaceCreationProposalPreviewSummary(BaseModel):
+    columns: List[str] = Field(default_factory=list)
+    starter_tasks: List[str] = Field(default_factory=list)
+    labels: List[str] = Field(default_factory=list)
+    headings: List[str] = Field(default_factory=list)
+    linked_module_name: Optional[str] = None
+    sort: Optional[Literal["due_date_asc", "created_desc"]] = None
+    filters: Dict[str, str] = Field(default_factory=dict)
+    initial_view: Optional[Literal["day", "three_day", "week", "month"]] = None
+    visible_layers: List[Literal["events", "deadlines", "planned", "tracked", "epics"]] = Field(default_factory=list)
+    focusNote: Optional[str] = None
+
+
+class WorkspaceCreationProposalPreviewModule(BaseModel):
+    type: WorkspaceCreationProposalPreviewModuleType
+    name: str
+    purpose: str = ""
+    summary: WorkspaceCreationProposalPreviewSummary = Field(default_factory=WorkspaceCreationProposalPreviewSummary)
+
+
+class WorkspaceCreationProposalPreview(BaseModel):
+    modules: List[WorkspaceCreationProposalPreviewModule] = Field(default_factory=list)
+
+
 class WorkspaceCreationSessionRead(SQLModel):
     id: str
     status: WorkspaceCreationStatus
     messages: List[WorkspaceCreationMessage]
     blueprint_draft: Dict[str, Any]
     presentation: WorkspaceCreationPresentation = Field(default_factory=WorkspaceCreationPresentation)
+    proposal_preview: Optional[WorkspaceCreationProposalPreview] = None
     context_chips: List[WorkspaceCreationContextChip] = Field(default_factory=list)
     missing_info: List[str]
     created_workspace_id: Optional[str] = None

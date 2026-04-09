@@ -87,6 +87,39 @@ def _build_classifier_result(**overrides):
     return WorkspaceCreationMessageIntentResult(**payload)
 
 
+@pytest.fixture(autouse=True)
+def _stub_enricher(monkeypatch):
+    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
+        return base_modules
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "_generate_enriched_modules",
+        fake_generate_enriched_modules,
+    )
+
+
+def test_detect_targeted_module_request_supports_multilingual_add_and_remove():
+    assert workspace_creation_service._detect_targeted_module_request(
+        "Please add a calendar to the proposal.",
+    ) == {"action": "add", "module_type": "calendar"}
+    assert workspace_creation_service._detect_targeted_module_request(
+        "Quita el tracker del workspace.",
+    ) == {"action": "remove", "module_type": "tracker"}
+    assert workspace_creation_service._detect_targeted_module_request(
+        "Incluye una checklist tambien.",
+    ) == {"action": "add", "module_type": "checklist"}
+
+
+def test_detect_targeted_module_request_ignores_unclear_or_conflicting_mentions():
+    assert workspace_creation_service._detect_targeted_module_request(
+        "I like the calendar view for this kind of workspace.",
+    ) is None
+    assert workspace_creation_service._detect_targeted_module_request(
+        "Add a calendar and remove the checklist.",
+    ) is None
+
+
 @pytest.mark.asyncio
 async def test_get_or_create_active_session_creates_initial_system_message():
     session = _FakeSession()
@@ -106,6 +139,40 @@ async def test_get_or_create_active_session_creates_initial_system_message():
     assert result.session.missing_info == ["Tell me the main outcome this workspace should support day to day."]
     assert "conversation_state" in result.session.blueprint_draft
     assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_releases_create_model_after_request(monkeypatch):
+    now = datetime(2026, 4, 9, 12, 0, 0)
+    creation_session = WorkspaceCreationSession(
+        id="session-release-create-model",
+        status="discarded",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=workspace_creation_service._build_initial_creation_draft(),
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-release-create-model": creation_session})
+    calls = []
+
+    async def fake_release_create_model():
+        calls.append("released")
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "_release_create_model_after_request",
+        fake_release_create_model,
+    )
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-release-create-model",
+        "hello",
+    )
+
+    assert result.status == "error"
+    assert calls == ["released"]
 
 
 def test_infer_obvious_intent_patch_does_not_copy_workspace_goal_into_primary_job():
@@ -271,7 +338,7 @@ async def test_process_user_message_returns_proposal_ready_after_classified_cont
     assert result.session.status == "ready_to_build"
     assert result.session.can_build is True
     assert result.session.presentation.mode == "proposal"
-    assert result.session.presentation.headline == "Discovery and delivery."
+    assert result.session.presentation.headline == "Discovery and delivery, clearly split."
     assert any(chip.kind == "workspace_goal" for chip in result.session.context_chips)
     assert any(chip.kind == "archetype" for chip in result.session.context_chips)
     assert result.session.blueprint_draft["strategy_synthesis"]["archetype"] == "discovery_plus_delivery"
@@ -729,6 +796,229 @@ async def test_process_user_message_disables_seed_examples_from_classifier_prefe
     assert result.session.status == "ready_to_build"
     assert blueprint["seed_policy"]["include_example_tasks"] is False
     assert all(module["payload"]["tasks"] == [] for module in kanban_modules)
+
+
+@pytest.mark.asyncio
+async def test_process_user_message_fallback_without_enricher_keeps_blueprint_clean(monkeypatch):
+    now = datetime(2026, 4, 9, 11, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Ops Desk",
+        "workspace_goal": "Run customer onboarding with clear handoffs.",
+        "needs_recurring_process": True,
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-clean-fallback",
+        status="interviewing",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-clean-fallback": creation_session})
+
+    async def fake_classify(**kwargs):
+        return _build_classifier_result(
+            message_intent="close_context",
+            should_exit_interview=True,
+        )
+
+    async def fake_generate_strategy_result(intent, transcript_messages):
+        return WorkspaceCreationStrategyResult(
+            archetype="operations_sop",
+            confidence=0.93,
+            source_of_truth="Keep onboarding runs aligned in one place.",
+            structure_decisions=["Track each onboarding run end to end."],
+            user_proposal="I recommend a board, checklist and guide for onboarding runs.",
+            blueprint_seed={},
+            reasoning_notes_internal="Ops flow.",
+        )
+
+    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
+        return None
+
+    monkeypatch.setattr(workspace_creation_service, "classify_workspace_creation_user_intent", fake_classify)
+    monkeypatch.setattr(workspace_creation_service, "_generate_strategy_result", fake_generate_strategy_result)
+    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules", fake_generate_enriched_modules)
+
+    result = await workspace_creation_service.process_user_message(
+        session,
+        "session-clean-fallback",
+        "eso es todo",
+    )
+
+    serialized_blueprint = str(result.session.blueprint_draft["blueprint"])
+
+    assert result.session.status == "ready_to_build"
+    assert "[REWRITE" not in serialized_blueprint
+    assert "[REWRITE THIS]" not in serialized_blueprint
+
+
+@pytest.mark.asyncio
+async def test_patch_session_context_reenriches_visible_content(monkeypatch):
+    now = datetime(2026, 4, 9, 11, 30, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["intent_profile"] = {
+        **layered_draft["intent_profile"],
+        "workspace_name": "Ops Desk",
+        "workspace_goal": "Run customer onboarding with clear handoffs.",
+    }
+    layered_draft["strategy_synthesis"] = {
+        **layered_draft["strategy_synthesis"],
+        "archetype": "single_execution_flow",
+        "confidence": 0.88,
+        "source_of_truth": "Keep onboarding work aligned in one place.",
+        "structure_decisions": ["Use one main execution flow."],
+        "user_proposal": "Proposal ready.",
+    }
+    layered_draft["blueprint"] = {
+        "workspace_name": "Ops Desk",
+        "workspace_goal": "Run customer onboarding with clear handoffs.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Workspace Guide",
+                "purpose": "Capture onboarding rules and decisions.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sections": [
+                        {
+                            "heading": "Workspace Intent",
+                            "body_markdown": "Old content.",
+                        },
+                    ],
+                },
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    layered_draft["conversation_state"] = {
+        **layered_draft["conversation_state"],
+        "last_language_hint": "en",
+    }
+
+    creation_session = WorkspaceCreationSession(
+        id="session-reenrich",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    session = _FakeSession(creation_sessions={"session-reenrich": creation_session})
+
+    async def fake_generate_enriched_modules(intent, strategy, base_modules, language_hint=""):
+        enriched_modules = []
+        for module in base_modules:
+            next_module = dict(module)
+            if module.get("module_type") == "notes":
+                next_module["payload"] = {
+                    "sections": [
+                        {
+                            "heading": "Workspace Intent",
+                            "body_markdown": "Updated for customer onboarding with approvals.",
+                        },
+                    ],
+                }
+            enriched_modules.append(next_module)
+        return enriched_modules
+
+    monkeypatch.setattr(workspace_creation_service, "_generate_enriched_modules", fake_generate_enriched_modules)
+
+    result = await workspace_creation_service.patch_session_context(
+        session,
+        "session-reenrich",
+        action="update_chip",
+        chip_id="workspace_goal",
+        value="Run customer onboarding with approvals.",
+    )
+
+    notes_module = next(
+        module for module in result.session.blueprint_draft["blueprint"]["modules"]
+        if module["module_type"] == "notes"
+    )
+
+    assert result.session.status == "ready_to_build"
+    assert "Updated for customer onboarding with approvals." in notes_module["payload"]["sections"][0]["body_markdown"]
+    assert "[REWRITE" not in notes_module["payload"]["sections"][0]["body_markdown"]
+    assert result.session.proposal_preview is not None
+
+
+def test_make_session_read_includes_proposal_preview():
+    now = datetime(2026, 4, 9, 12, 0, 0)
+    session_record = WorkspaceCreationSession(
+        id="session-preview",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json={
+            **workspace_creation_service._build_initial_creation_draft(),
+            "strategy_synthesis": {
+                "archetype": "content_creation",
+                "confidence": 0.91,
+                "source_of_truth": "Use the calendar as the source of truth.",
+                "structure_decisions": ["Keep publishing dates visible."],
+                "user_proposal": "Proposal ready.",
+                "blueprint_seed": {},
+            },
+            "blueprint": {
+                "workspace_name": "Content Hub",
+                "workspace_goal": "Plan and publish content.",
+                "seed_policy": {
+                    "include_example_tasks": True,
+                    "include_guidance_notes": True,
+                },
+                "modules": [
+                    {
+                        "module_type": "calendar",
+                        "name": "Editorial Calendar",
+                        "purpose": "Track publish dates.",
+                        "layout_role": "primary",
+                        "payload": {
+                            "initial_view": "month",
+                            "visible_layers": ["events", "deadlines", "planned"],
+                            "show_weekends": True,
+                        },
+                    },
+                    {
+                        "module_type": "tracker",
+                        "name": "Focus Tracker",
+                        "purpose": "Track deep work.",
+                        "layout_role": "supporting",
+                        "payload": {"focus_note": "Protect writing time for the next draft."},
+                    },
+                ],
+            },
+            "freeze_state": {
+                "proposal_ready": True,
+                "defaults_applied": True,
+                "validated": True,
+                "user_confirmed": False,
+                "phase": "freeze",
+            },
+        },
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+
+    session_read = workspace_creation_service._make_session_read(session_record)
+
+    assert session_read.proposal_preview is not None
+    assert session_read.proposal_preview.modules[0].summary.initial_view == "month"
+    assert session_read.proposal_preview.modules[1].summary.focusNote == "Protect writing time for the next draft."
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
-import { formatTrackerDuration } from './trackerUtils';
+import { formatTrackerDuration, normalizeTrackerConfig } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
 import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
 
@@ -33,7 +33,8 @@ const parseBackendDateTime = (value: string): number => {
   return Date.parse(trimmedValue);
 };
 
-export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
+export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
+  const normalizedConfig = useMemo(() => normalizeTrackerConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => (activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS));
   const workspaceInitiatives = useInitiativeStore((state) => (activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES));
@@ -98,6 +99,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
   const trackerSummary = activeTask
     ? `Total logged: ${formatMinutesAsHoursAndMinutes(activeTask.tracked_minutes)} · Estimate: ${formatMinutesAsHoursAndMinutes(activeTask.estimate_minutes, '--')}`
     : 'Total logged: -- · Estimate: --';
+  const focusNote = normalizedConfig.focusNote?.trim() ?? '';
 
   const visibleTaskOptions = useMemo(() => {
     const query = taskQuery.trim().toLowerCase();
@@ -257,6 +259,12 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
                 <X size={14} strokeWidth={2.3} />
               </button>
             </div>
+
+            {focusNote ? (
+              <p className="mt-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                {focusNote}
+              </p>
+            ) : null}
           </div>
         ) : (
           <div className={activeTimeEntry ? 'mt-3 min-h-8 pointer-events-none opacity-60' : 'mt-3 min-h-8'}>
@@ -322,6 +330,12 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
                   </div>
                 )}
               </div>
+            ) : null}
+
+            {focusNote ? (
+              <p className="mt-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                {focusNote}
+              </p>
             ) : null}
           </div>
         )}

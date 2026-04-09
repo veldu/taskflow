@@ -26,7 +26,9 @@ Entidades relevantes hoy:
 - `TaskTimeEntry`
 - `TaskScheduleBlock`
 - `KanbanTask`
-- `WorkspaceCreationSession` — persiste sesiones de `Create With AI` con `messages_json`, `blueprint_draft_json` (contiene `intent_profile`, `strategy_synthesis`, `blueprint`, `freeze_state`) y `missing_info_json`
+- `WorkspaceCreationSession` — persiste sesiones de `Create With AI` con `messages_json`, `blueprint_draft_json`
+  (contiene `intent_profile`, `strategy_synthesis`, `blueprint`, `freeze_state`, `conversation_state`)
+  y `missing_info_json`
 
 Nota práctica de workflows:
 
@@ -122,6 +124,8 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
 - Create With AI (builder determinista de widgets desde blueprint):
   [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
+- MLX registry y routing por modelo:
+  [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
 
 ## Criterios al tocar backend
 

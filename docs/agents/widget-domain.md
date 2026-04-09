@@ -52,6 +52,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 
 - Nombre visual: `Task List`
 - Config principal: `filters`, `sort`
+- Valores canónicos de `filters.completion`: `all | open | completed`
+- Valores canónicos de `filters.date`: `all | overdue | today | this_week | unscheduled`
 - Hoy ya puede filtrar por workflow, task type, state type, exact state, tags y fecha, y además actuar como punto de creación global de tareas.
 - También soporta ya filtro por épica (`initiativeIds`) y foco efímero por épica compartido con el resto del workspace.
 - La cabecera visual está pensada como una barra compacta: búsqueda, botón de filtros, botón de crear y selector de orden.
@@ -73,6 +75,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Uso: seleccionar una tarea activa, iniciar/parar seguimiento real y registrar tiempo manual
 - Estado persistente real: `TaskTimeEntry` abierto en backend
 - `Widget.config` no guarda la sesión viva; el foco de tarea seleccionado puede seguir en `useWorkspaceUIStore`
+- `Widget.config.focusNote` puede persistir copy auxiliar generado por `Create With AI`
 - La tarjeta muestra `tracked_minutes` de la tarea como agregado derivado
 - Integración con épicas: sólo ligera.
   Puede mostrar la épica de la tarea activa y abrir `EpicModal`, pero no se convierte en superficie principal de gestión.

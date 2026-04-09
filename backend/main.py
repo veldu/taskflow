@@ -1,6 +1,16 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+    datefmt="%H:%M:%S",
+)
+logging.getLogger("app.services.workspace_creation_service").setLevel(logging.INFO)
+logging.getLogger("app.services.workspace_creation_intent_classifier").setLevel(logging.INFO)
 
 from app.api import ai_input
 from app.api import kanban

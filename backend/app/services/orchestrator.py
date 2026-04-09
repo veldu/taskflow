@@ -14,7 +14,7 @@ from app.schemas.tools import (
     ManageKanbanTaskTool,
 )
 from app.db.models import Widget
-from app.engine.mlx_engine import engine
+from app.engine.mlx_engine import engine, get_spotlight_model_path
 from app.engine import prompts
 from app.services import kanban_service
 from app.services.kanban_service import KanbanDomainError
@@ -62,7 +62,11 @@ class AIOrchestrator:
         
         try:
             logger.info("Orchestrator: Solicitando generación al LLM (Intento 1)...")
-            response_text = await engine.generate_response(messages, max_tokens=4096)
+            response_text = await engine.generate_response(
+                messages,
+                max_tokens=4096,
+                model_path=get_spotlight_model_path(),
+            )
             logger.info(f"Orchestrator: Respuesta raw de la IA:\n{response_text}")
             
             return self._parse_and_validate(response_text)
@@ -71,7 +75,11 @@ class AIOrchestrator:
             messages.append({"role": "assistant", "content": response_text})
             messages.append({"role": "user", "content": prompts.build_retry_message(str(e))})
             
-            response_text2 = await engine.generate_response(messages, max_tokens=4096)
+            response_text2 = await engine.generate_response(
+                messages,
+                max_tokens=4096,
+                model_path=get_spotlight_model_path(),
+            )
             logger.info(f"Orchestrator: Respuesta raw (Intento 2):\n{response_text2}")
             return self._parse_and_validate(response_text2)
 

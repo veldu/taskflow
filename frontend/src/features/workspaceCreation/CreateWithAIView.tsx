@@ -11,6 +11,7 @@ import { LiquidContainer } from '../../components/ui/LiquidContainer';
 import { useWorkspaceCreationStore } from '../../store/useWorkspaceCreationStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import type { Workspace } from '../../types/workspace';
+import type { WorkspaceCreationProposalPreviewModule } from '../../types/workspaceCreation';
 
 const surfaceStyles = {
   panel: {
@@ -41,6 +42,69 @@ const normalizeLineKey = (value: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+const MODULE_TYPE_LABELS: Record<WorkspaceCreationProposalPreviewModule['type'], string> = {
+  kanban: 'Board',
+  notes: 'Notes',
+  checklist: 'Checklist',
+  task_list: 'Task List',
+  tracker: 'Tracker',
+  calendar: 'Calendar',
+};
+
+const formatProposalPreviewLines = (module: WorkspaceCreationProposalPreviewModule): string[] => {
+  if (module.type === 'kanban') {
+    const lines: string[] = [];
+    if (module.summary.columns.length) {
+      lines.push(`Columns: ${module.summary.columns.join(' • ')}`);
+    }
+    if (module.summary.starter_tasks.length) {
+      lines.push(`Starter tasks: ${module.summary.starter_tasks.join(' • ')}`);
+    }
+    return lines;
+  }
+
+  if (module.type === 'checklist') {
+    return module.summary.labels.length
+      ? [`First steps: ${module.summary.labels.join(' • ')}`]
+      : [];
+  }
+
+  if (module.type === 'notes') {
+    return module.summary.headings.length
+      ? [`Sections: ${module.summary.headings.join(' • ')}`]
+      : [];
+  }
+
+  if (module.type === 'task_list') {
+    const filters = [
+      module.summary.filters.completion ? `Completion: ${module.summary.filters.completion}` : '',
+      module.summary.filters.date ? `Date: ${module.summary.filters.date}` : '',
+    ].filter(Boolean);
+    return [
+      module.summary.linked_module_name ? `Linked to: ${module.summary.linked_module_name}` : '',
+      module.summary.sort ? `Sort: ${module.summary.sort}` : '',
+      filters.length ? filters.join(' • ') : '',
+    ].filter(Boolean);
+  }
+
+  if (module.type === 'calendar') {
+    const lines: string[] = [];
+    if (module.summary.initial_view) {
+      lines.push(`Initial view: ${module.summary.initial_view}`);
+    }
+    if (module.summary.visible_layers.length) {
+      lines.push(`Layers: ${module.summary.visible_layers.join(' • ')}`);
+    }
+    return lines;
+  }
+
+  if (module.type === 'tracker') {
+    return module.summary.focusNote ? [module.summary.focusNote] : [];
+  }
+
+  return [];
+};
 
 interface CreateWithAIViewProps {
   onBack: () => void;
@@ -176,6 +240,9 @@ export const CreateWithAIView = ({
 
     return lines;
   }, [session?.context_chips]);
+  const proposalPreviewModules = session?.presentation.mode === 'proposal'
+    ? (session.proposal_preview?.modules ?? [])
+    : [];
 
   const completeWorkspaceBuild = async (confirmationMessage?: string) => {
     const result = await buildWorkspace(confirmationMessage);
@@ -371,6 +438,52 @@ export const CreateWithAIView = ({
                                     {line}
                                   </p>
                                 ))}
+                              </div>
+                            ) : null}
+
+                            {proposalPreviewModules.length ? (
+                              <div className="mt-8 grid w-full max-w-[960px] gap-3 text-left md:grid-cols-2">
+                                {proposalPreviewModules.map((module) => {
+                                  const previewLines = formatProposalPreviewLines(module);
+
+                                  return (
+                                    <div
+                                      key={`${module.type}-${module.name}`}
+                                      className="rounded-[24px] border p-4"
+                                      style={surfaceStyles.panel}
+                                    >
+                                      <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+                                            {MODULE_TYPE_LABELS[module.type]}
+                                          </p>
+                                          <h2 className="mt-1 text-[16px] font-semibold text-[var(--text-primary)]">
+                                            {module.name}
+                                          </h2>
+                                        </div>
+                                      </div>
+
+                                      {module.purpose ? (
+                                        <p className="mt-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                                          {module.purpose}
+                                        </p>
+                                      ) : null}
+
+                                      {previewLines.length ? (
+                                        <div className="mt-3 flex flex-col gap-2">
+                                          {previewLines.map((line, index) => (
+                                            <p
+                                              key={`${module.name}-${index}`}
+                                              className="text-[12px] leading-relaxed text-[var(--text-secondary)]"
+                                            >
+                                              {line}
+                                            </p>
+                                          ))}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  );
+                                })}
                               </div>
                             ) : null}
                           </motion.div>

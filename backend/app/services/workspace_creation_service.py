@@ -1,6 +1,8 @@
+from copy import deepcopy
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -19,17 +21,20 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationMessage,
     WorkspaceCreationMessageIntentResult,
     WorkspaceCreationPresentation,
+    WorkspaceCreationProposalPreview,
+    WorkspaceCreationProposalPreviewModule,
+    WorkspaceCreationProposalPreviewSummary,
     WorkspaceCreationSessionEnvelope,
     WorkspaceCreationSessionRead,
     WorkspaceCreationStrategyResult,
 )
 from app.services.workspace_creation_intent_classifier import classify_workspace_creation_user_intent
 from app.services.workspace_creation_builder import build_workspace_from_blueprint
+from app.engine.mlx_engine import get_create_model_path, get_spotlight_model_path
 
 logger = logging.getLogger(__name__)
 
 ACTIVE_SESSION_STATUSES = ("interviewing", "ready_to_build", "building", "failed")
-CREATE_WITH_AI_MODEL_PATH = "mlx-community/Qwen2.5-7B-Instruct-4bit"
 MAX_INTERVIEW_USER_TURNS = 3
 SUPPORTED_MODULE_TYPES = {
     "kanban",
@@ -77,6 +82,34 @@ ARCHETYPE_LABELS = {
 
 def _utcnow() -> datetime:
     return datetime.utcnow()
+
+
+async def _generate_create_surface_response(
+    prompt: Any,
+    *,
+    max_tokens: int,
+    temperature: float,
+) -> str:
+    from app.engine.mlx_engine import engine
+
+    return await engine.generate_response_with_fallback(
+        prompt,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        primary_model_path=get_create_model_path(),
+        fallback_model_path=get_spotlight_model_path(),
+    )
+
+
+async def _release_create_model_after_request() -> None:
+    create_model_path = get_create_model_path()
+    spotlight_model_path = get_spotlight_model_path()
+    if not create_model_path or create_model_path == spotlight_model_path:
+        return
+
+    from app.engine.mlx_engine import engine
+
+    await engine.unload_model(create_model_path)
 
 
 def _clamp_confidence(value: Any) -> float:
@@ -521,10 +554,20 @@ def _build_question_presentation(
 
 def _build_proposal_headline(archetype: str, intent: Dict[str, Any]) -> str:
     if archetype == "discovery_plus_delivery":
-        return "Discovery and delivery."
+        return "Discovery and delivery, clearly split."
     if archetype == "client_pipeline":
-        return "A clear client pipeline."
-    return "One execution flow."
+        return "A client pipeline you can operate from."
+    if archetype == "software_product":
+        return "A sprint-and-backlog workspace."
+    if archetype == "content_creation":
+        return "An editorial system with a real pipeline."
+    if archetype == "operations_sop":
+        return "An ops workspace built for repeatable runs."
+    if archetype == "research_project":
+        return "A research workspace from collection to findings."
+    if archetype == "personal_productivity":
+        return "A personal system for focus and follow-through."
+    return "One execution flow, kept simple."
 
 
 def _build_proposal_presentation(draft: Dict[str, Any]) -> WorkspaceCreationPresentation:
@@ -546,6 +589,92 @@ def _build_proposal_presentation(draft: Dict[str, Any]) -> WorkspaceCreationPres
         headline=_build_proposal_headline(archetype, intent),
         supporting_lines=supporting_lines,
     )
+
+
+def _preview_string_list(values: Any, limit: int = 4) -> List[str]:
+    if not isinstance(values, list):
+        return []
+    return [item for item in _sanitize_string_list(values)[:limit]]
+
+
+def _build_proposal_preview(draft: Dict[str, Any]) -> Optional[WorkspaceCreationProposalPreview]:
+    freeze_state = draft.get("freeze_state", {})
+    blueprint = _normalize_blueprint_draft(draft.get("blueprint"))
+    if not freeze_state.get("validated") or not blueprint.get("modules"):
+        return None
+
+    preview_modules: List[WorkspaceCreationProposalPreviewModule] = []
+    for raw_module in blueprint.get("modules", []):
+        if not isinstance(raw_module, dict):
+            continue
+
+        module_type = raw_module.get("module_type")
+        if module_type not in SUPPORTED_MODULE_TYPES:
+            continue
+
+        payload = raw_module.get("payload") if isinstance(raw_module.get("payload"), dict) else {}
+        summary = WorkspaceCreationProposalPreviewSummary()
+
+        if module_type == "kanban":
+            summary.columns = _preview_string_list([
+                column.get("title")
+                for column in payload.get("columns", [])
+                if isinstance(column, dict)
+            ])
+            summary.starter_tasks = _preview_string_list([
+                task.get("title")
+                for task in payload.get("tasks", [])
+                if isinstance(task, dict)
+            ])
+        elif module_type == "checklist":
+            summary.labels = _preview_string_list([
+                item.get("label")
+                for item in payload.get("items", [])
+                if isinstance(item, dict)
+            ])
+        elif module_type == "notes":
+            summary.headings = _preview_string_list([
+                section.get("heading")
+                for section in payload.get("sections", [])
+                if isinstance(section, dict)
+            ])
+        elif module_type == "task_list":
+            linked_module_name = payload.get("linked_module_name")
+            sort = payload.get("sort")
+            filters = payload.get("filters") if isinstance(payload.get("filters"), dict) else {}
+            summary.linked_module_name = _normalize_text(linked_module_name) or None
+            summary.sort = sort if sort in {"due_date_asc", "created_desc"} else None
+            summary.filters = {
+                key: value
+                for key, value in {
+                    "completion": filters.get("completion"),
+                    "date": filters.get("date"),
+                }.items()
+                if isinstance(value, str) and value.strip()
+            }
+        elif module_type == "calendar":
+            initial_view = payload.get("initial_view")
+            summary.initial_view = initial_view if initial_view in {"day", "three_day", "week", "month"} else None
+            summary.visible_layers = [
+                layer
+                for layer in payload.get("visible_layers", [])
+                if layer in {"events", "deadlines", "planned", "tracked", "epics"}
+            ][:5]
+        elif module_type == "tracker":
+            focus_note = _normalize_text(payload.get("focus_note"))
+            summary.focusNote = focus_note or None
+
+        preview_modules.append(WorkspaceCreationProposalPreviewModule(
+            type=module_type,
+            name=_normalize_text(raw_module.get("name")) or _default_name_for_module(module_type),
+            purpose=_normalize_text(raw_module.get("purpose")),
+            summary=summary,
+        ))
+
+    if not preview_modules:
+        return None
+
+    return WorkspaceCreationProposalPreview(modules=preview_modules)
 
 
 def _build_session_presentation(
@@ -599,6 +728,7 @@ def _make_session_read(session_record: WorkspaceCreationSession) -> WorkspaceCre
         messages=messages,
         blueprint_draft=normalized_draft,
         presentation=_build_session_presentation(session_record.status, normalized_draft, messages, missing_info),
+        proposal_preview=_build_proposal_preview(normalized_draft),
         context_chips=_build_context_chips(normalized_draft),
         missing_info=missing_info,
         created_workspace_id=session_record.created_workspace_id,
@@ -901,6 +1031,7 @@ def _normalize_conversation_state(raw_conversation_state: Any) -> Dict[str, Any]
         }
         else "unclear",
         "last_classifier_confidence": _clamp_confidence(conversation_state.get("last_classifier_confidence")),
+        "last_language_hint": _normalize_text(conversation_state.get("last_language_hint")),
         "preference_flags": {
             "seed_examples": seed_examples if seed_examples in {"include", "exclude", "unspecified"} else "unspecified",
             "guidance_notes": guidance_notes if guidance_notes in {"include", "exclude", "unspecified"} else "unspecified",
@@ -1090,7 +1221,10 @@ def _should_force_strategy_synthesis(
     if user_turn_count >= MAX_INTERVIEW_USER_TURNS:
         return True
 
-    return user_turn_count >= 1 and _intent_has_rich_strategy_signals(intent)
+    if user_turn_count >= 1 and intent.get("workspace_name") and _intent_has_rich_strategy_signals(intent):
+        return True
+
+    return user_turn_count >= 2 and _intent_has_rich_strategy_signals(intent)
 
 
 def _contains_internal_terms(text: str) -> bool:
@@ -1167,6 +1301,7 @@ def _apply_classifier_preferences(
     next_conversation_state["preference_flags"] = next_preference_flags
     next_conversation_state["last_user_intent"] = classifier_result.message_intent
     next_conversation_state["last_classifier_confidence"] = _clamp_confidence(classifier_result.confidence)
+    next_conversation_state["last_language_hint"] = _normalize_text(classifier_result.language_hint)
 
     if classifier_result.should_exit_interview:
         next_conversation_state["interview_closed_by_user"] = True
@@ -1699,74 +1834,235 @@ def _clean_intent_sentence(workspace_goal: str, primary_job: str, work_type: str
     return "Workspace for tracking and organizing work."
 
 
+def _infer_notes_language(intent: Dict[str, Any]) -> str:
+    sample = " ".join(filter(None, [
+        _normalize_text(intent.get("workspace_goal")),
+        _normalize_text(intent.get("primary_job")),
+        " ".join(_sanitize_string_list(intent.get("frictions"))[:2]),
+    ])).lower()
+    if not sample:
+        return "en"
+
+    spanish_markers = [
+        " necesito ", " quiero ", " para ", " y ", " que ", " backlog", " sprint",
+        " trazabilidad", " decisiones", " ejecucion", " entrega", " trabajo",
+        "equipo", "flujo", "claro", "separar",
+    ]
+    padded = " {sample} ".format(sample=unicodedata.normalize("NFKD", sample))
+    if any(marker in padded for marker in spanish_markers):
+        return "es"
+    return "en"
+
+
+def _compact_goal_text(value: Any, limit: int = 200) -> str:
+    clean_value = _normalize_text(value)
+    if len(clean_value) <= limit:
+        return clean_value
+    return clean_value[: limit - 3].rsplit(" ", 1)[0] + "..."
+
+
+def _build_workspace_intent_body(
+    archetype: str,
+    intent: Dict[str, Any],
+    language: str,
+) -> str:
+    workspace_goal = _compact_goal_text(intent.get("workspace_goal"))
+    frictions = _sanitize_string_list(intent.get("frictions"))[:2]
+
+    if language == "es":
+        sentences: List[str] = []
+        if archetype == "software_product":
+            sentences.append(
+                "Este workspace separa el trabajo de discovery del trabajo comprometido de sprint para que la ejecución no se mezcle con el refinamiento."
+            )
+        elif archetype == "discovery_plus_delivery":
+            sentences.append(
+                "Este workspace divide con claridad la definición del trabajo y la entrega para que las decisiones no se pierdan al pasar a ejecución."
+            )
+        else:
+            sentences.append("Este workspace está pensado para organizar el trabajo diario con una estructura clara y operable.")
+
+        if intent.get("needs_traceability"):
+            sentences.append("La estructura mantiene trazabilidad entre decisiones, backlog y ejecución.")
+        if workspace_goal:
+            sentences.append("Objetivo operativo: {goal}.".format(goal=workspace_goal.rstrip(".")))
+        if frictions:
+            sentences.append("Problemas a evitar: {items}.".format(items="; ".join(frictions)))
+        return " ".join(sentences)
+
+    sentences = []
+    if archetype == "software_product":
+        sentences.append(
+            "This workspace separates discovery from committed sprint work so refinement does not get mixed with execution."
+        )
+    elif archetype == "discovery_plus_delivery":
+        sentences.append(
+            "This workspace separates definition from delivery so key decisions do not get lost once execution starts."
+        )
+    else:
+        sentences.append("This workspace is designed to keep day-to-day work clear and operational.")
+
+    if intent.get("needs_traceability"):
+        sentences.append("The structure preserves traceability between decisions, backlog and execution.")
+    if workspace_goal:
+        sentences.append("Operational goal: {goal}.".format(goal=workspace_goal.rstrip(".")))
+    if frictions:
+        sentences.append("Problems to avoid: {items}.".format(items="; ".join(frictions)))
+    return " ".join(sentences)
+
+
+def _build_workflow_body(
+    archetype: str,
+    intent: Dict[str, Any],
+    language: str,
+) -> str:
+    actors = _sanitize_string_list(intent.get("actors"))[:3]
+
+    if language == "es":
+        actor_sentence = ""
+        if actors:
+            actor_sentence = " Esto ayuda a coordinar a {actors} sin perder contexto entre handoffs.".format(
+                actors=", ".join(actors)
+            )
+
+        if archetype == "discovery_plus_delivery":
+            return (
+                "Product Discovery sirve para aclarar requisitos, decisiones y prioridades antes de comprometer trabajo. "
+                "Cuando algo ya tiene suficiente contexto, pasa a Delivery Board y desde ahí se sigue la ejecución diaria hasta terminar."
+                + actor_sentence
+            )
+        if archetype == "client_pipeline":
+            return (
+                "El pipeline mueve cada oportunidad por etapas claras y la lista de seguimiento concentra el trabajo activo. "
+                "Las reglas comerciales y de handoff se documentan aquí para que el proceso sea consistente."
+                + actor_sentence
+            )
+        if archetype == "software_product":
+            return (
+                "Backlog se usa para refinar historias, aclarar criterios y decidir qué está realmente listo para entrar al sprint. "
+                "Sprint Board se reserva para el trabajo ya comprometido, y la Release Checklist funciona como cierre antes de publicar."
+                + actor_sentence
+            )
+        if archetype == "content_creation":
+            return (
+                "Cada pieza avanza desde idea hasta publicada dentro del pipeline, y el calendario fija fechas reales de revisión y publicación. "
+                "La nota guarda estándares editoriales para que el flujo no dependa de memoria oral."
+            )
+        if archetype == "operations_sop":
+            return (
+                "Cada ejecución del proceso entra al board como una unidad visible, la checklist asegura que no falten pasos y esta guía recoge excepciones o cambios de criterio."
+            )
+        if archetype == "research_project":
+            return (
+                "Las fuentes se recopilan primero, el trabajo activo pasa por análisis y las conclusiones se consolidan en notas para no perder hallazgos entre sesiones."
+            )
+        if archetype == "personal_productivity":
+            return (
+                "El trabajo se mueve por horizonte de tiempo, el tracker ayuda a ver dónde se va el foco y la revisión semanal mantiene visibles compromisos y prioridades."
+            )
+        return (
+            "El board principal concentra el flujo operativo, la lista compacta da visibilidad rápida y esta guía recoge reglas o decisiones que no deberían perderse."
+        )
+
+    actor_sentence = ""
+    if actors:
+        actor_sentence = " This helps coordinate {actors} without losing context across handoffs.".format(
+            actors=", ".join(actors)
+        )
+
+    if archetype == "discovery_plus_delivery":
+        return (
+            "Product Discovery is used to shape requirements, decisions and priorities before work is committed. "
+            "Once an item has enough context, it moves into the Delivery Board and execution is tracked there until done."
+            + actor_sentence
+        )
+    if archetype == "client_pipeline":
+        return (
+            "The pipeline moves each opportunity through clear stages and the follow-up list keeps active work visible. "
+            "Commercial rules and handoffs live here so the flow stays consistent."
+            + actor_sentence
+        )
+    if archetype == "software_product":
+        return (
+            "Backlog is used to refine stories, clarify acceptance criteria and decide what is truly ready for the next sprint. "
+            "Sprint Board is reserved for committed work, and the Release Checklist acts as the final gate before shipping."
+            + actor_sentence
+        )
+    if archetype == "content_creation":
+        return (
+            "Each piece moves through the pipeline from idea to published, while the calendar anchors real review and publish dates. "
+            "This note keeps the editorial standards visible so the flow does not depend on memory."
+        )
+    if archetype == "operations_sop":
+        return (
+            "Each process run enters the board as a visible unit, the checklist ensures no step is skipped, and this guide captures exceptions or rule changes."
+        )
+    if archetype == "research_project":
+        return (
+            "Sources are collected first, active work moves through analysis, and conclusions are consolidated in notes so findings are not lost between sessions."
+        )
+    if archetype == "personal_productivity":
+        return (
+            "Work moves by time horizon, the tracker shows where focus actually goes, and the weekly review keeps commitments visible."
+        )
+    return (
+        "The main board carries the operational flow, the compact list gives a quick working view, and this guide stores rules and decisions that should not get lost."
+    )
+
+
+def _build_source_of_truth_body(
+    archetype: str,
+    source_of_truth: str,
+    language: str,
+) -> str:
+    clean_source = _normalize_text(source_of_truth)
+    if language == "es":
+        if archetype == "software_product":
+            return (
+                "Sprint Board es la fuente de verdad del trabajo comprometido en curso. "
+                "Backlog concentra lo que todavía se está refinando o priorizando, y esta guía guarda decisiones técnicas y reglas operativas."
+            )
+        if clean_source:
+            return clean_source.rstrip(".") + "."
+        return "Mantén aquí actualizada la fuente de verdad operativa del workspace."
+
+    if archetype == "software_product":
+        return (
+            "Sprint Board is the source of truth for committed work in progress. "
+            "Backlog holds what is still being refined or prioritized, and this guide stores technical decisions and operating rules."
+        )
+    if clean_source:
+        return clean_source.rstrip(".") + "."
+    return "Keep the operational source of truth updated here."
+
+
 def _build_guide_sections(
     archetype: str,
     intent: Dict[str, Any],
     source_of_truth: str,
 ) -> List[Dict[str, str]]:
-    workspace_goal = intent.get("workspace_goal") or ""
-    primary_job = intent.get("primary_job") or ""
-    work_type = intent.get("work_type") or ""
-    intent_sentence = _clean_intent_sentence(workspace_goal, primary_job, work_type)
-
-    if archetype == "discovery_plus_delivery":
-        flow = (
-            "Use Product Discovery to shape requirements and design, then move validated outputs into Delivery. "
-            "Track active execution in the list and keep important decisions in this guide."
-        )
-    elif archetype == "client_pipeline":
-        flow = (
-            "Use the pipeline board as the operational backbone, move opportunities through clear stages, "
-            "and use the list to keep follow-up work visible."
-        )
-    elif archetype == "software_product":
-        flow = (
-            "Use Sprint Board for active sprint work and Backlog to refine upcoming items. "
-            "Move stories from Backlog into each sprint and track progress to Done. "
-            "Use the Release Checklist before every ship to avoid surprises."
-        )
-    elif archetype == "content_creation":
-        flow = (
-            "Move content ideas through the pipeline from Ideation to Published. "
-            "The Editorial Calendar is the source of truth for publish dates — "
-            "keep every piece of content linked to a date before it reaches Scheduled."
-        )
-    elif archetype == "operations_sop":
-        flow = (
-            "Each process run enters the board as a single item and moves through stages. "
-            "The SOP Checklist ensures no step is skipped. "
-            "Update the Process Guide whenever the standard procedure changes."
-        )
-    elif archetype == "research_project":
-        flow = (
-            "Capture sources and tasks in Literature Review, work through them in Active Research, "
-            "then synthesize in Analysis. Record all conclusions and insights in Findings "
-            "so nothing is lost between working sessions."
-        )
-    elif archetype == "personal_productivity":
-        flow = (
-            "Move items from Someday → This Week → Today as priorities shift. "
-            "Use the Focus Tracker to record where your time actually goes. "
-            "Review Goals & Commitments weekly to stay aligned with what matters."
-        )
-    else:
-        flow = (
-            "Use the main execution board for the day-to-day flow, keep the list for a compact operational view, "
-            "and update this guide when priorities or rules change."
-        )
+    language = _infer_notes_language(intent)
+    intent_sentence = _build_workspace_intent_body(archetype, intent, language)
+    flow = _build_workflow_body(archetype, intent, language)
+    source_body = _build_source_of_truth_body(archetype, source_of_truth, language)
+    headings = {
+        "workspace_intent": "Objetivo del workspace" if language == "es" else "Workspace Intent",
+        "how_work_flows": "Cómo fluye el trabajo" if language == "es" else "How Work Flows",
+        "source_of_truth": "Fuente de verdad" if language == "es" else "Source Of Truth",
+    }
 
     return [
         {
-            "heading": "Workspace Intent",
+            "heading": headings["workspace_intent"],
             "body_markdown": intent_sentence,
         },
         {
-            "heading": "How Work Flows",
+            "heading": headings["how_work_flows"],
             "body_markdown": flow,
         },
         {
-            "heading": "Source Of Truth",
-            "body_markdown": source_of_truth or "Keep the source of truth updated here.",
+            "heading": headings["source_of_truth"],
+            "body_markdown": source_body,
         },
     ]
 
@@ -1777,7 +2073,10 @@ def _build_modules_for_archetype(
     strategy: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
     include_example_tasks = bool(intent.get("seed_policy", {}).get("include_example_tasks", True))
-    source_of_truth = strategy.get("source_of_truth") or _default_source_of_truth(intent)
+    source_of_truth = (strategy.get("source_of_truth") or "").strip()
+    # Guard against the LLM returning a raw field name (e.g. "workspace_goal")
+    if not source_of_truth or re.fullmatch(r"[a-z_]+", source_of_truth):
+        source_of_truth = _default_source_of_truth(intent)
     guide_sections = _build_guide_sections(archetype, intent, source_of_truth)
     modules: List[Dict[str, Any]] = []
 
@@ -2089,6 +2388,34 @@ def _finalize_strategy_result(
     return strategy
 
 
+def _build_enricher_prompt_modules(base_modules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    prompt_modules = deepcopy(base_modules)
+
+    for module in prompt_modules:
+        payload = module.get("payload") if isinstance(module.get("payload"), dict) else {}
+        for task in payload.get("tasks", []):
+            if not isinstance(task, dict):
+                continue
+            for field in ("title", "description"):
+                value = _normalize_text(task.get(field))
+                if value:
+                    task[field] = "[REWRITE] {value}".format(value=value)
+        for item in payload.get("items", []):
+            if not isinstance(item, dict):
+                continue
+            label = _normalize_text(item.get("label"))
+            if label:
+                item["label"] = "[REWRITE] {label}".format(label=label)
+        for section in payload.get("sections", []):
+            if not isinstance(section, dict):
+                continue
+            body_markdown = _normalize_text(section.get("body_markdown"))
+            if body_markdown:
+                section["body_markdown"] = "[REWRITE THIS] {body}".format(body=body_markdown)
+
+    return prompt_modules
+
+
 def _infer_strategy_pattern(intent: Dict[str, Any]) -> str:
     work_type = intent.get("work_type", "")
     goal = (intent.get("workspace_goal") or "").lower()
@@ -2244,7 +2571,7 @@ def _apply_context_patch_to_draft(
     return next_draft
 
 
-def _recalculate_session_draft_after_context_patch(
+async def _recalculate_session_draft_after_context_patch(
     draft: Dict[str, Any],
     current_status: str,
 ) -> Tuple[Dict[str, Any], str, str, List[str]]:
@@ -2252,16 +2579,29 @@ def _recalculate_session_draft_after_context_patch(
     intent = next_draft.get("intent_profile", {})
     prior_conversation_state = next_draft.get("conversation_state", {})
     prior_freeze_state = next_draft.get("freeze_state", {})
+    language_hint = _normalize_text(prior_conversation_state.get("last_language_hint"))
     missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(intent))
     next_status = "interviewing"
     next_action = "none"
 
     if _intent_has_strategy_minimum(intent):
         strategy = _synthesize_strategy_from_draft(intent, next_draft.get("strategy_synthesis", {}))
+        base_modules = _build_modules_for_archetype(
+            strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+            intent,
+            strategy,
+        )
+        enriched_modules = await _generate_enriched_modules(
+            intent,
+            strategy,
+            base_modules,
+            language_hint=language_hint,
+        )
         blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
             intent,
             strategy,
             prior_freeze_state,
+            enriched_modules=enriched_modules,
             excluded_types=next_draft.get("user_excluded_module_types") or [],
         )
         next_draft["strategy_synthesis"] = strategy
@@ -2354,20 +2694,8 @@ def _freeze_blueprint(
 
 
 # ---------------------------------------------------------------------------
-# Targeted module patch (Phase 4.2 — granular revision)
+# Targeted module patch (deterministic multilingual parser)
 # ---------------------------------------------------------------------------
-
-_TARGETED_MODULE_CLASSIFIER_PROMPT = """\
-You are a workspace module request classifier. Given a user message, determine if they are requesting to add or remove a specific optional module from their workspace proposal.
-
-Return ONLY a JSON object, no other text:
-- {"action": "add", "module_type": "<type>"} — user wants to add a module
-- {"action": "remove", "module_type": "<type>"} — user wants to remove a module
-- {} — no clear add/remove request for a specific module
-
-Valid module_type values: "calendar", "tracker", "checklist"
-Map user language freely: "calendario"→"calendar", "rastreador"→"tracker", "lista de verificación"→"checklist", etc.
-"""
 
 _MODULE_TYPE_TO_INTENT_SIGNAL: Dict[str, Dict[str, bool]] = {
     "calendar": {"needs_planning": True, "needs_deadlines": True},
@@ -2376,33 +2704,64 @@ _MODULE_TYPE_TO_INTENT_SIGNAL: Dict[str, Dict[str, bool]] = {
 }
 
 
-async def _detect_targeted_module_request(user_message: str) -> Optional[Dict[str, str]]:
-    """
-    Detects add/remove requests for a specific widget using a mini LLM classifier.
-    Returns {"action": "add"|"remove", "module_type": str} or None if no clear request.
-    """
-    from app.engine.mlx_engine import engine
-    try:
-        response_text = await engine.generate_response(
-            [
-                {"role": "system", "content": _TARGETED_MODULE_CLASSIFIER_PROMPT},
-                {"role": "user", "content": user_message},
-            ],
-            max_tokens=64,
-            temperature=0.0,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
-        )
-        cleaned = response_text.strip()
-        if not cleaned.startswith("{"):
-            match = re.search(r"\{[^}]*\}", cleaned)
-            cleaned = match.group(0) if match else "{}"
-        result = json.loads(cleaned)
-        action = result.get("action")
-        module_type = result.get("module_type")
-        if action in ("add", "remove") and module_type in ("calendar", "tracker", "checklist"):
-            return {"action": action, "module_type": module_type}
-    except Exception:
-        pass
+_MODULE_ALIAS_PATTERNS: Dict[str, str] = {
+    "calendar": r"\b(calendar|calendario)\b",
+    "tracker": r"\b(tracker|time tracker|focus tracker|rastreador|seguimiento(?: de)? tiempo)\b",
+    "checklist": r"\b(checklist|check list|lista de verificacion|lista de comprobacion)\b",
+}
+_ADD_MODULE_PATTERNS = [
+    r"\b(add|include|with|append|bring in|put in|agrega|anade|añade|incluye|con)\b",
+]
+_REMOVE_MODULE_PATTERNS = [
+    r"\b(remove|delete|drop|without|take out|quita|elimina|borra|sin)\b",
+]
+
+
+def _normalize_module_request_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value or "")
+    without_accents = "".join(char for char in normalized if not unicodedata.combining(char))
+    return re.sub(r"\s+", " ", without_accents.lower()).strip()
+
+
+def _has_action_for_alias(text: str, action_patterns: List[str], alias_pattern: str) -> bool:
+    for action_pattern in action_patterns:
+        if re.search(
+            r"{action}(?:\s+\w+){{0,4}}\s+(?:a\s+|an\s+|the\s+|un\s+|una\s+|el\s+|la\s+)?{alias}".format(
+                action=action_pattern,
+                alias=alias_pattern,
+            ),
+            text,
+        ):
+            return True
+    return False
+
+
+def _detect_targeted_module_request(user_message: str) -> Optional[Dict[str, str]]:
+    normalized_message = _normalize_module_request_text(user_message)
+    mentioned_module_types = [
+        module_type
+        for module_type, alias_pattern in _MODULE_ALIAS_PATTERNS.items()
+        if re.search(alias_pattern, normalized_message)
+    ]
+    if len(mentioned_module_types) != 1:
+        return None
+
+    matches: List[Dict[str, str]] = []
+
+    for module_type, alias_pattern in _MODULE_ALIAS_PATTERNS.items():
+        wants_add = _has_action_for_alias(normalized_message, _ADD_MODULE_PATTERNS, alias_pattern)
+        wants_remove = _has_action_for_alias(normalized_message, _REMOVE_MODULE_PATTERNS, alias_pattern)
+
+        if wants_add == wants_remove:
+            continue
+
+        matches.append({
+            "action": "add" if wants_add else "remove",
+            "module_type": module_type,
+        })
+
+    if len(matches) == 1:
+        return matches[0]
     return None
 
 
@@ -2506,8 +2865,8 @@ def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
         "Strict conversation limit: ask at most two follow-up turns in total. On or after the third user turn, you must stop asking and mark the conversation ready for strategy synthesis.\n"
         "Early-exit rule: if the user answers with a short closure such as 'no', 'nothing else' or 'that's it', "
         "treat that as the user being done with context. Stop asking and mark the conversation ready for strategy synthesis.\n"
-        "If you already have enough context to recommend a strong structure, stop asking and mark the conversation ready for strategy synthesis.\n\n"
-        "If the opening brief already gives the work type, team shape and the desired separation or outcomes, mark ready_for_strategy immediately.\n\n"
+        "If you already have enough context AND there are no missing signals worth asking about, mark ready_for_strategy.\n"
+        "If the opening brief covers work type, team shape and outcomes but any key signal is still missing, ask about it first — do not skip it.\n\n"
         + signal_section
         + "Current intent profile:\n"
         f"{intent_json}\n\n"
@@ -2531,6 +2890,8 @@ _ENRICHER_RULES: Dict[str, str] = {
     "kanban": (
         "For each kanban: use column titles that match the real workflow domain "
         "(e.g. 'Ideation', 'Drafting', 'Published' for content work). "
+        "Task titles and descriptions prefixed with [REWRITE] MUST be rewritten with new content "
+        "specific to this user's context. Remove the [REWRITE] marker. "
         "Write 2-3 starter tasks with concrete titles and short descriptions. "
         "task.column_name MUST match one of that kanban's column titles exactly.\n"
         'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
@@ -2539,14 +2900,17 @@ _ENRICHER_RULES: Dict[str, str] = {
     ),
     "notes": (
         "For each notes module: keep the section headings exactly as they appear in the input. "
-        "Rewrite each body_markdown with 2-4 professional English sentences that are specific "
-        "to this exact user context and domain. Do not copy the existing body text. "
-        "Do not use placeholders. Do not mention widgets, modules or internal terms.\n"
+        "Each body_markdown in the input is prefixed with [REWRITE THIS] — you MUST remove this marker "
+        "and write completely new content: 2-4 professional sentences specific to this user's context. "
+        "NEVER keep the original English text. NEVER include '[REWRITE THIS]' in your output. "
+        "Do not use placeholders or raw field names. Do not mention widgets, modules or internal terms.\n"
         'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
         '"sections":[{"heading":"<same heading as input>","body_markdown":"str"}]}'
     ),
     "checklist": (
-        "For each checklist: write 5-8 real checklist items for this workflow.\n"
+        "For each checklist: items prefixed with [REWRITE] are placeholders — rewrite them "
+        "with real content specific to this user's workflow. Remove the [REWRITE] marker. "
+        "Write 5-8 real checklist items total.\n"
         'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
         '"items":[{"label":"str","completed":false}]}'
     ),
@@ -2563,9 +2927,11 @@ _ENRICHER_RULES: Dict[str, str] = {
     ),
     "task_list": (
         "For each task_list: linked_module_name MUST be one of the kanban names listed above, or null. "
-        "Choose sort (due_date_asc|created_desc) and completion_filter (all|active) appropriately.\n"
+        "Choose sort (due_date_asc|created_desc) and canonical filters. "
+        "completion_filter MUST be one of: all, open, completed. "
+        "date_filter MUST be one of: all, overdue, today, this_week, unscheduled.\n"
         'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
-        '"linked_module_name":"str or null","sort":"due_date_asc","completion_filter":"active","date_filter":"all"}'
+        '"linked_module_name":"str or null","sort":"due_date_asc","completion_filter":"open","date_filter":"all"}'
     ),
 }
 
@@ -2692,20 +3058,37 @@ def _convert_enriched_result_to_modules(
 
         if mtype == "kanban" and mname in enriched_kanbans:
             e = enriched_kanbans[mname]
+            tasks = []
+            for t in e.tasks:
+                d = t.model_dump()
+                # Strip leftover [REWRITE] markers
+                for field in ("title", "description"):
+                    if d.get(field):
+                        d[field] = d[field].replace("[REWRITE] ", "").replace("[REWRITE]", "")
+                tasks.append(d)
             module["payload"] = {
                 "columns": [c.model_dump() for c in e.columns],
-                "tasks": [t.model_dump() for t in e.tasks],
+                "tasks": tasks,
             }
         elif mtype == "notes" and mname in enriched_notes:
             e = enriched_notes[mname]
-            module["payload"] = {
-                "sections": [s.model_dump() for s in e.sections],
-            }
+            sections = []
+            for s in e.sections:
+                d = s.model_dump()
+                # Strip leftover [REWRITE THIS] markers the model may not have removed
+                if d.get("body_markdown"):
+                    d["body_markdown"] = d["body_markdown"].replace("[REWRITE THIS] ", "").replace("[REWRITE THIS]", "")
+                sections.append(d)
+            module["payload"] = {"sections": sections}
         elif mtype == "checklist" and mname in enriched_checklists:
             e = enriched_checklists[mname]
-            module["payload"] = {
-                "items": [i.model_dump() for i in e.items],
-            }
+            items = []
+            for i in e.items:
+                d = i.model_dump()
+                if d.get("label"):
+                    d["label"] = d["label"].replace("[REWRITE] ", "").replace("[REWRITE]", "")
+                items.append(d)
+            module["payload"] = {"items": items}
         elif mtype == "calendar" and mname in enriched_calendars:
             e = enriched_calendars[mname]
             module["payload"] = {
@@ -2738,18 +3121,25 @@ async def _generate_enriched_modules(
     base_modules: List[Dict[str, Any]],
     language_hint: str = "",
 ) -> Optional[List[Dict[str, Any]]]:
-    from app.engine.mlx_engine import engine
     from app.schemas.workspace_creation import WorkspaceCreationBlueprint
 
+    base_module_types = [m.get("module_type") for m in base_modules]
+    logger.info("[CREATE_AI] ✨ ENRICHER — archetype=%s | base_modules=%s | language=%r",
+        strategy.get("archetype"), base_module_types, language_hint)
+
     try:
-        prompt = _build_blueprint_enricher_system_prompt(intent, strategy, base_modules, language_hint=language_hint)
-        response_text = await engine.generate_response(
+        prompt_modules = _build_enricher_prompt_modules(base_modules)
+        prompt = _build_blueprint_enricher_system_prompt(intent, strategy, prompt_modules, language_hint=language_hint)
+        response_text = await _generate_create_surface_response(
             [{"role": "system", "content": prompt}],
             max_tokens=3072,
             temperature=0.35,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
         )
         result = _parse_enriched_blueprint(response_text)
+        # Log enriched notes content for debugging
+        for n in result.notes:
+            for s in n.sections:
+                logger.info("[CREATE_AI] ✨ ENRICHER note section — heading=%r | body=%r", s.heading, s.body_markdown[:120] if s.body_markdown else "")
         modules = _convert_enriched_result_to_modules(result, base_modules)
         # Validate Pydantic accepts the enriched output before committing
         WorkspaceCreationBlueprint.model_validate({
@@ -2757,9 +3147,11 @@ async def _generate_enriched_modules(
             "workspace_goal": intent.get("workspace_goal") or "x",
             "modules": modules,
         })
+        enriched_types = [m.get("module_type") for m in modules]
+        logger.info("[CREATE_AI] ✨ ENRICHER success — enriched_modules=%s", enriched_types)
         return modules
     except Exception as exc:
-        logger.warning("Blueprint enricher failed, falling back to base modules: %s", exc)
+        logger.warning("[CREATE_AI] ✨ ENRICHER failed, falling back to base modules: %s", exc)
         return None
 
 
@@ -2795,7 +3187,7 @@ def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:
         "{\n"
         '  "archetype": "software_product" | "discovery_plus_delivery" | "client_pipeline" | "content_creation" | "operations_sop" | "research_project" | "personal_productivity" | "single_execution_flow",\n'
         '  "confidence": 0.0,\n'
-        '  "source_of_truth": "string",\n'
+        '  "source_of_truth": "A human-readable sentence describing where the team keeps its single source of truth (e.g. \'Keep the sprint board as the single source of truth for current work\'). NEVER use a raw field name.",\n'
         '  "structure_decisions": ["string"],\n'
         '  "user_proposal": "string",\n'
         '  "blueprint_seed": {},\n'
@@ -2817,7 +3209,8 @@ async def _generate_interview_result(
     intent: Dict[str, Any],
     transcript_messages: List[Dict[str, str]],
 ) -> WorkspaceCreationInterviewResult:
-    from app.engine.mlx_engine import engine
+    user_turns = _count_user_turns(transcript_messages)
+    logger.info("[CREATE_AI] 🎤 INTERVIEW — turn %d/%d | intent_keys=%s", user_turns, MAX_INTERVIEW_USER_TURNS, list(intent.keys()))
 
     messages = [{"role": "system", "content": _build_interview_system_prompt(intent)}]
     for message in transcript_messages:
@@ -2827,31 +3220,41 @@ async def _generate_interview_result(
             messages.append(message)
 
     try:
-        response_text = await engine.generate_response(
+        response_text = await _generate_create_surface_response(
             messages,
             max_tokens=2048,
             temperature=0.2,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
         )
-        return _parse_interview_result(response_text)
+        result = _parse_interview_result(response_text)
+        logger.info("[CREATE_AI] 🎤 INTERVIEW result — readiness=%s | missing=%s | patch_keys=%s", result.readiness, result.missing_info, list((result.intent_patch or {}).keys()))
+        return result
     except Exception as exc:
         logger.warning("Workspace creation interview validation failed: %s", exc)
         retry_messages = list(messages)
         retry_messages.append({"role": "user", "content": _build_retry_message(str(exc), "interview")})
-        response_text = await engine.generate_response(
+        response_text = await _generate_create_surface_response(
             retry_messages,
             max_tokens=2048,
             temperature=0.1,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
         )
-        return _parse_interview_result(response_text)
+        result = _parse_interview_result(response_text)
+        logger.info("[CREATE_AI] 🎤 INTERVIEW retry result — readiness=%s | missing=%s", result.readiness, result.missing_info)
+        return result
 
 
 async def _generate_strategy_result(
     intent: Dict[str, Any],
     transcript_messages: List[Dict[str, str]],
 ) -> WorkspaceCreationStrategyResult:
-    from app.engine.mlx_engine import engine
+    logger.info("[CREATE_AI] 🗺️  STRATEGY — goal=%r | work_type=%r | flags: discovery=%s delivery=%s time_tracking=%s recurring=%s publishing=%s",
+        intent.get("workspace_goal", "")[:80],
+        intent.get("work_type", ""),
+        intent.get("needs_discovery"),
+        intent.get("needs_delivery"),
+        intent.get("needs_time_tracking"),
+        intent.get("needs_recurring_process"),
+        intent.get("needs_content_publishing"),
+    )
 
     messages = [{"role": "system", "content": _build_strategy_system_prompt(intent)}]
     for message in transcript_messages:
@@ -2861,24 +3264,26 @@ async def _generate_strategy_result(
             messages.append(message)
 
     try:
-        response_text = await engine.generate_response(
+        response_text = await _generate_create_surface_response(
             messages,
             max_tokens=2048,
             temperature=0.15,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
         )
-        return _parse_strategy_result(response_text)
+        result = _parse_strategy_result(response_text)
+        logger.info("[CREATE_AI] 🗺️  STRATEGY result — archetype=%s | confidence=%.2f | proposal=%r", result.archetype, result.confidence, (result.user_proposal or "")[:80])
+        return result
     except Exception as exc:
         logger.warning("Workspace creation strategy validation failed: %s", exc)
         retry_messages = list(messages)
         retry_messages.append({"role": "user", "content": _build_retry_message(str(exc), "strategy")})
-        response_text = await engine.generate_response(
+        response_text = await _generate_create_surface_response(
             retry_messages,
             max_tokens=2048,
             temperature=0.1,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
         )
-        return _parse_strategy_result(response_text)
+        result = _parse_strategy_result(response_text)
+        logger.info("[CREATE_AI] 🗺️  STRATEGY retry result — archetype=%s | confidence=%.2f", result.archetype, result.confidence)
+        return result
 
 
 async def _get_session_or_raise(
@@ -2947,45 +3352,48 @@ async def patch_session_context(
     chip_id: str,
     value: Optional[str] = None,
 ) -> WorkspaceCreationSessionEnvelope:
-    session_record = await _get_session_or_raise(session, session_id)
-    if session_record.status in {"completed", "discarded", "building"}:
-        return WorkspaceCreationSessionEnvelope(
-            status="error",
-            session=_make_session_read(session_record),
-            error_message="This workspace creation session cannot be edited right now.",
-        )
-
     try:
-        patched_draft = _apply_context_patch_to_draft(
-            session_record.blueprint_draft_json or _build_initial_creation_draft(),
-            action=action,
-            chip_id=chip_id,
-            value=value,
-        )
-        next_draft, next_status, next_action, missing_info = _recalculate_session_draft_after_context_patch(
-            patched_draft,
-            session_record.status,
-        )
-    except ValueError as exc:
+        session_record = await _get_session_or_raise(session, session_id)
+        if session_record.status in {"completed", "discarded", "building"}:
+            return WorkspaceCreationSessionEnvelope(
+                status="error",
+                session=_make_session_read(session_record),
+                error_message="This workspace creation session cannot be edited right now.",
+            )
+
+        try:
+            patched_draft = _apply_context_patch_to_draft(
+                session_record.blueprint_draft_json or _build_initial_creation_draft(),
+                action=action,
+                chip_id=chip_id,
+                value=value,
+            )
+            next_draft, next_status, next_action, missing_info = await _recalculate_session_draft_after_context_patch(
+                patched_draft,
+                session_record.status,
+            )
+        except ValueError as exc:
+            return WorkspaceCreationSessionEnvelope(
+                status="error",
+                session=_make_session_read(session_record),
+                error_message=str(exc),
+            )
+
+        session_record.blueprint_draft_json = next_draft
+        session_record.missing_info_json = [] if next_status == "ready_to_build" else missing_info
+        session_record.status = next_status
+        session_record.updated_at = _utcnow()
+        session.add(session_record)
+        await session.commit()
+        await session.refresh(session_record)
+
         return WorkspaceCreationSessionEnvelope(
-            status="error",
+            status="success",
             session=_make_session_read(session_record),
-            error_message=str(exc),
+            next_action=next_action,
         )
-
-    session_record.blueprint_draft_json = next_draft
-    session_record.missing_info_json = [] if next_status == "ready_to_build" else missing_info
-    session_record.status = next_status
-    session_record.updated_at = _utcnow()
-    session.add(session_record)
-    await session.commit()
-    await session.refresh(session_record)
-
-    return WorkspaceCreationSessionEnvelope(
-        status="success",
-        session=_make_session_read(session_record),
-        next_action=next_action,
-    )
+    finally:
+        await _release_create_model_after_request()
 
 
 async def process_user_message(
@@ -2993,282 +3401,302 @@ async def process_user_message(
     session_id: str,
     content: str,
 ) -> WorkspaceCreationSessionEnvelope:
-    session_record = await _get_session_or_raise(session, session_id)
-    if session_record.status in {"completed", "discarded"}:
-        return WorkspaceCreationSessionEnvelope(
-            status="error",
-            session=_make_session_read(session_record),
-            error_message="This workspace creation session is already closed.",
-        )
-
-    user_content = content.strip()
-    if not user_content:
-        return WorkspaceCreationSessionEnvelope(
-            status="error",
-            session=_make_session_read(session_record),
-            error_message="Write a message before sending it.",
-        )
-
-    current_messages = list(session_record.messages_json or [])
-    current_messages.append({
-        "id": str(uuid.uuid4()),
-        "role": "user",
-        "content": user_content,
-    })
-
-    layered_draft = _normalize_creation_draft(
-        session_record.blueprint_draft_json or _build_initial_creation_draft()
-    )
-    transcript_messages = [
-        {
-            "role": message.get("role"),
-            "content": message.get("content"),
-        }
-        for message in current_messages
-        if isinstance(message, dict)
-        and isinstance(message.get("role"), str)
-        and isinstance(message.get("content"), str)
-    ]
-    last_assistant_message = next(
-        (
-            message.get("content", "")
-            for message in reversed(current_messages[:-1])
-            if isinstance(message, dict) and message.get("role") == "assistant"
-        ),
-        "",
-    )
-
-    merged_intent = _normalize_intent_profile(_deep_merge(
-        layered_draft.get("intent_profile", {}),
-        _infer_obvious_intent_patch(layered_draft.get("intent_profile", {}), transcript_messages),
-    ))
-    classifier_result = await classify_workspace_creation_user_intent(
-        session_status=session_record.status,
-        latest_user_message=user_content,
-        last_assistant_message=last_assistant_message,
-        state_summary=_build_classification_state_summary(
-            session_record.status,
-            {
-                **layered_draft,
-                "intent_profile": merged_intent,
-            },
-        ),
-    )
-    merged_intent, conversation_state = _apply_classifier_preferences(
-        merged_intent,
-        layered_draft.get("conversation_state", {}),
-        classifier_result,
-    )
-
-    next_draft = _normalize_creation_draft(layered_draft)
-    next_draft["intent_profile"] = merged_intent
-    next_draft["conversation_state"] = conversation_state
-
-    next_status = session_record.status
-    next_action = "none"
-    combined_missing_info = list(session_record.missing_info_json or [])
-    assistant_message = ""
-
-    wants_revision = (
-        classifier_result.requires_revision
-        or classifier_result.message_intent in {"request_changes", "reject_proposal"}
-        or (session_record.status == "ready_to_build" and classifier_result.message_intent == "preference_update")
-    )
-
-    if session_record.status == "ready_to_build" and classifier_result.should_trigger_build:
-        assistant_message = "Perfect, I'm going to build it."
-        current_messages.append({
-            "id": str(uuid.uuid4()),
-            "role": "assistant",
-            "content": assistant_message,
-        })
-        next_draft["freeze_state"] = _normalize_freeze_state({
-            **next_draft.get("freeze_state", {}),
-            "user_confirmed": True,
-        })
-        next_draft["conversation_state"] = _normalize_conversation_state({
-            **conversation_state,
-            "build_confirmed": True,
-            "last_next_action": "start_build",
-        })
-        session_record.messages_json = current_messages
-        session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
-        session_record.missing_info_json = []
-        session_record.status = "ready_to_build"
-        session_record.updated_at = _utcnow()
-        session.add(session_record)
-        await session.commit()
-        await session.refresh(session_record)
-        return WorkspaceCreationSessionEnvelope(
-            status="success",
-            session=_make_session_read(session_record),
-            next_action="start_build",
-        )
-
-    if session_record.status == "ready_to_build" and not wants_revision:
-        assistant_message = (
-            "If the structure looks right, tell me to build it. "
-            "If you want changes, tell me what to adjust and I'll revise the proposal."
-        )
-        current_messages.append({
-            "id": str(uuid.uuid4()),
-            "role": "assistant",
-            "content": assistant_message,
-        })
-        next_draft["conversation_state"] = _normalize_conversation_state({
-            **conversation_state,
-            "last_next_action": "none",
-        })
-        session_record.messages_json = current_messages
-        session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
-        session_record.missing_info_json = []
-        session_record.status = "ready_to_build"
-        session_record.updated_at = _utcnow()
-        session.add(session_record)
-        await session.commit()
-        await session.refresh(session_record)
-        return WorkspaceCreationSessionEnvelope(
-            status="success",
-            session=_make_session_read(session_record),
-            next_action="none",
-        )
-
-    targeted_module_request: Optional[Dict[str, str]] = None
-    if wants_revision:
-        targeted_module_request = await _detect_targeted_module_request(user_content)
-
-    if wants_revision and targeted_module_request:
-        # Granular revision: patch intent/draft and recalculate without re-interview
-        next_draft = _apply_targeted_module_patch(
-            merged_intent, next_draft, targeted_module_request["action"], targeted_module_request["module_type"]
-        )
-        merged_intent = next_draft["intent_profile"]
-        next_draft, next_status, next_action, combined_missing_info = (
-            _recalculate_session_draft_after_context_patch(next_draft, session_record.status)
-        )
-        action_label = "added" if targeted_module_request["action"] == "add" else "removed"
-        assistant_message = (
-            f"Done — I've {action_label} the {targeted_module_request['module_type']} to the workspace. "
-            "If everything looks right, tell me to build it."
-        )
-    elif wants_revision:
-        next_status = "interviewing"
-        next_action = "needs_revision"
-        next_draft["freeze_state"] = _normalize_freeze_state({
-            **next_draft.get("freeze_state", {}),
-            "proposal_ready": False,
-            "validated": False,
-            "user_confirmed": False,
-            "phase": "interview",
-        })
-        next_draft["conversation_state"] = _normalize_conversation_state({
-            **next_draft.get("conversation_state", {}),
-            "proposal_revision_requested": True,
-            "build_confirmed": False,
-            "last_next_action": "needs_revision",
-        })
-
-    can_synthesize_strategy = bool(
-        (classifier_result.should_exit_interview or _should_force_strategy_synthesis(merged_intent, transcript_messages))
-        and _intent_has_strategy_minimum(merged_intent)
-    )
-    interview_result: Optional[WorkspaceCreationInterviewResult] = None
-
-    if targeted_module_request:
-        # Already handled above — skip interview and strategy synthesis
-        pass
-    elif not can_synthesize_strategy:
-        interview_result = await _generate_interview_result(merged_intent, transcript_messages)
-        merged_intent = _normalize_intent_profile(_deep_merge(
-            merged_intent,
-            interview_result.intent_patch or {},
-        ))
-        next_draft["intent_profile"] = merged_intent
-        can_synthesize_strategy = (
-            (
-                interview_result.readiness == "ready_for_strategy"
-                or _should_force_strategy_synthesis(merged_intent, transcript_messages)
+    try:
+        session_record = await _get_session_or_raise(session, session_id)
+        if session_record.status in {"completed", "discarded"}:
+            return WorkspaceCreationSessionEnvelope(
+                status="error",
+                session=_make_session_read(session_record),
+                error_message="This workspace creation session is already closed.",
             )
+
+        user_content = content.strip()
+        if not user_content:
+            return WorkspaceCreationSessionEnvelope(
+                status="error",
+                session=_make_session_read(session_record),
+                error_message="Write a message before sending it.",
+            )
+
+        current_messages = list(session_record.messages_json or [])
+        current_messages.append({
+            "id": str(uuid.uuid4()),
+            "role": "user",
+            "content": user_content,
+        })
+
+        layered_draft = _normalize_creation_draft(
+            session_record.blueprint_draft_json or _build_initial_creation_draft()
+        )
+        transcript_messages = [
+            {
+                "role": message.get("role"),
+                "content": message.get("content"),
+            }
+            for message in current_messages
+            if isinstance(message, dict)
+            and isinstance(message.get("role"), str)
+            and isinstance(message.get("content"), str)
+        ]
+        last_assistant_message = next(
+            (
+                message.get("content", "")
+                for message in reversed(current_messages[:-1])
+                if isinstance(message, dict) and message.get("role") == "assistant"
+            ),
+            "",
+        )
+
+        merged_intent = _normalize_intent_profile(_deep_merge(
+            layered_draft.get("intent_profile", {}),
+            _infer_obvious_intent_patch(layered_draft.get("intent_profile", {}), transcript_messages),
+        ))
+        classifier_result = await classify_workspace_creation_user_intent(
+            session_status=session_record.status,
+            latest_user_message=user_content,
+            last_assistant_message=last_assistant_message,
+            state_summary=_build_classification_state_summary(
+                session_record.status,
+                {
+                    **layered_draft,
+                    "intent_profile": merged_intent,
+                },
+            ),
+        )
+        logger.info("[CREATE_AI] 🔍 CLASSIFIER — session_status=%s | intent=%s | confidence=%.2f | exit_interview=%s | trigger_build=%s | requires_revision=%s | lang=%r",
+            session_record.status,
+            classifier_result.message_intent,
+            classifier_result.confidence,
+            classifier_result.should_exit_interview,
+            classifier_result.should_trigger_build,
+            classifier_result.requires_revision,
+            classifier_result.language_hint,
+        )
+
+        merged_intent, conversation_state = _apply_classifier_preferences(
+            merged_intent,
+            layered_draft.get("conversation_state", {}),
+            classifier_result,
+        )
+
+        next_draft = _normalize_creation_draft(layered_draft)
+        next_draft["intent_profile"] = merged_intent
+        next_draft["conversation_state"] = conversation_state
+
+        next_status = session_record.status
+        next_action = "none"
+        combined_missing_info = list(session_record.missing_info_json or [])
+        assistant_message = ""
+
+        wants_revision = (
+            classifier_result.requires_revision
+            or classifier_result.message_intent in {"request_changes", "reject_proposal"}
+            or (session_record.status == "ready_to_build" and classifier_result.message_intent == "preference_update")
+        )
+
+        if session_record.status == "ready_to_build" and classifier_result.should_trigger_build:
+            assistant_message = "Perfect, I'm going to build it."
+            current_messages.append({
+                "id": str(uuid.uuid4()),
+                "role": "assistant",
+                "content": assistant_message,
+            })
+            next_draft["freeze_state"] = _normalize_freeze_state({
+                **next_draft.get("freeze_state", {}),
+                "user_confirmed": True,
+            })
+            next_draft["conversation_state"] = _normalize_conversation_state({
+                **conversation_state,
+                "build_confirmed": True,
+                "last_next_action": "start_build",
+            })
+            session_record.messages_json = current_messages
+            session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
+            session_record.missing_info_json = []
+            session_record.status = "ready_to_build"
+            session_record.updated_at = _utcnow()
+            session.add(session_record)
+            await session.commit()
+            await session.refresh(session_record)
+            return WorkspaceCreationSessionEnvelope(
+                status="success",
+                session=_make_session_read(session_record),
+                next_action="start_build",
+            )
+
+        if session_record.status == "ready_to_build" and not wants_revision:
+            assistant_message = (
+                "If the structure looks right, tell me to build it. "
+                "If you want changes, tell me what to adjust and I'll revise the proposal."
+            )
+            current_messages.append({
+                "id": str(uuid.uuid4()),
+                "role": "assistant",
+                "content": assistant_message,
+            })
+            next_draft["conversation_state"] = _normalize_conversation_state({
+                **conversation_state,
+                "last_next_action": "none",
+            })
+            session_record.messages_json = current_messages
+            session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
+            session_record.missing_info_json = []
+            session_record.status = "ready_to_build"
+            session_record.updated_at = _utcnow()
+            session.add(session_record)
+            await session.commit()
+            await session.refresh(session_record)
+            return WorkspaceCreationSessionEnvelope(
+                status="success",
+                session=_make_session_read(session_record),
+                next_action="none",
+            )
+
+        targeted_module_request: Optional[Dict[str, str]] = None
+        if wants_revision:
+            targeted_module_request = _detect_targeted_module_request(user_content)
+
+        if wants_revision and targeted_module_request:
+            next_draft = _apply_targeted_module_patch(
+                merged_intent, next_draft, targeted_module_request["action"], targeted_module_request["module_type"]
+            )
+            merged_intent = next_draft["intent_profile"]
+            next_draft, next_status, next_action, combined_missing_info = (
+                await _recalculate_session_draft_after_context_patch(next_draft, session_record.status)
+            )
+            action_label = "added" if targeted_module_request["action"] == "add" else "removed"
+            assistant_message = (
+                f"Done — I've {action_label} the {targeted_module_request['module_type']} to the workspace. "
+                "If everything looks right, tell me to build it."
+            )
+        elif wants_revision:
+            next_status = "interviewing"
+            next_action = "needs_revision"
+            next_draft["freeze_state"] = _normalize_freeze_state({
+                **next_draft.get("freeze_state", {}),
+                "proposal_ready": False,
+                "validated": False,
+                "user_confirmed": False,
+                "phase": "interview",
+            })
+            next_draft["conversation_state"] = _normalize_conversation_state({
+                **next_draft.get("conversation_state", {}),
+                "proposal_revision_requested": True,
+                "build_confirmed": False,
+                "last_next_action": "needs_revision",
+            })
+
+        can_synthesize_strategy = bool(
+            (classifier_result.should_exit_interview or _should_force_strategy_synthesis(merged_intent, transcript_messages))
             and _intent_has_strategy_minimum(merged_intent)
         )
-        combined_missing_info = _sanitize_missing_info_for_ui(
-            _collect_intent_missing_info(merged_intent) + list(interview_result.missing_info)
-        )
-        next_status = "interviewing"
-        assistant_message = _build_follow_up_message(
-            interview_result.assistant_message.strip(),
-            combined_missing_info,
-        )
-    else:
-        combined_missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(merged_intent))
+        logger.info("[CREATE_AI] 📊 FLOW — wants_revision=%s | can_synthesize_strategy=%s | targeted_module=%s",
+            wants_revision, can_synthesize_strategy, targeted_module_request)
+        interview_result: Optional[WorkspaceCreationInterviewResult] = None
 
-    if not targeted_module_request and can_synthesize_strategy:
-        strategy_result = await _generate_strategy_result(merged_intent, transcript_messages)
-        finalized_strategy = _finalize_strategy_result(strategy_result, merged_intent)
-        base_modules = _build_modules_for_archetype(
-            finalized_strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
-            merged_intent,
-            finalized_strategy,
-        )
-        enriched_modules = await _generate_enriched_modules(
-            merged_intent, finalized_strategy, base_modules,
-            language_hint=classifier_result.language_hint,
-        )
-        frozen_blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
-            merged_intent,
-            finalized_strategy,
-            next_draft.get("freeze_state", {}),
-            enriched_modules=enriched_modules,
-            excluded_types=next_draft.get("user_excluded_module_types") or [],
-        )
-        next_draft["strategy_synthesis"] = finalized_strategy
-        next_draft["blueprint"] = frozen_blueprint
-        next_draft["freeze_state"] = freeze_state
-
-        if not blocking_missing_info and freeze_state.get("proposal_ready") and freeze_state.get("validated"):
-            next_status = "ready_to_build"
-            next_action = "proposal_ready"
-            combined_missing_info = []
-            assistant_message = finalized_strategy.get("user_proposal") or _build_user_proposal(
-                finalized_strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+        if targeted_module_request:
+            pass
+        elif not can_synthesize_strategy:
+            interview_result = await _generate_interview_result(merged_intent, transcript_messages)
+            merged_intent = _normalize_intent_profile(_deep_merge(
                 merged_intent,
+                interview_result.intent_patch or {},
+            ))
+            next_draft["intent_profile"] = merged_intent
+            can_synthesize_strategy = (
+                (
+                    interview_result.readiness == "ready_for_strategy"
+                    or _should_force_strategy_synthesis(merged_intent, transcript_messages)
+                )
+                and _intent_has_strategy_minimum(merged_intent)
             )
-        else:
+            combined_missing_info = _sanitize_missing_info_for_ui(
+                _collect_intent_missing_info(merged_intent) + list(interview_result.missing_info)
+            )
             next_status = "interviewing"
-            combined_missing_info = blocking_missing_info
-            preferred_message = interview_result.assistant_message.strip() if interview_result else ""
             assistant_message = _build_follow_up_message(
-                preferred_message,
+                interview_result.assistant_message.strip(),
                 combined_missing_info,
             )
+        else:
+            combined_missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(merged_intent))
 
-    if assistant_message:
-        current_messages.append({
-            "id": str(uuid.uuid4()),
-            "role": "assistant",
-            "content": assistant_message,
+        if not targeted_module_request and can_synthesize_strategy:
+            strategy_result = await _generate_strategy_result(merged_intent, transcript_messages)
+            finalized_strategy = _finalize_strategy_result(strategy_result, merged_intent)
+            base_modules = _build_modules_for_archetype(
+                finalized_strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+                merged_intent,
+                finalized_strategy,
+            )
+            enriched_modules = await _generate_enriched_modules(
+                merged_intent, finalized_strategy, base_modules,
+                language_hint=classifier_result.language_hint,
+            )
+            frozen_blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
+                merged_intent,
+                finalized_strategy,
+                next_draft.get("freeze_state", {}),
+                enriched_modules=enriched_modules,
+                excluded_types=next_draft.get("user_excluded_module_types") or [],
+            )
+            next_draft["strategy_synthesis"] = finalized_strategy
+            next_draft["blueprint"] = frozen_blueprint
+            next_draft["freeze_state"] = freeze_state
+
+            enriched_ok = enriched_modules is not None
+            logger.info("[CREATE_AI] ❄️  FREEZE — archetype=%s | enriched_ok=%s | proposal_ready=%s | validated=%s | blocking=%s",
+                finalized_strategy.get("archetype"), enriched_ok,
+                freeze_state.get("proposal_ready"), freeze_state.get("validated"), blocking_missing_info)
+
+            if not blocking_missing_info and freeze_state.get("proposal_ready") and freeze_state.get("validated"):
+                next_status = "ready_to_build"
+                next_action = "proposal_ready"
+                combined_missing_info = []
+                assistant_message = finalized_strategy.get("user_proposal") or _build_user_proposal(
+                    finalized_strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+                    merged_intent,
+                )
+                logger.info("[CREATE_AI] ✅ PROPOSAL READY — status=ready_to_build | action=proposal_ready")
+            else:
+                next_status = "interviewing"
+                combined_missing_info = blocking_missing_info
+                preferred_message = interview_result.assistant_message.strip() if interview_result else ""
+                assistant_message = _build_follow_up_message(
+                    preferred_message,
+                    combined_missing_info,
+                )
+                logger.info("[CREATE_AI] ⏳ STILL INTERVIEWING — blocking_missing=%s", blocking_missing_info)
+
+        if assistant_message:
+            current_messages.append({
+                "id": str(uuid.uuid4()),
+                "role": "assistant",
+                "content": assistant_message,
+            })
+
+        next_draft["conversation_state"] = _normalize_conversation_state({
+            **next_draft.get("conversation_state", {}),
+            "last_next_action": next_action,
+            "build_confirmed": False if next_action != "start_build" else True,
         })
 
-    next_draft["conversation_state"] = _normalize_conversation_state({
-        **next_draft.get("conversation_state", {}),
-        "last_next_action": next_action,
-        "build_confirmed": False if next_action != "start_build" else True,
-    })
+        session_record.messages_json = current_messages
+        session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
+        session_record.missing_info_json = [] if next_status == "ready_to_build" else combined_missing_info
+        session_record.status = next_status
+        session_record.updated_at = _utcnow()
+        session.add(session_record)
+        await session.commit()
+        await session.refresh(session_record)
 
-    session_record.messages_json = current_messages
-    session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
-    session_record.missing_info_json = [] if next_status == "ready_to_build" else combined_missing_info
-    session_record.status = next_status
-    session_record.updated_at = _utcnow()
-    session.add(session_record)
-    await session.commit()
-    await session.refresh(session_record)
-
-    return WorkspaceCreationSessionEnvelope(
-        status="success",
-        session=_make_session_read(session_record),
-        next_action=next_action,
-    )
+        return WorkspaceCreationSessionEnvelope(
+            status="success",
+            session=_make_session_read(session_record),
+            next_action=next_action,
+        )
+    finally:
+        await _release_create_model_after_request()
 
 
 async def build_session_workspace(
@@ -3328,8 +3756,12 @@ async def build_session_workspace(
     session.add(session_record)
     await session.flush()
 
+    module_types = [m.module_type for m in (blueprint.modules or [])]
+    logger.info("[CREATE_AI] 🏗️  BUILD START — workspace_name=%r | modules=%s", blueprint.workspace_name, module_types)
+
     try:
         workspace = await build_workspace_from_blueprint(session, blueprint)
+        logger.info("[CREATE_AI] 🏗️  BUILD SUCCESS — workspace_id=%s", getattr(workspace, "id", "?"))
     except Exception as exc:
         logger.exception("Workspace creation build failed: %s", exc)
         await session.rollback()

@@ -123,6 +123,7 @@ export interface TaskListWidgetConfig {
 
 export interface TrackerWidgetConfig {
   version: 1;
+  focusNote?: string;
 }
 
 export interface CalendarWidgetConfig {

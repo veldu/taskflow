@@ -3,10 +3,9 @@ import logging
 from typing import Any, Dict, Optional
 
 from app.schemas.workspace_creation import WorkspaceCreationMessageIntentResult
+from app.engine.mlx_engine import get_create_model_path, get_spotlight_model_path
 
 logger = logging.getLogger(__name__)
-
-CREATE_WITH_AI_MODEL_PATH = "mlx-community/Qwen2.5-7B-Instruct-4bit"
 
 
 def _extract_json_object(text_response: str) -> str:
@@ -57,7 +56,10 @@ def _build_classifier_prompt(
         "If the session is ready_to_build, distinguish confirmation from revision requests.\n"
         "If the session is interviewing, detect whether the user is closing the interview.\n"
         "should_trigger_build is only true when the message clearly confirms building now.\n"
-        "requires_revision is true when the user is asking to change the proposal instead of building it.\n\n"
+        "requires_revision is true when the user is asking to change the proposal instead of building it.\n"
+        "should_exit_interview is true ONLY when the user explicitly closes the interview "
+        "(e.g. 'no more to add', 'that's it', 'let's go', 'proceed', 'nothing else', 'eso es todo', 'adelante'). "
+        "It is NOT true just because the brief seems detailed or complete — the system will decide on its own when to stop asking.\n\n"
         f"Current session status: {session_status}\n"
         f"Last assistant message: {last_assistant_message or '(none)'}\n"
         f"Latest user message: {latest_user_message}\n\n"
@@ -69,7 +71,7 @@ def _build_classifier_prompt(
         '  "confidence": 0.0,\n'
         '  "seed_examples_preference": "include" | "exclude" | "unchanged",\n'
         '  "guidance_notes_preference": "include" | "exclude" | "unchanged",\n'
-        '  "should_exit_interview": true,\n'
+        '  "should_exit_interview": false,\n'
         '  "should_trigger_build": false,\n'
         '  "requires_revision": false,\n'
         '  "language_hint": "string"\n'
@@ -106,11 +108,12 @@ async def classify_workspace_creation_user_intent(
     }]
 
     try:
-        response_text = await engine.generate_response(
+        response_text = await engine.generate_response_with_fallback(
             messages,
             max_tokens=256,
             temperature=0.05,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
+            primary_model_path=get_create_model_path(),
+            fallback_model_path=get_spotlight_model_path(),
         )
         return _parse_classifier_result(response_text)
     except Exception as exc:
@@ -120,10 +123,11 @@ async def classify_workspace_creation_user_intent(
             "role": "user",
             "content": _build_retry_message(str(exc)),
         })
-        response_text = await engine.generate_response(
+        response_text = await engine.generate_response_with_fallback(
             retry_messages,
             max_tokens=256,
             temperature=0.0,
-            model_path=CREATE_WITH_AI_MODEL_PATH,
+            primary_model_path=get_create_model_path(),
+            fallback_model_path=get_spotlight_model_path(),
         )
         return _parse_classifier_result(response_text)

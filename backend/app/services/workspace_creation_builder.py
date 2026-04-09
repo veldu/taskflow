@@ -165,7 +165,14 @@ async def _create_widget(
             "sort": module.payload.sort,
         }
     elif isinstance(module, WorkspaceCreationTrackerModule):
-        config = {"version": 1}
+        config = {
+            "version": 1,
+            **(
+                {"focusNote": module.payload.focus_note}
+                if module.payload.focus_note
+                else {}
+            ),
+        }
     elif isinstance(module, WorkspaceCreationCalendarModule):
         config = {
             "version": 1,

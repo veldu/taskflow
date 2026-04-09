@@ -67,6 +67,7 @@ La UI trabaja con:
   El store frontend sólo guarda loading/error/transitorios de la vista.
 - El lienzo principal de `Create With AI` ya no debe renderizar el transcript como chat visible por defecto.
   Backend expone una `presentation` estructurada (`question` o `proposal`) y un `context_chips` editable.
+  Si la propuesta está congelada, también expone `proposal_preview` con los módulos y seeds reales que se van a construir.
   El transcript completo sigue existiendo en `session.messages`, pero debe quedar en un drawer o superficie secundaria.
 - Si la propuesta ya está lista para build, `Create With AI` puede ofrecer un CTA explícito de `Create Workspace`.
   Ese botón confirma el build desde la UI y debe usar el endpoint dedicado de construcción,
@@ -83,6 +84,7 @@ La UI trabaja con:
   `useWorkspaceUIStore` solo conserva el foco de tarea seleccionado.
 - El `tracker` debe centrarse en tiempo vivo (`start / pause / resume`) sobre una tarea enfocada.
   El alta o corrección manual de tiempo histórico pertenece al calendario/editor temporal, no al tracker.
+  `config.focusNote` puede existir como helper copy persistido y debe mostrarse sin interferir con la sesión viva.
 - `TaskType` ya es entidad real de frontend. El modal global de tarea edita `task_type_id` y los kanban pueden usar `config.taskTypeIds` como filtro de vista.
 - `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
 - `Initiative` sigue siendo el nombre técnico interno, pero en producto debe tratarse como `Epic`.
