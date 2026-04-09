@@ -122,6 +122,11 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   como máximo dos follow-ups antes de forzar propuesta estructural en backend.
 - El arquetipo organizativo pertenece a la `Strategy Layer`, no al builder ni al enricher.
   El builder sólo materializa un blueprint ya congelado.
+  Si ese blueprint trae un kanban con lifecycle estructurado, el builder debe materializar también
+  un reusable workflow enlazado al board (`config.workflowId`) para que el flujo siga siendo editable
+  desde `workflow_builder` y el resto de vistas filtre por el `workflow_id` real.
+  En `software_product`, preferir además un lifecycle más guiado (por ejemplo review/testing y descarte explícito)
+  con transiciones más estrictas que un board totalmente abierto, y reflejar esas reglas en la nota guía base.
   Los ocho arquetipos actuales son: `software_product`, `discovery_plus_delivery`, `client_pipeline`,
   `content_creation`, `operations_sop`, `research_project`, `personal_productivity`, `single_execution_flow`.
   Se seleccionan por reglas de mapeo ordenadas; el fallback es `single_execution_flow` si la confianza no supera 0.60.

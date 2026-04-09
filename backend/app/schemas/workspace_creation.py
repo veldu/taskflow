@@ -170,6 +170,7 @@ class WorkspaceCreationKanbanColumn(BaseModel):
 
 
 class WorkspaceCreationKanbanPayload(BaseModel):
+    transition_mode: Literal["flexible", "strict"] = "flexible"
     columns: List[WorkspaceCreationKanbanColumn] = Field(default_factory=list)
     tasks: List[WorkspaceCreationSeedTask] = Field(default_factory=list)
 

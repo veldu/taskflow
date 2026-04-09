@@ -251,6 +251,77 @@ async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str
     return workflow
 
 
+async def create_reusable_workflow_from_columns(
+    session: AsyncSession,
+    workspace_id: str,
+    *,
+    name: str,
+    columns: list[dict],
+    transition_mode: str = "flexible",
+) -> Workflow:
+    now = _utcnow()
+    workflow = Workflow(
+        workspace_id=workspace_id,
+        name=_clean_name(name),
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(workflow)
+    await session.flush()
+
+    created_states = []
+    for position, column in enumerate(columns):
+        state = WorkflowState(
+            id=str(uuid.uuid4()),
+            workflow_id=workflow.id,
+            name=_clean_name(str(column.get("title", ""))),
+            color=str(column.get("color", "")).strip() or "#94a3b8",
+            position=position,
+            category=str(column.get("kind", "pending")).strip() or "pending",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(state)
+        created_states.append(state)
+
+    transition_pairs: set[tuple[str, str]] = set()
+    if transition_mode == "strict" and len(created_states) > 2:
+        active_states = [state for state in created_states if state.category != "cancelled"]
+        cancelled_states = [state for state in created_states if state.category == "cancelled"]
+
+        for index, state in enumerate(active_states):
+            if index > 0:
+                transition_pairs.add((state.id, active_states[index - 1].id))
+            if index < len(active_states) - 1:
+                transition_pairs.add((state.id, active_states[index + 1].id))
+            for cancelled_state in cancelled_states:
+                transition_pairs.add((state.id, cancelled_state.id))
+
+        if active_states:
+            first_active_state_id = active_states[0].id
+            for cancelled_state in cancelled_states:
+                transition_pairs.add((cancelled_state.id, first_active_state_id))
+    else:
+        for from_state in created_states:
+            for to_state in created_states:
+                if from_state.id == to_state.id:
+                    continue
+                transition_pairs.add((from_state.id, to_state.id))
+
+    for from_state_id, to_state_id in sorted(transition_pairs):
+        session.add(
+            WorkflowTransition(
+                workflow_id=workflow.id,
+                from_state_id=from_state_id,
+                to_state_id=to_state_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    return workflow
+
+
 async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Optional[str] = None) -> Workflow:
     workflow = await get_workflow_or_raise(session, workflow_id)
     await ensure_reusable_workflow(session, workflow)

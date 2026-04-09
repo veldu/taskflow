@@ -73,6 +73,9 @@ class _FakeSession:
     async def refresh(self, instance):
         self.refreshes.append(instance)
 
+    async def flush(self):
+        return None
+
 
 @pytest.mark.asyncio
 async def test_get_workflow_or_raise_returns_workflow():
@@ -106,6 +109,51 @@ async def test_create_workflow_persists_new_reusable_workflow():
     assert len(created_states) == 2
     assert [state.name for state in sorted(created_states, key=lambda item: item.position)] == ["To Do", "In Progress"]
     assert len(created_transitions) == 2
+
+
+@pytest.mark.asyncio
+async def test_create_reusable_workflow_from_columns_supports_strict_transitions():
+    session = _FakeSession()
+
+    workflow = await workflow_service.create_reusable_workflow_from_columns(
+        session,
+        "ws-1",
+        name="Sprint Board",
+        columns=[
+            {"title": "Ready for Dev", "kind": "pending", "color": "#64748b"},
+            {"title": "In Progress", "kind": "active", "color": "#0ea5e9"},
+            {"title": "In Review", "kind": "active", "color": "#f59e0b"},
+            {"title": "Testing", "kind": "active", "color": "#8b5cf6"},
+            {"title": "Done", "kind": "done", "color": "#22c55e"},
+            {"title": "Discarded", "kind": "cancelled", "color": "#ef4444"},
+        ],
+        transition_mode="strict",
+    )
+
+    created_states = sorted(
+        [instance for instance in session.added if isinstance(instance, WorkflowState)],
+        key=lambda item: item.position,
+    )
+    created_transitions = [instance for instance in session.added if isinstance(instance, WorkflowTransition)]
+    transition_pairs = {(transition.from_state_id, transition.to_state_id) for transition in created_transitions}
+    state_ids = {state.name: state.id for state in created_states}
+
+    assert workflow.workspace_id == "ws-1"
+    assert [state.name for state in created_states] == [
+        "Ready for Dev",
+        "In Progress",
+        "In Review",
+        "Testing",
+        "Done",
+        "Discarded",
+    ]
+    assert (state_ids["Ready for Dev"], state_ids["In Progress"]) in transition_pairs
+    assert (state_ids["In Progress"], state_ids["In Review"]) in transition_pairs
+    assert (state_ids["In Review"], state_ids["Testing"]) in transition_pairs
+    assert (state_ids["Testing"], state_ids["Done"]) in transition_pairs
+    assert (state_ids["In Progress"], state_ids["Discarded"]) in transition_pairs
+    assert (state_ids["Discarded"], state_ids["Ready for Dev"]) in transition_pairs
+    assert (state_ids["Ready for Dev"], state_ids["Done"]) not in transition_pairs
 
 
 @pytest.mark.asyncio

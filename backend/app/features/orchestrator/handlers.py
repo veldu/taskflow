@@ -148,6 +148,8 @@ async def handle_manage_widget(
         )
         session.add(new_widget)
         await session.commit()
+        if tool.widget_type == "kanban":
+            await kanban_service.sync_board_workflow(session, new_widget, commit=True)
         await session.refresh(new_widget)
         return [
             {

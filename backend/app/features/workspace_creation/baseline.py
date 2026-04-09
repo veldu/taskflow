@@ -312,11 +312,14 @@ def _build_client_pipeline_payload(include_example_tasks: bool) -> Dict[str, Any
 
 def _build_sprint_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
     payload = {
+        "transition_mode": "strict",
         "columns": [
-            {"title": "To Do", "kind": "pending"},
+            {"title": "Ready for Dev", "kind": "pending"},
             {"title": "In Progress", "kind": "active"},
             {"title": "In Review", "kind": "active"},
+            {"title": "Testing", "kind": "active"},
             {"title": "Done", "kind": "done"},
+            {"title": "Discarded", "kind": "cancelled"},
         ],
         "tasks": [],
     }
@@ -325,7 +328,7 @@ def _build_sprint_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
             {
                 "title": "Define sprint goal",
                 "description": "Align the team on what this sprint should deliver.",
-                "column_name": "To Do",
+                "column_name": "Ready for Dev",
             },
             {
                 "title": "Implement first feature slice",
@@ -338,10 +341,12 @@ def _build_sprint_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
 
 def _build_backlog_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
     payload = {
+        "transition_mode": "strict",
         "columns": [
             {"title": "Icebox", "kind": "pending"},
             {"title": "Refining", "kind": "active"},
-            {"title": "Ready for Sprint", "kind": "done"},
+            {"title": "Ready for Dev", "kind": "done"},
+            {"title": "Discarded", "kind": "cancelled"},
         ],
         "tasks": [],
     }
@@ -927,7 +932,7 @@ def _build_workflow_body(
         if archetype == "software_product":
             return (
                 "Backlog se usa para refinar historias, aclarar criterios y decidir qué está realmente listo para entrar al sprint. "
-                "Sprint Board se reserva para el trabajo ya comprometido, y la Release Checklist funciona como cierre antes de publicar."
+                "Sprint Board se reserva para el trabajo ya comprometido, con un flujo más estricto que pasa por desarrollo, review y testing antes de cerrar; la Release Checklist funciona como cierre antes de publicar."
                 + actor_sentence
                 + module_reference_sentence
             )
@@ -978,7 +983,7 @@ def _build_workflow_body(
     if archetype == "software_product":
         return (
             "Backlog is used to refine stories, clarify acceptance criteria and decide what is truly ready for the next sprint. "
-            "Sprint Board is reserved for committed work, and the Release Checklist acts as the final gate before shipping."
+            "Sprint Board is reserved for committed work, with a stricter flow through development, review and testing before closing, and the Release Checklist acts as the final gate before shipping."
             + actor_sentence
             + module_reference_sentence
         )
@@ -1034,9 +1039,9 @@ def _build_source_of_truth_body(
 
     if archetype == "software_product":
         return (
-            "Sprint Board is the source of truth for committed work in progress. "
-            "Backlog holds what is still being refined or prioritized, and this guide stores technical decisions and operating rules."
-        )
+        "Sprint Board is the source of truth for committed work in progress. "
+        "Backlog holds what is still being refined or prioritized, and this guide stores technical decisions and operating rules."
+    )
     if clean_source:
         if modules_to_reference and all(name.lower() not in clean_source.lower() for name in modules_to_reference):
             return clean_source.rstrip(".") + ". The operational references stay anchored in {modules}.".format(
@@ -1049,8 +1054,8 @@ def _build_source_of_truth_body(
 def _build_guide_headings(archetype: str, language: str) -> List[str]:
     headings_by_archetype = {
         "software_product": (
-            ["Entry To Sprint", "Delivery Rhythm", "Source Of Truth"],
-            ["Entrada al sprint", "Cadencia de entrega", "Fuente de verdad"],
+            ["Entry To Sprint", "Delivery Rhythm", "Workflow Rules", "Source Of Truth"],
+            ["Entrada al sprint", "Cadencia de entrega", "Reglas del workflow", "Fuente de verdad"],
         ),
         "discovery_plus_delivery": (
             ["Definition Stage", "Handoff To Delivery", "Operating Source Of Truth"],
@@ -1088,6 +1093,29 @@ def _build_guide_headings(archetype: str, language: str) -> List[str]:
     return spanish_headings if language == "es" else english_headings
 
 
+def _build_workflow_rules_body(
+    archetype: str,
+    language: str,
+) -> Optional[str]:
+    if archetype != "software_product":
+        return None
+
+    if language == "es":
+        return (
+            "- `Backlog` avanza de `Icebox` a `Refining` y solo pasa a `Ready for Dev` cuando ya tiene contexto suficiente.\n"
+            "- `Sprint Board` sigue un flujo más estricto: `Ready for Dev` -> `In Progress` -> `In Review` -> `Testing` -> `Done`.\n"
+            "- `Discarded` se usa para trabajo que se decide no continuar; no sustituye a `blocked` ni a `waiting`.\n"
+            "- Si algo descartado vuelve a activarse, debe reabrirse desde el inicio del flujo para recuperar contexto y criterio."
+        )
+
+    return (
+        "- `Backlog` moves from `Icebox` to `Refining` and only reaches `Ready for Dev` once context is sufficient.\n"
+        "- `Sprint Board` follows a stricter flow: `Ready for Dev` -> `In Progress` -> `In Review` -> `Testing` -> `Done`.\n"
+        "- `Discarded` is for work the team explicitly decided not to continue; it is not a substitute for blocked or waiting work.\n"
+        "- If discarded work returns, reopen it from the start of the flow so context and quality gates are restored."
+    )
+
+
 def _build_guide_sections(
     archetype: str,
     intent: Dict[str, Any],
@@ -1103,10 +1131,10 @@ def _build_guide_sections(
     }
     intent_sentence = _build_workspace_intent_body(archetype, intent, language, signal_packet=enriched_signal_packet)
     flow = _build_workflow_body(archetype, intent, language, signal_packet=enriched_signal_packet)
+    workflow_rules = _build_workflow_rules_body(archetype, language)
     source_body = _build_source_of_truth_body(archetype, source_of_truth, language, signal_packet=enriched_signal_packet)
     headings = _build_guide_headings(archetype, language)
-
-    return [
+    sections = [
         {
             "heading": headings[0],
             "body_markdown": intent_sentence,
@@ -1115,11 +1143,24 @@ def _build_guide_sections(
             "heading": headings[1],
             "body_markdown": flow,
         },
-        {
-            "heading": headings[2],
-            "body_markdown": source_body,
-        },
     ]
+
+    if workflow_rules and len(headings) > 3:
+        sections.append({
+            "heading": headings[2],
+            "body_markdown": workflow_rules,
+        })
+        sections.append({
+            "heading": headings[3],
+            "body_markdown": source_body,
+        })
+        return sections
+
+    sections.append({
+        "heading": headings[2],
+        "body_markdown": source_body,
+    })
+    return sections
 
 
 def _build_modules_for_archetype(
@@ -1480,8 +1521,13 @@ def _build_enricher_prompt_modules(base_modules: List[Dict[str, Any]]) -> List[D
 def _infer_strategy_pattern(intent: Dict[str, Any]) -> str:
     work_type = intent.get("work_type", "")
     goal = (intent.get("workspace_goal") or "").lower()
+    primary_job = (intent.get("primary_job") or "").lower()
+    software_signals = any(
+        token in "{goal} {job} {work_type}".format(goal=goal, job=primary_job, work_type=str(work_type).lower())
+        for token in ["software", "code", "backend", "frontend", "api", "app", "testing", "qa", "sprint", "repo"]
+    )
 
-    if "software" in work_type and intent.get("needs_discovery") and intent.get("needs_delivery"):
+    if ("software" in work_type or software_signals) and (intent.get("needs_delivery") or intent.get("needs_discovery")):
         return "software_product"
     if work_type == "client_pipeline" or any(w in goal for w in ["leads", "deals", "clients"]):
         return "client_pipeline"

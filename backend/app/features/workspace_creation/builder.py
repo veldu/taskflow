@@ -131,10 +131,17 @@ async def _create_widget(
                 "color": raw_column.color or _default_color_for_kind(raw_column.kind),
                 "kind": raw_column.kind,
             }
+        workflow = await workflow_service.create_reusable_workflow_from_columns(
+            session,
+            workspace_id,
+            name=module.name,
+            columns=list(column_map.values()),
+            transition_mode=module.payload.transition_mode,
+        )
         config = {
             "version": 6,
-            "workflowId": None,
-            "completionMode": "workflow_terminal",
+            "workflowId": str(workflow.id),
+            "completionMode": "manual",
             "taskTypeIds": [],
             "columnOrder": column_order,
             "columns": column_map,
@@ -256,10 +263,10 @@ def _resolve_task_list_workflow_id(
     if module.payload.linked_module_name:
         linked = created_modules_by_name.get(_normalize_module_key(module.payload.linked_module_name))
         if linked and linked.type == "kanban":
-            return str(linked.id)
+            return kanban_service.get_board_workflow_id(linked)
 
     if len(created_kanban_widgets) == 1:
-        return str(created_kanban_widgets[0].id)
+        return kanban_service.get_board_workflow_id(created_kanban_widgets[0])
 
     return None
 

@@ -1,6 +1,9 @@
 import pytest
 
 from app.schemas.workspace_creation import (
+    WorkspaceCreationKanbanColumn,
+    WorkspaceCreationKanbanModule,
+    WorkspaceCreationKanbanPayload,
     WorkspaceCreationTaskListFilters,
     WorkspaceCreationTaskListModule,
     WorkspaceCreationTaskListPayload,
@@ -23,6 +26,11 @@ class _FakeBuilderSession:
 
     async def refresh(self, instance):
         return instance
+
+
+class _FakeWorkflow:
+    def __init__(self, workflow_id: str):
+        self.id = workflow_id
 
 
 @pytest.mark.asyncio
@@ -77,3 +85,96 @@ async def test_create_widget_persists_task_list_with_canonical_filters():
 
     assert widget.config["filters"]["completion"] == "open"
     assert widget.config["filters"]["date"] == "this_week"
+
+
+@pytest.mark.asyncio
+async def test_create_widget_links_ai_kanban_to_reusable_workflow(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeBuilderSession()
+    module = WorkspaceCreationKanbanModule(
+        module_type="kanban",
+        name="Sprint Board",
+        purpose="Track the sprint.",
+        layout_role="primary",
+        payload=WorkspaceCreationKanbanPayload(
+            transition_mode="strict",
+            columns=[
+                WorkspaceCreationKanbanColumn(title="Ready", kind="pending"),
+                WorkspaceCreationKanbanColumn(title="In Progress", kind="active"),
+                WorkspaceCreationKanbanColumn(title="Done", kind="done"),
+            ],
+        ),
+    )
+    captured: dict[str, object] = {}
+
+    async def _fake_create_reusable_workflow_from_columns(
+        _session,
+        workspace_id: str,
+        *,
+        name: str,
+        columns: list[dict],
+        transition_mode: str,
+    ):
+        captured["workspace_id"] = workspace_id
+        captured["name"] = name
+        captured["columns"] = columns
+        captured["transition_mode"] = transition_mode
+        return _FakeWorkflow("wf-ai-1")
+
+    async def _fake_sync_board_workflow(_session, widget, *, commit: bool = False):
+        captured["sync_commit"] = commit
+        return widget.config
+
+    monkeypatch.setattr(
+        workspace_creation_builder.workflow_service,
+        "create_reusable_workflow_from_columns",
+        _fake_create_reusable_workflow_from_columns,
+    )
+    monkeypatch.setattr(
+        workspace_creation_builder.kanban_service,
+        "sync_board_workflow",
+        _fake_sync_board_workflow,
+    )
+
+    widget = await workspace_creation_builder._create_widget(
+        session,
+        workspace_id="workspace-1",
+        module=module,
+        role_index=0,
+        workspace_goal="Run the sprint.",
+        include_guidance_notes=True,
+    )
+
+    assert captured["workspace_id"] == "workspace-1"
+    assert captured["name"] == "Sprint Board"
+    assert [column["title"] for column in captured["columns"]] == ["Ready", "In Progress", "Done"]
+    assert captured["transition_mode"] == "strict"
+    assert widget.config["workflowId"] == "wf-ai-1"
+    assert widget.config["completionMode"] == "manual"
+    assert captured["sync_commit"] is False
+
+
+def test_resolve_task_list_workflow_id_prefers_linked_board_workflow():
+    module = WorkspaceCreationTaskListModule(
+        module_type="task_list",
+        name="Sprint List",
+        purpose="See sprint work.",
+        layout_role="secondary",
+        payload=WorkspaceCreationTaskListPayload(linked_module_name="Sprint Board"),
+    )
+
+    linked_board = workspace_creation_builder.Widget(
+        id="board-1",
+        workspace_id="workspace-1",
+        type="kanban",
+        name="Sprint Board",
+        config={"workflowId": "wf-ai-1"},
+        layout={},
+    )
+
+    workflow_id = workspace_creation_builder._resolve_task_list_workflow_id(
+        module,
+        {"sprint board": linked_board},
+        [linked_board],
+    )
+
+    assert workflow_id == "wf-ai-1"

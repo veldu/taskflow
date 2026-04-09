@@ -89,16 +89,21 @@ def _build_settings_response(setting_map: Dict[str, Optional[str]]) -> AISetting
     execution_mode_raw = setting_map.get(APP_SETTING_AI_EXECUTION_MODE) or AIExecutionMode.LOCAL.value
     provider_raw = setting_map.get(APP_SETTING_AI_CLOUD_PROVIDER)
     validation_status = setting_map.get(APP_SETTING_AI_VALIDATION_STATUS)
+    execution_mode = AIExecutionMode(execution_mode_raw)
 
     cloud_provider = (
         AICloudProvider(provider_raw)
         if provider_raw in {provider.value for provider in AICloudProvider}
         else None
     )
-    has_api_key = bool(cloud_provider and ai_secret_service.has_api_key(cloud_provider))
+    has_api_key = bool(
+        execution_mode == AIExecutionMode.CLOUD
+        and cloud_provider
+        and ai_secret_service.has_api_key(cloud_provider)
+    )
 
     response = AISettingsResponse(
-        execution_mode=AIExecutionMode(execution_mode_raw),
+        execution_mode=execution_mode,
         cloud_provider=cloud_provider,
         cloud_base_url=_normalize_optional_text(setting_map.get(APP_SETTING_AI_CLOUD_BASE_URL)),
         cloud_spotlight_model=_normalize_optional_text(setting_map.get(APP_SETTING_AI_CLOUD_SPOTLIGHT_MODEL)),

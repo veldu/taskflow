@@ -167,6 +167,14 @@ GENERIC_NOTES_HEADINGS = {
     "fuente de verdad",
 }
 
+SOFTWARE_WORK_PATTERN = re.compile(
+    r"\b("
+    r"software|code|coding|developer|development|engineering|engineer|backend|frontend|full[\s-]?stack|"
+    r"api|app|web app|mobile app|repository|repo|pull request|feature|bug|testing|qa|sprint"
+    r")\b",
+    flags=re.IGNORECASE,
+)
+
 
 def _utcnow() -> datetime:
     return datetime.utcnow()
@@ -189,9 +197,14 @@ async def _generate_create_surface_response(
 
 
 async def _release_create_model_after_request() -> None:
-    if llm_service.get_model_name_for_role(LLMModelRole.CREATE) == llm_service.get_model_name_for_role(LLMModelRole.SPOTLIGHT):
-        return
-    await llm_service.release(role=LLMModelRole.CREATE)
+    try:
+        create_model_name = await llm_service.get_model_name_for_role(LLMModelRole.CREATE)
+        spotlight_model_name = await llm_service.get_model_name_for_role(LLMModelRole.SPOTLIGHT)
+        if create_model_name == spotlight_model_name:
+            return
+        await llm_service.release(role=LLMModelRole.CREATE)
+    except Exception as exc:
+        logger.warning("Failed to release create model after request: %s", exc)
 
 
 def _clamp_confidence(value: Any) -> float:
@@ -998,8 +1011,13 @@ def _infer_obvious_intent_patch(
         return {}
 
     lowered_user_text = user_text.lower()
+    software_signals = bool(SOFTWARE_WORK_PATTERN.search(user_text)) or current_intent.get("work_type") == "product_software"
     needs_discovery = current_intent.get("needs_discovery", False) or bool(re.search(r"\bdiscovery\b", lowered_user_text))
-    needs_delivery = current_intent.get("needs_delivery", False) or bool(re.search(r"\bdelivery\b", lowered_user_text))
+    needs_delivery = (
+        current_intent.get("needs_delivery", False)
+        or bool(re.search(r"\bdelivery\b", lowered_user_text))
+        or software_signals
+    )
     needs_traceability = current_intent.get("needs_traceability", False) or bool(
         re.search(r"\b(traceability|trazabilidad)\b", lowered_user_text)
     )
@@ -1028,7 +1046,7 @@ def _infer_obvious_intent_patch(
         )
     )
     inferred_work_type = current_intent.get("work_type") or (
-        "product_software" if needs_discovery and needs_delivery else ""
+        "product_software" if software_signals else ""
     )
 
     return {

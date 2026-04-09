@@ -207,6 +207,25 @@ def test_infer_obvious_intent_patch_does_not_copy_workspace_goal_into_primary_jo
     assert intent_patch["primary_job"] == ""
 
 
+def test_infer_obvious_intent_patch_detects_software_delivery_signals():
+    intent_patch = workspace_creation_service._infer_obvious_intent_patch(
+        current_intent={},
+        transcript_messages=[
+            {
+                "id": "user-1",
+                "role": "user",
+                "content": (
+                    "Quiero un workspace para desarrollar una app con backend, frontend, testing "
+                    "y releases por sprint. Necesito ver el flujo técnico y qué está listo para entrar."
+                ),
+            },
+        ],
+    )
+
+    assert intent_patch["work_type"] == "product_software"
+    assert intent_patch["needs_delivery"] is True
+
+
 def test_build_question_presentation_filters_low_signal_acknowledgements():
     presentation = workspace_creation_service._build_question_presentation(
         messages=[
@@ -1029,8 +1048,10 @@ def test_build_modules_for_archetype_creates_archetype_specific_spanish_notes():
     headings = [section["heading"] for section in notes_module["payload"]["sections"]]
     body = " ".join(section["body_markdown"] for section in notes_module["payload"]["sections"])
 
-    assert headings == ["Entrada al sprint", "Cadencia de entrega", "Fuente de verdad"]
+    assert headings == ["Entrada al sprint", "Cadencia de entrega", "Reglas del workflow", "Fuente de verdad"]
     assert "Este workspace separa el trabajo de discovery" in body
+    assert "Ready for Dev" in body
+    assert "Discarded" in body
     assert "This workspace is designed to" not in body
 
 

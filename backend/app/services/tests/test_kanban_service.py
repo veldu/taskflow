@@ -126,12 +126,45 @@ async def test_sync_board_workflow_hydrates_columns_from_reusable_workflow():
     config = await kanban_service.sync_board_workflow(session, board)
 
     assert config["workflowId"] == "wf-1"
+    assert config["completionMode"] == "manual"
     assert config["columnOrder"] == ["todo", "doing"]
     assert config["columns"]["todo"]["title"] == "Todo"
     assert config["columns"]["doing"]["kind"] == "active"
     assert config["tagCatalog"] == [{"id": "tag-1", "label": "Urgente", "color": "#ef4444"}]
     assert board.config["columnOrder"] == ["todo", "doing"]
     assert session.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_sync_board_workflow_derives_completion_mode_from_reusable_workflow_states():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", color="#64748b", position=0, category="pending")
+    done = WorkflowState(id="done", workflow_id="wf-1", name="Done", color="#22c55e", position=1, category="done")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-1",
+            "completionMode": "manual",
+            "columnOrder": ["legacy"],
+            "columns": {"legacy": {"title": "Legacy"}},
+            "tagCatalog": [],
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        workflows={"wf-1": workflow},
+        states={"todo": todo, "done": done},
+        execute_results=[_FakeExecuteResult(items=[todo, done])],
+    )
+
+    config = await kanban_service.sync_board_workflow(session, board)
+
+    assert config["workflowId"] == "wf-1"
+    assert config["completionMode"] == "workflow_terminal"
+    assert board.config["completionMode"] == "workflow_terminal"
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,9 @@ _ENRICHER_RULES: Dict[str, str] = {
     "kanban": (
         "For each kanban: use column titles that match the real workflow domain "
         "(e.g. 'Ideation', 'Drafting', 'Published' for content work). "
+        "If the archetype is software_product, keep a stricter software delivery flow with explicit validation stages "
+        "(for example review/testing) and include a cancelled/discarded terminal state when it helps. "
+        "Avoid turning software boards into generic open boards with interchangeable columns. "
         "Task titles and descriptions prefixed with [REWRITE] MUST be rewritten with new content "
         "specific to this user's context. Remove the [REWRITE] marker. "
         "Write 2-3 starter tasks with concrete titles and short descriptions. "
@@ -360,6 +363,7 @@ def _convert_enriched_result_to_modules(
                         d[field] = d[field].replace("[REWRITE] ", "").replace("[REWRITE]", "")
                 tasks.append(d)
             module["payload"] = {
+                **(module.get("payload") if isinstance(module.get("payload"), dict) else {}),
                 "columns": [c.model_dump() for c in e.columns],
                 "tasks": tasks,
             }
@@ -783,7 +787,7 @@ def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:
         "7. personal_productivity — solo GTD, habits, focus, personal goals.\n"
         "8. single_execution_flow — one main execution flow; use as fallback when no other fits clearly.\n\n"
         "Mapping rules (apply in order, stop at first match):\n"
-        "1. work_type contains 'software' AND needs_discovery AND needs_delivery are both true -> software_product.\n"
+        "1. work_type contains 'software', or the goal clearly points to software/code delivery (backend/frontend/api/app/testing/sprint/repo), and delivery work is implied -> software_product.\n"
         "2. needs_content_publishing is true, or goal mentions publishing/editorial/blog/campaign -> content_creation.\n"
         "3. needs_recurring_process is true, or goal mentions SOP/onboarding/recurring process -> operations_sop.\n"
         "4. goal mentions research/literature/findings/experiments -> research_project.\n"

@@ -215,10 +215,12 @@ async def build_board_config_from_reusable_workflow(
     if not states:
         raise KanbanDomainError("El workflow reutilizable indicado no tiene estados.")
 
+    completion_mode = "workflow_terminal" if any(state.category == "done" for state in states) else "manual"
+
     return {
         "version": 6,
         "workflowId": workflow.id,
-        "completionMode": board_config.get("completionMode", "manual"),
+        "completionMode": completion_mode,
         "taskTypeIds": board_config.get("taskTypeIds", []),
         "columnOrder": [state.id for state in states],
         "columns": {
