@@ -12,6 +12,10 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
   [`backend/app/llm/provider.py`](../../backend/app/llm/provider.py)
 - Adaptador MLX por defecto:
   [`backend/app/llm/providers/mlx.py`](../../backend/app/llm/providers/mlx.py)
+- Adaptador cloud OpenAI-compatible:
+  [`backend/app/llm/providers/openai_compatible.py`](../../backend/app/llm/providers/openai_compatible.py)
+- Settings de ejecución IA:
+  [`backend/app/features/settings/service.py`](../../backend/app/features/settings/service.py)
 - Flujo spotlight sobre workspace existente:
 - Prompts:
   [`backend/app/engine/prompts.py`](../../backend/app/engine/prompts.py)
@@ -104,18 +108,26 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 
 - La interfaz LLM interna ya es asíncrona, devuelve `LLMResult` estructurado y reserva `stream()` para providers cloud.
 - El provider MLX actual sigue aislando la inferencia bloqueante con `asyncio.to_thread()`.
+- El runtime IA ya no es implícitamente MLX-only:
+  el backend resuelve `execution_mode=local|cloud` desde settings persistidos.
+  `local` usa MLX y `cloud` usa hoy `openai_compatible`.
 - El adaptador MLX mantiene un registry por `model_name`, pero solo permite un modelo residente a la vez.
   Antes de cargar otro, descarga el anterior.
+- El provider cloud es stateless y no debe cachearse con una API key antigua.
 - `Create With AI` libera explícitamente el modelo `create` al terminar cada request para no dejarlo residente en máquinas locales modestas.
 - El core ya no debe hablar en términos de `model_path`, sino de roles lógicos: `spotlight` y `create`.
-- Configuración vigente del provider/modelos:
-  `TASKFLOW_LLM_PROVIDER`
+- En local, los modelos MLX siguen pudiendo salir de:
   `TASKFLOW_LLM_SPOTLIGHT_MODEL`
   `TASKFLOW_LLM_CREATE_MODEL`
-  Compat legacy temporal:
+  y compat legacy temporal:
   `TASKFLOW_MLX_SPOTLIGHT_MODEL`
   `TASKFLOW_MLX_CREATE_MODEL`
   `TASKFLOW_MLX_MODEL`
+- En cloud, los modelos por rol, `base_url` y el modo activo salen de SQLite (`AppSetting`), no de env vars.
+- La API key cloud no debe viajar al frontend ni persistirse en `localStorage`.
+  Vive en keychain del sistema vía `keyring` desde backend.
+- Si `execution_mode=cloud` pero la config no está lista, la capa LLM debe lanzar un error estructurado
+  `cloud_mode_not_ready` con razón estable (`missing_api_key`, `missing_cloud_config`, `provider_validation_failed`).
 - `Create With AI` usa tres prompts IA internos separados del spotlight:
   entrevista (`temperature=0.2`), síntesis estratégica (`temperature=0.15`) y Blueprint Enricher (`temperature=0.35, max_tokens=3072`).
 - El Blueprint Enricher ya no envía un schema global único:

@@ -1,9 +1,12 @@
 import logging
-import os
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
+from app.features.settings.schemas import AIExecutionMode
+from app.features.settings.service import get_runtime_ai_settings
+from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 from app.llm.provider import LLMProvider
 from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
+from app.llm.providers.openai_compatible import OpenAICompatibleProvider
 from app.llm.types import (
     LLMGenerationOptions,
     LLMMessage,
@@ -16,35 +19,48 @@ from app.llm.types import (
 logger = logging.getLogger(__name__)
 
 LLM_PROVIDER_MLX = "mlx"
+LLM_PROVIDER_OPENAI_COMPATIBLE = "openai_compatible"
 
 
 class LLMService:
     def __init__(self):
         self._providers: Dict[str, LLMProvider] = {}
 
-    def get_provider_name(self) -> str:
-        configured_provider = os.getenv("TASKFLOW_LLM_PROVIDER", "").strip().lower()
-        if configured_provider:
-            return configured_provider
+    async def get_provider_name(self) -> str:
+        runtime = await get_runtime_ai_settings()
+        if runtime.execution_mode == AIExecutionMode.CLOUD and runtime.cloud_provider is not None:
+            return runtime.cloud_provider.value
         return LLM_PROVIDER_MLX
 
-    def get_model_name_for_role(self, role: LLMModelRole) -> str:
+    async def get_model_name_for_role(self, role: LLMModelRole) -> str:
+        runtime = await get_runtime_ai_settings()
+        if runtime.execution_mode == AIExecutionMode.CLOUD:
+            if role == LLMModelRole.CREATE:
+                return runtime.cloud_create_model or ""
+            return runtime.cloud_spotlight_model or ""
+
         if role == LLMModelRole.CREATE:
             return get_create_model_name()
         return get_spotlight_model_name()
 
-    async def _get_provider(self) -> LLMProvider:
-        provider_name = self.get_provider_name()
-        cached_provider = self._providers.get(provider_name)
-        if cached_provider is not None:
+    async def _get_provider(self, runtime_settings=None) -> LLMProvider:
+        runtime = runtime_settings or await get_runtime_ai_settings()
+
+        if runtime.execution_mode == AIExecutionMode.LOCAL:
+            cached_provider = self._providers.get(LLM_PROVIDER_MLX)
+            if cached_provider is None:
+                cached_provider = MLXProvider()
+                self._providers[LLM_PROVIDER_MLX] = cached_provider
             return cached_provider
 
-        if provider_name == LLM_PROVIDER_MLX:
-            provider = MLXProvider()
-            self._providers[provider_name] = provider
-            return provider
+        provider_name = runtime.cloud_provider.value if runtime.cloud_provider is not None else ""
+        if provider_name != LLM_PROVIDER_OPENAI_COMPATIBLE:
+            raise RuntimeError("Unsupported LLM provider configured: %s" % provider_name)
 
-        raise RuntimeError("Unsupported LLM provider configured: %s" % provider_name)
+        return OpenAICompatibleProvider(
+            base_url=runtime.cloud_base_url or "",
+            api_key=runtime.api_key or "",
+        )
 
     def _normalize_messages(self, messages: Any) -> List[LLMMessage]:
         if not isinstance(messages, list):
@@ -58,7 +74,7 @@ class LLMService:
             normalized_messages.append(LLMMessage.model_validate(raw_message))
         return normalized_messages
 
-    def build_request(
+    async def build_request(
         self,
         messages: Any,
         *,
@@ -68,7 +84,7 @@ class LLMService:
     ) -> LLMRequest:
         return LLMRequest(
             messages=self._normalize_messages(messages),
-            model_name=self.get_model_name_for_role(role),
+            model_name=await self.get_model_name_for_role(role),
             options=LLMGenerationOptions(
                 max_tokens=max_tokens,
                 temperature=temperature,
@@ -83,14 +99,25 @@ class LLMService:
         max_tokens: int = 512,
         temperature: float = 0.1,
     ) -> LLMResult:
-        provider = await self._get_provider()
-        request = self.build_request(
+        runtime = await get_runtime_ai_settings()
+        provider = await self._get_provider(runtime)
+        request = await self.build_request(
             messages,
             role=role,
             max_tokens=max_tokens,
             temperature=temperature,
         )
-        return await provider.generate(request)
+
+        try:
+            return await provider.generate(request)
+        except CloudModeNotReadyError:
+            raise
+        except CloudProviderRequestError:
+            raise
+        except Exception as exc:
+            if runtime.execution_mode == AIExecutionMode.CLOUD:
+                raise CloudProviderRequestError(str(exc)) from exc
+            raise
 
     async def generate_with_fallback(
         self,
@@ -108,6 +135,8 @@ class LLMService:
                 max_tokens=max_tokens,
                 temperature=temperature,
             )
+        except CloudModeNotReadyError:
+            raise
         except Exception as primary_exc:
             if fallback_role is None or fallback_role == primary_role:
                 raise
@@ -133,15 +162,26 @@ class LLMService:
         max_tokens: int = 512,
         temperature: float = 0.1,
     ) -> AsyncGenerator[LLMStreamChunk, None]:
-        provider = await self._get_provider()
-        request = self.build_request(
+        runtime = await get_runtime_ai_settings()
+        provider = await self._get_provider(runtime)
+        request = await self.build_request(
             messages,
             role=role,
             max_tokens=max_tokens,
             temperature=temperature,
         )
-        async for chunk in provider.stream(request):
-            yield chunk
+
+        try:
+            async for chunk in provider.stream(request):
+                yield chunk
+        except CloudModeNotReadyError:
+            raise
+        except CloudProviderRequestError:
+            raise
+        except Exception as exc:
+            if runtime.execution_mode == AIExecutionMode.CLOUD:
+                raise CloudProviderRequestError(str(exc)) from exc
+            raise
 
     async def release(
         self,
@@ -149,16 +189,16 @@ class LLMService:
         role: Optional[LLMModelRole] = None,
         model_name: Optional[str] = None,
     ) -> None:
-        provider = await self._get_provider()
+        runtime = await get_runtime_ai_settings()
+        provider = await self._get_provider(runtime)
         resolved_model_name = model_name
         if resolved_model_name is None and role is not None:
-            resolved_model_name = self.get_model_name_for_role(role)
+            resolved_model_name = await self.get_model_name_for_role(role)
         await provider.release(resolved_model_name)
 
 
 llm_service = LLMService()
 
 
-def get_llm_provider_name() -> str:
-    return llm_service.get_provider_name()
-
+async def get_llm_provider_name() -> str:
+    return await llm_service.get_provider_name()

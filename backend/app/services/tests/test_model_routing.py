@@ -1,6 +1,7 @@
 import pytest
 
 from app.features import workspace_creation as workspace_creation_service
+from app.features.settings.schemas import AIExecutionMode
 from app.features.orchestrator.service import AIOrchestrator
 from app.llm import LLMModelRole, llm_service
 from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
@@ -25,6 +26,21 @@ class _FakeResidentEngine:
         self.model = object()
         self.tokenizer = object()
         return LLMResult(text=self.model_path)
+
+
+@pytest.fixture(autouse=True)
+def _stub_runtime_settings(monkeypatch):
+    async def fake_runtime():
+        return type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.LOCAL,
+                "cloud_provider": None,
+            },
+        )()
+
+    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
 
 
 @pytest.mark.asyncio

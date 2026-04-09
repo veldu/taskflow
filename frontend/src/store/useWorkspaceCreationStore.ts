@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { apiRequest } from '../lib/apiClient';
+import { APIError, apiRequest } from '../lib/apiClient';
+import { useAISettingsStore } from './useAISettingsStore';
 import type {
   WorkspaceCreationContextPatchAction,
   WorkspaceCreationBuildResponse,
@@ -62,6 +63,12 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       return null;
     }
 
+    const aiSettings = useAISettingsStore.getState().settings;
+    if (aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready') {
+      set({ error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.' });
+      return null;
+    }
+
     set({ isSendingMessage: true, error: null });
     try {
       const data = await apiRequest<WorkspaceCreationSessionEnvelope>(
@@ -81,6 +88,14 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       return data;
     } catch (error) {
       console.error(error);
+      if (error instanceof APIError && error.code === 'cloud_mode_not_ready') {
+        set({
+          isSendingMessage: false,
+          lastNextAction: 'none',
+          error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+        });
+        return null;
+      }
       set({
         isSendingMessage: false,
         lastNextAction: 'none',
@@ -93,6 +108,12 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
   patchContextChip: async (action, chipId, value) => {
     const session = get().session;
     if (!session) {
+      return null;
+    }
+
+    const aiSettings = useAISettingsStore.getState().settings;
+    if (aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready') {
+      set({ error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.' });
       return null;
     }
 
@@ -119,6 +140,14 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       return data;
     } catch (error) {
       console.error(error);
+      if (error instanceof APIError && error.code === 'cloud_mode_not_ready') {
+        set({
+          updatingChipId: null,
+          lastNextAction: 'none',
+          error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+        });
+        return null;
+      }
       set({
         updatingChipId: null,
         lastNextAction: 'none',
@@ -158,6 +187,12 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       return null;
     }
 
+    const aiSettings = useAISettingsStore.getState().settings;
+    if (aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready') {
+      set({ error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.' });
+      return null;
+    }
+
     set({ isBuildingWorkspace: true, error: null });
     try {
       const data = await apiRequest<WorkspaceCreationBuildResponse>(
@@ -177,6 +212,15 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       return data;
     } catch (error) {
       console.error(error);
+      if (error instanceof APIError && error.code === 'cloud_mode_not_ready') {
+        set({
+          isBuildingWorkspace: false,
+          updatingChipId: null,
+          lastNextAction: 'none',
+          error: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+        });
+        return null;
+      }
       set({
         isBuildingWorkspace: false,
         updatingChipId: null,

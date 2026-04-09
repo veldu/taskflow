@@ -18,9 +18,11 @@ import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
 import { ErrorToast } from '../ui/ErrorToast';
+import { AIStatusBanner } from '../ui/AIStatusBanner';
 import { FloatingFeedbackPill } from '../ui/FloatingFeedbackPill';
 import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
@@ -53,6 +55,8 @@ export const MainLayout = () => {
   const feedbackPill = useWorkspaceUIStore((state) => state.feedbackPill);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
+  const loadAISettings = useAISettingsStore((state) => state.loadSettings);
+  const aiSettings = useAISettingsStore((state) => state.settings);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
   const togglePin = useWorkspaceStore((state) => state.togglePin);
@@ -71,6 +75,10 @@ export const MainLayout = () => {
   useEffect(() => {
     loadWorkspaces();
   }, [loadWorkspaces]);
+
+  useEffect(() => {
+    loadAISettings();
+  }, [loadAISettings]);
 
   useEffect(() => {
     setIsSidebarOpen(sidebarOpenOnLaunch);
@@ -266,6 +274,15 @@ export const MainLayout = () => {
                 isSidebarOpen={appView === 'workspace' && isSidebarOpen}
                 message={error}
                 onDismiss={clearError}
+              />
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready' && (
+              <AIStatusBanner
+                isSidebarOpen={appView === 'workspace' && isSidebarOpen}
+                onOpenSettings={() => setIsSettingsOpen(true)}
               />
             )}
           </AnimatePresence>

@@ -16,6 +16,8 @@ El backend es un sidecar local en FastAPI con SQLite y SQLModel. La fuente de ve
   [`backend/app/features/orchestrator/`](../../backend/app/features/orchestrator)
   y
   [`backend/app/features/workspace_creation/`](../../backend/app/features/workspace_creation)
+- `app/features/settings/` ya existe como slice propio para configuración global de conexión IA.
+  La fuente de verdad del modo `local | cloud` y de los modelos cloud vive ahí.
 - `app/services/` sigue existiendo para dominios más pequeños y para algunos shims de compatibilidad.
 - `app/api/` también conserva shims mínimos en algunos casos, pero los routers reales de esas features viven junto a la feature.
 
@@ -44,6 +46,9 @@ Entidades relevantes hoy:
   y `missing_info_json`
   Nota: `conversation_state` ahora puede incluir `enrichment_meta` interno para saber qué familias del enrich
   quedaron en `success | retry_success | fallback` y cuáles merecen retry diferido. No exponerlo en el envelope público.
+- `AppSetting` — tabla key/value para configuración global persistente del backend.
+  Hoy guarda especialmente el modo de ejecución IA (`local | cloud`) y la configuración cloud no secreta.
+  La API key no vive aquí: se guarda fuera de SQLite mediante keychain del sistema.
 
 Nota práctica de workflows:
 
@@ -108,6 +113,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
   [`backend/app/features/orchestrator/api.py`](../../backend/app/features/orchestrator/api.py)
 - Create With AI:
   [`backend/app/features/workspace_creation/api.py`](../../backend/app/features/workspace_creation/api.py)
+- Settings IA:
+  [`backend/app/features/settings/api.py`](../../backend/app/features/settings/api.py)
 
 ## Regla clave de mutación
 
@@ -137,6 +144,11 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/llm/service.py`](../../backend/app/llm/service.py)
 - Adaptador MLX por defecto:
   [`backend/app/llm/providers/mlx.py`](../../backend/app/llm/providers/mlx.py)
+- Adaptador cloud OpenAI-compatible:
+  [`backend/app/llm/providers/openai_compatible.py`](../../backend/app/llm/providers/openai_compatible.py)
+- Configuración global IA y secretos:
+  [`backend/app/features/settings/service.py`](../../backend/app/features/settings/service.py)
+  [`backend/app/features/settings/secrets.py`](../../backend/app/features/settings/secrets.py)
 - Orquestación IA:
   [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
 - Create With AI (orquestación, interview, strategy, enricher, freeze):
@@ -174,4 +186,9 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
 - No inventar nuevos contratos si ya existe schema o servicio.
 - Si cambias una respuesta API consumida por frontend, revisa el store o el consumidor correspondiente.
 - Si cambias modelo persistido, revisa bootstrap, tests y compatibilidad con datos existentes.
+- Si tocas settings de IA, mantener esta separación:
+  configuración pública persistida en SQLite;
+  secretos fuera de SQLite en keychain del sistema.
+- Si el modo activo es `cloud` pero falta key o config, backend debe conservar ese modo y reflejar estado
+  `incomplete` en vez de degradar silenciosamente a `local`.
 - Para el dominio temporal, priorizar mutaciones atómicas por recurso y recalcular `tracked_minutes` dentro de la misma transacción lógica.

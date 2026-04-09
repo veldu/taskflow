@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { apiRequest } from '../../lib/apiClient';
+import { APIError, apiRequest } from '../../lib/apiClient';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { applyAIOperation } from '../../store/workspaceAIOperations';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
@@ -29,6 +30,13 @@ export const useAICommandController = (
     if (!activeWorkspaceId) {
       console.error('No hay workspace activo para inyectar comandos IA.');
       return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
+    }
+
+    const aiSettings = useAISettingsStore.getState().settings;
+    if (aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready') {
+      return {
+        unrecognizedMessage: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+      };
     }
 
     try {
@@ -77,6 +85,11 @@ export const useAICommandController = (
       }
     } catch (error) {
       console.error('Failed to connect to AI backend:', error);
+      if (error instanceof APIError && error.code === 'cloud_mode_not_ready') {
+        return {
+          unrecognizedMessage: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+        };
+      }
       return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
     }
   }, [activeWorkspaceId, focusedWidgetId, getViewportCenter]);

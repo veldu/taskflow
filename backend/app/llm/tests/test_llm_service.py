@@ -1,6 +1,10 @@
 import pytest
 
+from app.features.settings.schemas import AICloudProvider, AIExecutionMode
 from app.llm import LLMModelRole, llm_service
+from app.llm.errors import CloudModeNotReadyError
+from app.llm.providers.mlx import MLXProvider
+from app.llm.providers.openai_compatible import OpenAICompatibleProvider
 from app.llm.types import LLMResult, LLMStreamChunk
 
 
@@ -25,9 +29,20 @@ class _FakeProvider:
 async def test_llm_service_generate_returns_structured_result(monkeypatch):
     fake_provider = _FakeProvider()
 
-    async def fake_get_provider():
+    async def fake_runtime():
+        return type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.LOCAL,
+                "cloud_provider": None,
+            },
+        )()
+
+    async def fake_get_provider(runtime=None):
         return fake_provider
 
+    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     result = await llm_service.generate(
@@ -39,16 +54,27 @@ async def test_llm_service_generate_returns_structured_result(monkeypatch):
 
     assert result.text == "ok"
     assert result.usage.total_tokens == 0
-    assert fake_provider.generated_requests[0].model_name == llm_service.get_model_name_for_role(LLMModelRole.SPOTLIGHT)
+    assert fake_provider.generated_requests[0].model_name == await llm_service.get_model_name_for_role(LLMModelRole.SPOTLIGHT)
 
 
 @pytest.mark.asyncio
 async def test_llm_service_stream_yields_chunks(monkeypatch):
     fake_provider = _FakeProvider()
 
-    async def fake_get_provider():
+    async def fake_runtime():
+        return type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.LOCAL,
+                "cloud_provider": None,
+            },
+        )()
+
+    async def fake_get_provider(runtime=None):
         return fake_provider
 
+    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     chunks = []
@@ -68,11 +94,70 @@ async def test_llm_service_stream_yields_chunks(monkeypatch):
 async def test_llm_service_release_resolves_model_name_from_role(monkeypatch):
     fake_provider = _FakeProvider()
 
-    async def fake_get_provider():
+    async def fake_runtime():
+        return type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.LOCAL,
+                "cloud_provider": None,
+            },
+        )()
+
+    async def fake_get_provider(runtime=None):
         return fake_provider
 
+    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     await llm_service.release(role=LLMModelRole.CREATE)
 
-    assert fake_provider.released_model_names == [llm_service.get_model_name_for_role(LLMModelRole.CREATE)]
+    assert fake_provider.released_model_names == [await llm_service.get_model_name_for_role(LLMModelRole.CREATE)]
+
+
+@pytest.mark.asyncio
+async def test_llm_service_selects_local_provider_from_runtime():
+    provider = await llm_service._get_provider(
+        type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.LOCAL,
+                "cloud_provider": None,
+            },
+        )()
+    )
+
+    assert isinstance(provider, MLXProvider)
+
+
+@pytest.mark.asyncio
+async def test_llm_service_selects_openai_compatible_provider_from_runtime():
+    provider = await llm_service._get_provider(
+        type(
+            "_Runtime",
+            (),
+            {
+                "execution_mode": AIExecutionMode.CLOUD,
+                "cloud_provider": AICloudProvider.OPENAI_COMPATIBLE,
+                "cloud_base_url": "https://api.openai.com/v1",
+                "api_key": "secret",
+            },
+        )()
+    )
+
+    assert isinstance(provider, OpenAICompatibleProvider)
+
+
+@pytest.mark.asyncio
+async def test_llm_service_propagates_cloud_not_ready(monkeypatch):
+    async def fake_runtime():
+        raise CloudModeNotReadyError(reason="missing_api_key")
+
+    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+
+    with pytest.raises(CloudModeNotReadyError):
+        await llm_service.generate(
+            [{"role": "user", "content": "hello"}],
+            role=LLMModelRole.SPOTLIGHT,
+        )

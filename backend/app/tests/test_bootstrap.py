@@ -106,7 +106,7 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     monkeypatch.setattr(bootstrap, "ensure_task_domain_compatibility", fake_ensure_task_domain_compatibility)
     monkeypatch.setattr(bootstrap, "purge_archived_widgets", fake_purge_archived_widgets)
 
-    await bootstrap.run_startup_tasks("db", "llm")
+    await bootstrap.run_startup_tasks("db")
 
     assert calls == [
         ("db_ready", "db"),

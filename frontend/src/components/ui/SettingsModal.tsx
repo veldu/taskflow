@@ -14,7 +14,9 @@ import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
 import { ThemePicker } from './ThemePicker';
 import { DropdownSelect, type DropdownSelectItem } from './DropdownSelect';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import type { AIConnectionStatus, AIExecutionMode, AISettingsUpdate, AIStatusReason } from '../../types/aiSettings';
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
@@ -83,7 +85,7 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'ai',
     label: 'AI',
-    description: 'Assistant preferences',
+    description: 'Connection mode and cloud provider',
     icon: Bot,
   },
   {
@@ -860,6 +862,297 @@ const WorkspacePanel = ({
   </div>
 );
 
+const AI_STATUS_META: Record<AIConnectionStatus, { label: string; className: string }> = {
+  ready: {
+    label: 'Ready',
+    className: 'border-emerald-500/30 bg-emerald-500/12 text-emerald-100',
+  },
+  incomplete: {
+    label: 'Incomplete',
+    className: 'border-amber-500/30 bg-amber-500/12 text-amber-100',
+  },
+  invalid: {
+    label: 'Invalid',
+    className: 'border-rose-500/30 bg-rose-500/12 text-rose-100',
+  },
+};
+
+const AI_REASON_COPY: Record<AIStatusReason, string> = {
+  missing_api_key: 'Cloud mode needs an API key before AI actions can run.',
+  missing_cloud_config: 'Cloud mode still needs a base URL and both role models.',
+  provider_validation_failed: 'The last validation failed. Check the API key, endpoint and model names.',
+};
+
+const AIConnectionPanel = () => {
+  const settings = useAISettingsStore((state) => state.settings);
+  const isLoading = useAISettingsStore((state) => state.isLoading);
+  const isSavingSettings = useAISettingsStore((state) => state.isSavingSettings);
+  const isSavingKey = useAISettingsStore((state) => state.isSavingKey);
+  const isTestingConnection = useAISettingsStore((state) => state.isTestingConnection);
+  const error = useAISettingsStore((state) => state.error);
+  const loadSettings = useAISettingsStore((state) => state.loadSettings);
+  const saveSettings = useAISettingsStore((state) => state.saveSettings);
+  const saveApiKey = useAISettingsStore((state) => state.saveApiKey);
+  const deleteApiKey = useAISettingsStore((state) => state.deleteApiKey);
+  const testConnection = useAISettingsStore((state) => state.testConnection);
+  const clearError = useAISettingsStore((state) => state.clearError);
+
+  const [executionMode, setExecutionMode] = useState<AIExecutionMode>('local');
+  const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1');
+  const [spotlightModel, setSpotlightModel] = useState('');
+  const [createModel, setCreateModel] = useState('');
+  const [apiKeyDraft, setApiKeyDraft] = useState('');
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    void loadSettings().then((loadedSettings) => {
+      if (!loadedSettings || isCancelled) {
+        return;
+      }
+
+      setExecutionMode(loadedSettings.execution_mode);
+      setBaseUrl(loadedSettings.cloud_base_url ?? 'https://api.openai.com/v1');
+      setSpotlightModel(loadedSettings.cloud_spotlight_model ?? '');
+      setCreateModel(loadedSettings.cloud_create_model ?? '');
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [loadSettings]);
+
+  const statusMeta = settings ? AI_STATUS_META[settings.connection_status] : AI_STATUS_META.incomplete;
+  const statusReasonText = settings?.status_reason ? AI_REASON_COPY[settings.status_reason] : null;
+  const visibleFeedbackMessage = feedbackMessage ?? error;
+
+  const hasConfigChanges = useMemo(() => {
+    if (!settings) {
+      return false;
+    }
+
+    return JSON.stringify({
+      execution_mode: executionMode,
+      cloud_provider: 'openai_compatible',
+      cloud_base_url: baseUrl.trim() || null,
+      cloud_spotlight_model: spotlightModel.trim() || null,
+      cloud_create_model: createModel.trim() || null,
+    }) !== JSON.stringify({
+      execution_mode: settings.execution_mode,
+      cloud_provider: settings.cloud_provider,
+      cloud_base_url: settings.cloud_base_url,
+      cloud_spotlight_model: settings.cloud_spotlight_model,
+      cloud_create_model: settings.cloud_create_model,
+    });
+  }, [baseUrl, createModel, executionMode, settings, spotlightModel]);
+
+  const handleSaveSettings = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const payload: AISettingsUpdate = {
+      execution_mode: executionMode,
+      cloud_provider: 'openai_compatible',
+      cloud_base_url: baseUrl.trim() || null,
+      cloud_spotlight_model: spotlightModel.trim() || null,
+      cloud_create_model: createModel.trim() || null,
+    };
+
+    const result = await saveSettings(payload);
+    if (result) {
+      setFeedbackMessage(
+        result.execution_mode === 'cloud' && result.connection_status !== 'ready'
+          ? 'Cloud mode was saved, but it still needs a valid key or complete model configuration.'
+          : 'AI execution settings saved.',
+      );
+    }
+  };
+
+  const handleSaveKey = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await saveApiKey(apiKeyDraft);
+    if (result) {
+      setApiKeyDraft('');
+      setFeedbackMessage('Cloud API key saved securely on this device.');
+    }
+  };
+
+  const handleDeleteKey = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await deleteApiKey();
+    if (result) {
+      setApiKeyDraft('');
+      setFeedbackMessage('Cloud API key removed. Cloud mode stays selected until you switch it back or reconfigure it.');
+    }
+  };
+
+  const handleTestConnection = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await testConnection();
+    if (result) {
+      setFeedbackMessage(result.message);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
+          <p className="text-[16px] font-bold text-[var(--text-primary)]">Execution mode</p>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            TaskFlow can run AI locally with MLX or against a cloud provider. There is no automatic fallback between both modes.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {([
+            {
+              id: 'local',
+              title: 'Local',
+              description: 'Run AI on-device with the local backend and MLX.',
+            },
+            {
+              id: 'cloud',
+              title: 'Cloud',
+              description: 'Use a remote provider through an API key and explicit model routing.',
+            },
+          ] as const).map((option) => {
+            const isActive = executionMode === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setExecutionMode(option.id)}
+                className={cn(
+                  'rounded-[16px] border px-4 py-4 text-left transition-colors',
+                  isActive
+                    ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                    : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
+                )}
+              >
+                <span className="block text-[14px] font-bold text-[var(--text-primary)]">{option.title}</span>
+                <span className="mt-1 block text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  {option.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingsSectionCard>
+
+      <SettingsSectionCard>
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-[16px] font-bold text-[var(--text-primary)]">Cloud connection</p>
+            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+              The first cloud target is OpenAI-compatible, with one model for `spotlight` and another for `create`.
+            </p>
+          </div>
+          <div className={cn('rounded-full border px-3 py-1 text-[12px] font-bold', statusMeta.className)}>
+            {settings ? statusMeta.label : 'Loading'}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <SettingField label="Provider" hint="Fixed for this phase of the architecture.">
+            <input
+              className={profileFieldClassName}
+              value="OpenAI-compatible"
+              disabled
+            />
+          </SettingField>
+
+          <SettingField label="Cloud status" hint={statusReasonText ?? 'Local mode is always considered ready.'}>
+            <input
+              className={profileFieldClassName}
+              value={settings ? statusMeta.label : (isLoading ? 'Loading…' : 'Unknown')}
+              disabled
+            />
+          </SettingField>
+
+          <SettingField label="Base URL" hint="Default OpenAI endpoint. Compatible servers can change this later.">
+            <input
+              className={profileFieldClassName}
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+              placeholder="https://api.openai.com/v1"
+            />
+          </SettingField>
+
+          <SettingField label="API key" hint={settings?.has_api_key ? 'A secure key is already stored on this device.' : 'The key is stored securely and never written to localStorage.'}>
+            <input
+              className={profileFieldClassName}
+              type="password"
+              value={apiKeyDraft}
+              onChange={(event) => setApiKeyDraft(event.target.value)}
+              placeholder={settings?.has_api_key ? 'Stored securely' : 'Paste your cloud API key'}
+            />
+          </SettingField>
+
+          <SettingField label="Spotlight model" hint="Used for the existing workspace assistant/tool-calling flow.">
+            <input
+              className={profileFieldClassName}
+              value={spotlightModel}
+              onChange={(event) => setSpotlightModel(event.target.value)}
+              placeholder="gpt-4.1-mini"
+            />
+          </SettingField>
+
+          <SettingField label="Create model" hint="Used for Create With AI and its internal strategy/enrichment flow.">
+            <input
+              className={profileFieldClassName}
+              value={createModel}
+              onChange={(event) => setCreateModel(event.target.value)}
+              placeholder="gpt-4.1"
+            />
+          </SettingField>
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <SettingsActionButton
+            onClick={handleSaveSettings}
+            disabled={isSavingSettings || !hasConfigChanges}
+            variant="primary"
+          >
+            {isSavingSettings ? 'Saving…' : 'Save settings'}
+          </SettingsActionButton>
+          <SettingsActionButton
+            onClick={handleSaveKey}
+            disabled={isSavingKey || apiKeyDraft.trim().length === 0}
+          >
+            {isSavingKey ? 'Saving key…' : 'Save key'}
+          </SettingsActionButton>
+          <SettingsActionButton
+            onClick={handleDeleteKey}
+            disabled={isSavingKey || !settings?.has_api_key}
+          >
+            Remove key
+          </SettingsActionButton>
+          <SettingsActionButton
+            onClick={handleTestConnection}
+            disabled={isTestingConnection}
+          >
+            {isTestingConnection ? 'Testing…' : 'Test connection'}
+          </SettingsActionButton>
+        </div>
+
+        {visibleFeedbackMessage ? (
+          <div className="mt-4 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[13px] text-[var(--text-secondary)]">
+            {visibleFeedbackMessage}
+          </div>
+        ) : null}
+      </SettingsSectionCard>
+    </div>
+  );
+};
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
@@ -911,6 +1204,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   };
 
   const handleReset = () => {
+    if (activeSection === 'ai') {
+      return;
+    }
+
     const sectionKey = SETTINGS_SECTION_TO_KEY[activeSection];
     const defaultSettings = cloneSettings(DEFAULT_APP_SETTINGS);
 
@@ -1063,6 +1360,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     <WorkspacePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'interface' ? (
                     <InterfacePanel draft={draftSettings} onChange={handleDraftChange} />
+                  ) : activeSection === 'ai' ? (
+                    <AIConnectionPanel />
                   ) : (
                     <PlaceholderPanel label={activeSectionMeta.label} />
                   )}
@@ -1070,7 +1369,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
                 <footer className="shrink-0 border-t border-[var(--border-color)] px-7 py-5">
                   <div className="flex items-center justify-between gap-3">
-                    <SettingsActionButton onClick={handleReset}>Reset</SettingsActionButton>
+                    <SettingsActionButton onClick={handleReset} disabled={activeSection === 'ai'}>Reset</SettingsActionButton>
 
                     <div className="flex items-center gap-2">
                       <SettingsActionButton onClick={onClose}>Cancel</SettingsActionButton>

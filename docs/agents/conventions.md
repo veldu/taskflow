@@ -15,6 +15,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Para slices complejos, priorizar organización por feature en `backend/app/features/<feature>/`.
   Si existe una feature ahí, esa carpeta manda sobre cualquier shim legacy en `app/services/` o `app/api/`.
 - Si el cambio toca inferencia o proveedores LLM, el core debe depender de `backend/app/llm/` y no importar MLX directamente.
+- Si el cambio toca modo de ejecución IA o credenciales cloud, mantener la separación cerrada:
+  configuración pública persistida en SQLite (`AppSetting`) y secretos en keychain del sistema vía backend.
 - Las mutaciones deben ser atómicas y específicas del recurso.
 - En dominio temporal, no parchear `tracked_minutes` desde frontend como fuente de verdad.
   Si una operación cambia tiempo real, debe persistir `TaskTimeEntry` y dejar que backend derive el agregado.
@@ -29,6 +31,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - El estado cliente principal vive en Zustand.
 - Los cambios optimistas deben pasar por los stores y helpers existentes.
+- La conexión IA (`local | cloud`, modelos cloud, `hasApiKey`, estado de conexión) no pertenece a `useSettingsStore`.
+  Debe viajar por backend y vivir en un store separado sin persistir secretos en `localStorage`.
 - Si una vista depende de snapshot temporal (`calendar`, tracker persistente, timeline de tarea), reutilizar `useCalendarStore` como caché por `workspace + rango`.
 - Si una vista necesita mostrar o editar épicas, reutilizar `useInitiativeStore` como fuente canónica y derivar tareas relacionadas desde `useTaskStore`.
   No crear un store paralelo de `epics` ni duplicar progreso derivado.
@@ -99,6 +103,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   [`backend/app/features/orchestrator/handlers.py`](../../backend/app/features/orchestrator/handlers.py).
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
 - Mantener comportamiento seguro por defecto en fuzzy match y resolución de objetivos.
+- Si backend devuelve `cloud_mode_not_ready`, frontend debe mostrar error claro o banner global y no degradar
+  automáticamente a `local`.
 - En `Create With AI`, no volver a un flujo `chat -> blueprint directo`.
   La convención vigente es `Intent -> Strategy -> Blueprint Enrichment -> Build`.
 - La capa conversacional de `Create With AI` debe hablar sólo de trabajo, proceso, organización y fuente de verdad.

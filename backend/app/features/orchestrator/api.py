@@ -8,6 +8,7 @@ from sqlmodel import select
 from app.features.orchestrator.service import orchestrator, SemanticValidationError
 from app.db.database import get_session
 from app.db.models import ChatHistory
+from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,8 @@ async def process_ai_input(
         logger.info(f"AI Input Response ready: {result}")
         return AIInputResponse(status="success", mutations=mutations)
         
+    except (CloudModeNotReadyError, CloudProviderRequestError):
+        raise
     except Exception as e:
         logger.error(f"Internal AI Input Error: {str(e)}")
         raise HTTPException(status_code=500, detail="Fallo inesperado al procesar la intención con IA.")

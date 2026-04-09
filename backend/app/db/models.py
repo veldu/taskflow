@@ -52,6 +52,12 @@ class WorkspaceCreationSession(SQLModel, table=True):
     created_workspace: Optional[Workspace] = Relationship(back_populates="creation_sessions")
 
 
+class AppSetting(SQLModel, table=True):
+    key: str = Field(primary_key=True)
+    value: Optional[str] = Field(default=None)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 # --- WIDGET ---
 class Widget(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)

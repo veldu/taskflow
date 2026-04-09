@@ -57,6 +57,8 @@ La UI trabaja con:
   [`frontend/src/store/useTaskTypeStore.ts`](../../frontend/src/store/useTaskTypeStore.ts)
 - Cache/store de workflows reutilizables:
   [`frontend/src/store/useWorkflowStore.ts`](../../frontend/src/store/useWorkflowStore.ts)
+- Settings de conexión IA respaldados por backend:
+  [`frontend/src/store/useAISettingsStore.ts`](../../frontend/src/store/useAISettingsStore.ts)
 
 ## Reglas prácticas
 
@@ -65,6 +67,9 @@ La UI trabaja con:
   Si la app está en Home, `activeWorkspaceId` puede seguir existiendo como contexto de retorno.
 - En `create_with_ai`, la fuente de verdad de la conversación y del blueprint vive en backend.
   El store frontend sólo guarda loading/error/transitorios de la vista.
+- La configuración de conexión IA (`local | cloud`, modelos cloud, `hasApiKey`, estado de conexión) no vive en
+  `useSettingsStore` ni en `localStorage`.
+  La fuente de verdad es backend y el frontend la consume mediante `useAISettingsStore`.
 - El lienzo principal de `Create With AI` ya no debe renderizar el transcript como chat visible por defecto.
   Backend expone una `presentation` estructurada (`question` o `proposal`) y un `context_chips` editable.
   Si la propuesta está congelada, también expone `proposal_preview` con los módulos y seeds reales que se van a construir.
@@ -79,6 +84,10 @@ La UI trabaja con:
 - Cambios de `config` de widgets deben pasar por la lógica de persistencia existente, no por fetches manuales arbitrarios.
 - Al cambiar de workspace se hace flush de guardados pendientes.
 - Al tocar kanban o tareas, revisa también sus caches dedicadas.
+- El shell puede mostrar un banner global cuando `execution_mode=cloud` pero la conexión no está `ready`.
+  Ese banner debe abrir settings y no degradar silenciosamente a `local`.
+- Las superficies de IA (`AIInputBar`, `Create With AI`) deben bloquearse con mensaje claro cuando backend indique
+  `cloud_mode_not_ready`; no intentar fallback automático a local.
 - El tracker ya no debe modelar la sesión real sólo en `useWorkspaceUIStore`.
   La fuente de verdad es el backend mediante `TaskTimeEntry` abierto.
   `useWorkspaceUIStore` solo conserva el foco de tarea seleccionado.
