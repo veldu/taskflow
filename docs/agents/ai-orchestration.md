@@ -46,17 +46,25 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
    Además tiene límite duro de entrevista: como máximo dos follow-ups; al tercer turno del usuario debe pasar a propuesta.
 4. Antes de decidir el flujo conversacional, el backend clasifica el último mensaje del usuario con una capa dedicada de intención.
    Esa clasificación decide confirmación de build, cierre de entrevista, petición de cambios y preferencias semilla.
-5. Si hay suficiente contexto, la capa `Strategy Synthesis` corre de forma interna y elige un arquetipo:
-   `discovery_plus_delivery`, `single_execution_flow` o `client_pipeline`.
-6. La capa `Freeze / Validate` convierte esa estrategia en el único blueprint que el builder puede consumir,
+5. Si hay suficiente contexto, la capa `Strategy Synthesis` corre de forma interna y elige uno de ocho arquetipos:
+   `software_product`, `discovery_plus_delivery`, `client_pipeline`, `content_creation`, `operations_sop`, `research_project`, `personal_productivity`, `single_execution_flow`.
+   El arquetipo se elige por reglas de mapeo ordenadas (primero match gana).
+   Si la confianza no supera 0.60 para cualquier arquetipo especializado, el fallback es `single_execution_flow`.
+6. La capa `Blueprint Enricher` corre internamente después de strategy y antes de freeze.
+   Toma el archetype, el intent_profile y los módulos base generados de forma determinista, y hace una llamada IA adicional
+   para reescribir el contenido de cada módulo con términos y tareas específicos del dominio del usuario.
+   El prompt solo incluye las reglas y esquemas de los tipos de widget presentes en el blueprint concreto (inyección dinámica de esquemas).
+   Si el enricher falla por cualquier razón, el sistema vuelve silenciosamente al contenido hardcoded base.
+7. La capa `Freeze / Validate` convierte esa estrategia en el único blueprint que el builder puede consumir,
    rellena defaults y decide si la propuesta ya está lista para build.
-7. Cuando la sesión queda `ready_to_build`, el mensaje visible para el usuario ya es una propuesta estructural humana.
+   Si `enriched_modules` está disponible, los usa en lugar de regenerar los módulos base.
+8. Cuando la sesión queda `ready_to_build`, el mensaje visible para el usuario ya es una propuesta estructural humana.
    El endpoint de mensajes devuelve además `next_action` para que frontend sólo reaccione a la decisión backend.
-8. El build puede arrancar de dos formas explícitas:
+9. El build puede arrancar de dos formas explícitas:
    por confirmación detectada en chat mediante clasificación backend
    o por un CTA directo de UI (`Create Workspace`) que llama a `/build` sin depender de texto libre.
-9. El build no usa tools del spotlight:
-   ejecuta un builder determinista de alto nivel que crea el workspace y sus widgets en función del blueprint congelado.
+10. El build no usa tools del spotlight:
+    ejecuta un builder determinista de alto nivel que crea el workspace y sus widgets en función del blueprint congelado.
 
 ## Regla importante de separación
 
@@ -78,9 +86,15 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 - La inferencia bloqueante se aísla con `asyncio.to_thread()`.
 - El engine mantiene modelo cargado con TTL y ahora ya no se precalienta en startup:
   la primera interacción real con IA puede ser la que cargue el modelo.
-- `Create With AI` usa un prompt de entrevista y otro de síntesis estratégica, ambos separados del spotlight.
-- Si la síntesis estratégica no tiene suficiente confianza para un patrón fuerte,
-  el fallback actual es `single_execution_flow`.
+- `Create With AI` usa tres prompts IA internos separados del spotlight:
+  entrevista (`temperature=0.2`), síntesis estratégica (`temperature=0.15`) y Blueprint Enricher (`temperature=0.35, max_tokens=3072`).
+- El Blueprint Enricher inyecta dinámicamente solo las reglas y esquemas de los tipos de widget presentes en el blueprint concreto,
+  para no inflar el prompt con información irrelevante para ese arquetipo.
+- Si el enricher falla (parse error, validación Pydantic, timeout), el fallback es transparente: se usan los módulos base hardcoded.
+- La edición de context chips (`PATCH /workspace_creation/sessions/:id/context`) recalcula el blueprint sin volver a llamar al enricher.
+  El enriquecimiento solo se ejecuta una vez, durante la síntesis de estrategia.
+- Si la síntesis estratégica no supera el umbral de confianza 0.60 para cualquier arquetipo especializado,
+  el fallback es `single_execution_flow`.
 - El orquestador usa fuzzy match para resolver widgets nombrados por el usuario.
 - Si la confianza cae por debajo del umbral, se aborta la acción por seguridad.
 - Si hay widget enfocado y la tool no trae destino, el backend puede inyectar ese `focused_widget_id` como fallback defensivo.

@@ -43,8 +43,22 @@ SUPPORTED_STRATEGY_PATTERNS = {
     "discovery_plus_delivery",
     "single_execution_flow",
     "client_pipeline",
+    "software_product",
+    "content_creation",
+    "operations_sop",
+    "research_project",
+    "personal_productivity",
 }
 FALLBACK_STRATEGY_PATTERN = "single_execution_flow"
+SPECIALIZED_ARCHETYPES = {
+    "discovery_plus_delivery",
+    "client_pipeline",
+    "software_product",
+    "content_creation",
+    "operations_sop",
+    "research_project",
+    "personal_productivity",
+}
 WORK_TYPE_LABELS = {
     "product_software": "Product software",
     "client_pipeline": "Client pipeline",
@@ -53,6 +67,11 @@ ARCHETYPE_LABELS = {
     "discovery_plus_delivery": "Discovery + delivery",
     "single_execution_flow": "Single execution flow",
     "client_pipeline": "Client pipeline",
+    "software_product": "Software product",
+    "content_creation": "Content creation",
+    "operations_sop": "Operations & SOPs",
+    "research_project": "Research project",
+    "personal_productivity": "Personal productivity",
 }
 
 
@@ -276,6 +295,16 @@ def _normalize_archetype_chip_value(value: Any) -> Optional[str]:
         return "client_pipeline"
     if "single" in clean_value and ("execution" in clean_value or "flow" in clean_value):
         return "single_execution_flow"
+    if "software" in clean_value and "product" in clean_value:
+        return "software_product"
+    if "content" in clean_value and ("creation" in clean_value or "editorial" in clean_value):
+        return "content_creation"
+    if "operations" in clean_value or "sop" in clean_value:
+        return "operations_sop"
+    if "research" in clean_value:
+        return "research_project"
+    if "personal" in clean_value or "productivity" in clean_value:
+        return "personal_productivity"
     return None
 
 
@@ -732,6 +761,30 @@ def _infer_obvious_intent_patch(
     needs_traceability = current_intent.get("needs_traceability", False) or bool(
         re.search(r"\b(traceability|trazabilidad)\b", lowered_user_text)
     )
+    needs_content_publishing = current_intent.get("needs_content_publishing", False) or bool(
+        re.search(r"\b(publish|editorial|content calendar|blog|posts|campaign)\b", lowered_user_text)
+    )
+    needs_recurring_process = current_intent.get("needs_recurring_process", False) or bool(
+        re.search(r"\b(onboarding|sop|recurring|handoff)\b", lowered_user_text)
+    )
+    needs_deadlines = current_intent.get("needs_deadlines", False) or bool(
+        re.search(
+            r"\b(deadline|due date|entrega|plazo|fecha l[ií]mite|fecha de entrega|vencimiento)\b",
+            lowered_user_text,
+        )
+    )
+    is_time_sensitive = current_intent.get("is_time_sensitive", False) or bool(
+        re.search(
+            r"\b(sprint|release|ciclo|publicar|schedule|publish date|lanzamiento|weekly|semanal)\b",
+            lowered_user_text,
+        )
+    )
+    is_billable = current_intent.get("is_billable", False) or bool(
+        re.search(
+            r"\b(billable|facturable|horas facturables|consultor|freelance|client hours|cobrar)\b",
+            lowered_user_text,
+        )
+    )
     inferred_work_type = current_intent.get("work_type") or (
         "product_software" if needs_discovery and needs_delivery else ""
     )
@@ -744,6 +797,11 @@ def _infer_obvious_intent_patch(
         "needs_discovery": needs_discovery,
         "needs_delivery": needs_delivery,
         "needs_traceability": needs_traceability,
+        "needs_content_publishing": needs_content_publishing,
+        "needs_recurring_process": needs_recurring_process,
+        "needs_deadlines": needs_deadlines,
+        "is_time_sensitive": is_time_sensitive,
+        "is_billable": is_billable,
     }
 
 
@@ -764,13 +822,17 @@ def _normalize_intent_profile(raw_intent: Any) -> Dict[str, Any]:
             "needs_delivery": bool(intent.get("needs_delivery", False)),
         })
 
+    actors = _sanitize_string_list(intent.get("actors"))
+    # is_solo is derived: True only when no actors/team were ever mentioned
+    is_solo = not bool(actors)
+
     return {
         "workspace_name": workspace_name,
         "workspace_goal": workspace_goal,
         "work_type": work_type,
         "primary_job": primary_job,
         "frictions": _sanitize_string_list(intent.get("frictions")),
-        "actors": _sanitize_string_list(intent.get("actors")),
+        "actors": actors,
         "phases": _sanitize_string_list(intent.get("phases")),
         "source_of_truth": _normalize_text(intent.get("source_of_truth")),
         "detail_level": intent.get("detail_level") if intent.get("detail_level") in {"low", "medium", "high"} else "medium",
@@ -779,6 +841,12 @@ def _normalize_intent_profile(raw_intent: Any) -> Dict[str, Any]:
         "needs_traceability": bool(intent.get("needs_traceability", False)),
         "needs_discovery": bool(intent.get("needs_discovery", False)),
         "needs_delivery": bool(intent.get("needs_delivery", False)),
+        "needs_content_publishing": bool(intent.get("needs_content_publishing", False)),
+        "needs_recurring_process": bool(intent.get("needs_recurring_process", False)),
+        "needs_deadlines": bool(intent.get("needs_deadlines", False)),
+        "is_time_sensitive": bool(intent.get("is_time_sensitive", False)),
+        "is_billable": bool(intent.get("is_billable", False)),
+        "is_solo": is_solo,
         "signals": _sanitize_string_list(intent.get("signals")),
         "seed_policy": normalized_seed_policy,
     }
@@ -919,12 +987,15 @@ def _normalize_creation_draft(raw_draft: Any) -> Dict[str, Any]:
     draft = raw_draft if isinstance(raw_draft, dict) else {}
     layered_keys = {"intent_profile", "strategy_synthesis", "blueprint", "freeze_state", "conversation_state"}
     if layered_keys.intersection(draft.keys()):
+        raw_excluded = draft.get("user_excluded_module_types")
+        user_excluded = [s for s in raw_excluded if isinstance(s, str)] if isinstance(raw_excluded, list) else []
         return {
             "intent_profile": _normalize_intent_profile(draft.get("intent_profile")),
             "strategy_synthesis": _normalize_strategy_synthesis(draft.get("strategy_synthesis")),
             "blueprint": _normalize_blueprint_draft(draft.get("blueprint")),
             "freeze_state": _normalize_freeze_state(draft.get("freeze_state")),
             "conversation_state": _normalize_conversation_state(draft.get("conversation_state")),
+            "user_excluded_module_types": user_excluded,
         }
 
     legacy_blueprint = _normalize_blueprint_draft(draft)
@@ -949,6 +1020,7 @@ def _normalize_creation_draft(raw_draft: Any) -> Dict[str, Any]:
             "phase": "freeze" if validated else "interview",
         }),
         "conversation_state": _normalize_conversation_state({}),
+        "user_excluded_module_types": [],
     }
 
 
@@ -1144,6 +1216,36 @@ def _default_structure_decisions(
             "Use a single pipeline as the operational backbone.",
             "Track active items in a compact list for follow-up.",
         ]
+    if archetype == "software_product":
+        return [
+            "Separate sprint execution from backlog refinement.",
+            "Use a release checklist before every ship.",
+            "Keep architecture decisions in the tech guide.",
+        ]
+    if archetype == "content_creation":
+        return [
+            "Move all content through a single pipeline from idea to published.",
+            "Use the editorial calendar as the source of truth for publish dates.",
+            "Capture style and tone rules in the content brief.",
+        ]
+    if archetype == "operations_sop":
+        return [
+            "Track each process run as a board item.",
+            "Use the SOP checklist to enforce standard steps.",
+            "Document exceptions and rule changes in the process guide.",
+        ]
+    if archetype == "research_project":
+        return [
+            "Move research through collection → active → analysis stages.",
+            "Record all findings in a dedicated notes space.",
+            "Use the research checklist to track standard process steps.",
+        ]
+    if archetype == "personal_productivity":
+        return [
+            "Organize work by time horizon: Someday → This Week → Today.",
+            "Use the focus tracker to see where time actually goes.",
+            "Review goals and commitments weekly.",
+        ]
     decisions = [
         "Use one main execution flow for the work.",
         "Keep reference guidance close to active execution.",
@@ -1167,6 +1269,41 @@ def _build_user_proposal(archetype: str, intent: Dict[str, Any]) -> str:
             "I recommend a dedicated Client Pipeline, a compact follow-up list, and a guide so the operational flow stays clear. "
             "If this looks right, tell me to create it and I'll build it."
         )
+    if archetype == "software_product":
+        return (
+            f"The work in {workspace_name} looks like a software product with sprints and a backlog. "
+            "I recommend a Sprint Board for active sprint work, a Backlog to refine upcoming items, a Release Checklist "
+            "to confirm all gates before shipping, and a Tech Guide to keep architecture decisions aligned. "
+            "If this looks right, tell me to create it and I'll build it."
+        )
+    if archetype == "content_creation":
+        return (
+            f"The work in {workspace_name} looks like a content operation with a publishing cycle. "
+            "I recommend a Content Pipeline to move ideas from draft to published, an Editorial Calendar for scheduling, "
+            "and a Content Brief to keep style and tone consistent. "
+            "If this looks right, tell me to create it and I'll build it."
+        )
+    if archetype == "operations_sop":
+        return (
+            f"The work in {workspace_name} looks like a recurring operations workflow with standard steps. "
+            "I recommend a Process Board to track runs, an SOP Checklist to enforce standard steps, "
+            "and a Process Guide for documentation and exceptions. "
+            "If this looks right, tell me to create it and I'll build it."
+        )
+    if archetype == "research_project":
+        return (
+            f"The work in {workspace_name} looks like a research project with collection, analysis and findings phases. "
+            "I recommend a Research Board to track tasks, a Findings notes space to capture conclusions, "
+            "and a Research Checklist for your standard process steps. "
+            "If this looks right, tell me to create it and I'll build it."
+        )
+    if archetype == "personal_productivity":
+        return (
+            f"The work in {workspace_name} looks like a personal productivity setup. "
+            "I recommend a Focus Board organized by time horizon (Someday / This Week / Today), "
+            "a Focus Tracker for recording sessions, and a Goals & Commitments space to keep what matters visible. "
+            "If this looks right, tell me to create it and I'll build it."
+        )
     return (
         f"The work in {workspace_name} looks like one main execution flow rather than separate planning and delivery tracks. "
         "I recommend a single execution board, an execution list, and a guide so day-to-day work and reference decisions stay aligned. "
@@ -1180,6 +1317,72 @@ def _strategy_seed_requests_module(strategy: Dict[str, Any], module_type: str) -
         isinstance(module, dict) and module.get("module_type") == module_type
         for module in modules
     )
+
+
+def _phases_suggest_process(intent: Dict[str, Any]) -> bool:
+    """True if the intent phases contain recurring-process vocabulary."""
+    process_words = {
+        "release", "onboarding", "review", "publish", "deploy",
+        "entrega", "publicación", "lanzamiento", "handoff", "qa",
+    }
+    phases = [p.lower() for p in intent.get("phases", [])]
+    return any(w in " ".join(phases) for w in process_words)
+
+
+# Declarative table: each optional widget declares its own inclusion rule.
+# To add a new conditional widget: one new entry here, nothing else.
+WIDGET_OPTIONAL_RULES: List[Dict[str, Any]] = [
+    {
+        "module_type": "calendar",
+        "own_archetypes": {"content_creation"},
+        "rule": lambda intent, arch, strategy: (
+            intent.get("needs_planning")
+            or intent.get("needs_deadlines")
+            or intent.get("is_time_sensitive")
+            or _strategy_seed_requests_module(strategy, "calendar")
+        ),
+        "module": {
+            "module_type": "calendar",
+            "name": "Planning Calendar",
+            "purpose": "Visualize deadlines, schedule blocks, and key milestones.",
+            "layout_role": "supporting",
+            "payload": {"initial_view": "week", "visible_layers": ["deadlines", "planned", "events"], "show_weekends": True},
+        },
+    },
+    {
+        "module_type": "tracker",
+        "own_archetypes": {"personal_productivity"},
+        "rule": lambda intent, arch, strategy: (
+            intent.get("needs_time_tracking")
+            or intent.get("is_billable")
+            or (intent.get("is_solo") and not intent.get("actors"))
+            or _strategy_seed_requests_module(strategy, "tracker")
+        ),
+        "module": {
+            "module_type": "tracker",
+            "name": "Focus Tracker",
+            "purpose": "Track active work sessions and billable time.",
+            "layout_role": "supporting",
+            "payload": {},
+        },
+    },
+    {
+        "module_type": "checklist",
+        "own_archetypes": {"software_product", "operations_sop", "research_project"},
+        "rule": lambda intent, arch, strategy: (
+            intent.get("needs_recurring_process")
+            or _phases_suggest_process(intent)
+            or _strategy_seed_requests_module(strategy, "checklist")
+        ),
+        "module": {
+            "module_type": "checklist",
+            "name": "Process Checklist",
+            "purpose": "Verify standard steps before closing each cycle.",
+            "layout_role": "supporting",
+            "payload": {"items": []},
+        },
+    },
+]
 
 
 def _build_software_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
@@ -1297,12 +1500,214 @@ def _build_client_pipeline_payload(include_example_tasks: bool) -> Dict[str, Any
     return payload
 
 
+def _build_sprint_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "To Do", "kind": "pending"},
+            {"title": "In Progress", "kind": "active"},
+            {"title": "In Review", "kind": "active"},
+            {"title": "Done", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Define sprint goal",
+                "description": "Align the team on what this sprint should deliver.",
+                "column_name": "To Do",
+            },
+            {
+                "title": "Implement first feature slice",
+                "description": "Build the smallest useful end-to-end increment.",
+                "column_name": "In Progress",
+            },
+        ]
+    return payload
+
+
+def _build_backlog_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "Icebox", "kind": "pending"},
+            {"title": "Refining", "kind": "active"},
+            {"title": "Ready for Sprint", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Write user story for core feature",
+                "description": "Define acceptance criteria before estimation.",
+                "column_name": "Refining",
+            },
+        ]
+    return payload
+
+
+def _build_release_checklist_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    items: List[Dict[str, Any]] = []
+    if include_example_tasks:
+        items = [
+            {"label": "All tests passing", "completed": False},
+            {"label": "Release notes written", "completed": False},
+            {"label": "Staging deployment verified", "completed": False},
+            {"label": "Stakeholder sign-off received", "completed": False},
+        ]
+    return {"items": items}
+
+
+def _build_content_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "Ideation", "kind": "pending"},
+            {"title": "Drafting", "kind": "active"},
+            {"title": "Review", "kind": "active"},
+            {"title": "Scheduled", "kind": "active"},
+            {"title": "Published", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Draft first content piece",
+                "description": "Write a complete first draft following the brief.",
+                "column_name": "Drafting",
+            },
+            {
+                "title": "Schedule next week's posts",
+                "description": "Assign publish dates in the editorial calendar.",
+                "column_name": "Ideation",
+            },
+        ]
+    return payload
+
+
+def _build_ops_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "To Do", "kind": "pending"},
+            {"title": "In Progress", "kind": "active"},
+            {"title": "Blocked", "kind": "active"},
+            {"title": "Done", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Document the current process end-to-end",
+                "description": "Map every step before automating or improving it.",
+                "column_name": "To Do",
+            },
+        ]
+    return payload
+
+
+def _build_sop_checklist_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    items: List[Dict[str, Any]] = []
+    if include_example_tasks:
+        items = [
+            {"label": "Review incoming request or trigger", "completed": False},
+            {"label": "Assign responsible owner", "completed": False},
+            {"label": "Execute all process steps", "completed": False},
+            {"label": "Verify output quality", "completed": False},
+            {"label": "Hand off or archive", "completed": False},
+        ]
+    return {"items": items}
+
+
+def _build_research_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "Literature Review", "kind": "pending"},
+            {"title": "Active Research", "kind": "active"},
+            {"title": "Analysis", "kind": "active"},
+            {"title": "Filed", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Collect primary sources",
+                "description": "Gather relevant papers, data or references.",
+                "column_name": "Literature Review",
+            },
+            {
+                "title": "Run first round of analysis",
+                "description": "Apply your method to the collected data.",
+                "column_name": "Analysis",
+            },
+        ]
+    return payload
+
+
+def _build_research_checklist_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    items: List[Dict[str, Any]] = []
+    if include_example_tasks:
+        items = [
+            {"label": "Define research question", "completed": False},
+            {"label": "Complete literature review", "completed": False},
+            {"label": "Collect data or samples", "completed": False},
+            {"label": "Run analysis", "completed": False},
+            {"label": "Write up findings", "completed": False},
+        ]
+    return {"items": items}
+
+
+def _build_personal_kanban_payload(include_example_tasks: bool) -> Dict[str, Any]:
+    payload = {
+        "columns": [
+            {"title": "Someday", "kind": "pending"},
+            {"title": "This Week", "kind": "active"},
+            {"title": "Today", "kind": "active"},
+            {"title": "Done", "kind": "done"},
+        ],
+        "tasks": [],
+    }
+    if include_example_tasks:
+        payload["tasks"] = [
+            {
+                "title": "Capture today's priorities",
+                "description": "Move the most important 3 items into Today.",
+                "column_name": "Today",
+            },
+        ]
+    return payload
+
+
+def _clean_intent_sentence(workspace_goal: str, primary_job: str, work_type: str) -> str:
+    """Return a short, clean English sentence for the Workspace Intent section.
+
+    Uses primary_job and work_type to build a professional one-liner when the
+    workspace_goal is raw user text (possibly long, informal or in another language).
+    Falls back to a truncated version of workspace_goal if no structured data exists.
+    """
+    if primary_job and work_type:
+        return f"{primary_job.capitalize()} workspace for {work_type} work."
+    if primary_job:
+        return f"{primary_job.capitalize()} workspace."
+    if workspace_goal:
+        # Truncate long or informal goal text to 160 chars at the last word boundary
+        cleaned = workspace_goal.strip()
+        if len(cleaned) > 160:
+            cleaned = cleaned[:157].rsplit(" ", 1)[0] + "..."
+        return cleaned
+    return "Workspace for tracking and organizing work."
+
+
 def _build_guide_sections(
     archetype: str,
     intent: Dict[str, Any],
     source_of_truth: str,
 ) -> List[Dict[str, str]]:
-    workspace_goal = intent.get("workspace_goal") or "Keep the work aligned."
+    workspace_goal = intent.get("workspace_goal") or ""
+    primary_job = intent.get("primary_job") or ""
+    work_type = intent.get("work_type") or ""
+    intent_sentence = _clean_intent_sentence(workspace_goal, primary_job, work_type)
 
     if archetype == "discovery_plus_delivery":
         flow = (
@@ -1314,6 +1719,36 @@ def _build_guide_sections(
             "Use the pipeline board as the operational backbone, move opportunities through clear stages, "
             "and use the list to keep follow-up work visible."
         )
+    elif archetype == "software_product":
+        flow = (
+            "Use Sprint Board for active sprint work and Backlog to refine upcoming items. "
+            "Move stories from Backlog into each sprint and track progress to Done. "
+            "Use the Release Checklist before every ship to avoid surprises."
+        )
+    elif archetype == "content_creation":
+        flow = (
+            "Move content ideas through the pipeline from Ideation to Published. "
+            "The Editorial Calendar is the source of truth for publish dates — "
+            "keep every piece of content linked to a date before it reaches Scheduled."
+        )
+    elif archetype == "operations_sop":
+        flow = (
+            "Each process run enters the board as a single item and moves through stages. "
+            "The SOP Checklist ensures no step is skipped. "
+            "Update the Process Guide whenever the standard procedure changes."
+        )
+    elif archetype == "research_project":
+        flow = (
+            "Capture sources and tasks in Literature Review, work through them in Active Research, "
+            "then synthesize in Analysis. Record all conclusions and insights in Findings "
+            "so nothing is lost between working sessions."
+        )
+    elif archetype == "personal_productivity":
+        flow = (
+            "Move items from Someday → This Week → Today as priorities shift. "
+            "Use the Focus Tracker to record where your time actually goes. "
+            "Review Goals & Commitments weekly to stay aligned with what matters."
+        )
     else:
         flow = (
             "Use the main execution board for the day-to-day flow, keep the list for a compact operational view, "
@@ -1323,7 +1758,7 @@ def _build_guide_sections(
     return [
         {
             "heading": "Workspace Intent",
-            "body_markdown": workspace_goal,
+            "body_markdown": intent_sentence,
         },
         {
             "heading": "How Work Flows",
@@ -1331,7 +1766,7 @@ def _build_guide_sections(
         },
         {
             "heading": "Source Of Truth",
-            "body_markdown": source_of_truth,
+            "body_markdown": source_of_truth or "Keep the source of truth updated here.",
         },
     ]
 
@@ -1409,6 +1844,181 @@ def _build_modules_for_archetype(
                 "payload": {"sections": guide_sections},
             },
         ])
+    elif archetype == "software_product":
+        modules.extend([
+            {
+                "module_type": "kanban",
+                "name": "Sprint Board",
+                "purpose": "Track active sprint work from to-do to done.",
+                "layout_role": "primary",
+                "payload": _build_sprint_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "kanban",
+                "name": "Backlog",
+                "purpose": "Refine and prioritize upcoming work before it enters a sprint.",
+                "layout_role": "primary",
+                "payload": _build_backlog_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "checklist",
+                "name": "Release Checklist",
+                "purpose": "Confirm all gates before shipping.",
+                "layout_role": "supporting",
+                "payload": _build_release_checklist_payload(include_example_tasks),
+            },
+            {
+                "module_type": "task_list",
+                "name": "Sprint List",
+                "purpose": "Compact view of active sprint tasks.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sort": "due_date_asc",
+                    "filters": {},
+                    "linked_module_name": "Sprint Board",
+                },
+            },
+            {
+                "module_type": "notes",
+                "name": "Tech Guide",
+                "purpose": "Architecture decisions, conventions and working agreements.",
+                "layout_role": "secondary",
+                "payload": {"sections": guide_sections},
+            },
+        ])
+    elif archetype == "content_creation":
+        modules.extend([
+            {
+                "module_type": "kanban",
+                "name": "Content Pipeline",
+                "purpose": "Move content from idea to published.",
+                "layout_role": "primary",
+                "payload": _build_content_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "calendar",
+                "name": "Editorial Calendar",
+                "purpose": "Plan publication dates and review deadlines.",
+                "layout_role": "primary",
+                "payload": {
+                    "initial_view": "month",
+                    "visible_layers": ["events", "deadlines", "planned"],
+                    "show_weekends": True,
+                },
+            },
+            {
+                "module_type": "task_list",
+                "name": "Content Tasks",
+                "purpose": "See active content work in one compact view.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sort": "due_date_asc",
+                    "filters": {},
+                    "linked_module_name": "Content Pipeline",
+                },
+            },
+            {
+                "module_type": "notes",
+                "name": "Content Brief",
+                "purpose": "Style guide, tone of voice and editorial rules.",
+                "layout_role": "secondary",
+                "payload": {"sections": guide_sections},
+            },
+        ])
+    elif archetype == "operations_sop":
+        modules.extend([
+            {
+                "module_type": "kanban",
+                "name": "Process Board",
+                "purpose": "Track recurring process runs and their current stage.",
+                "layout_role": "primary",
+                "payload": _build_ops_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "checklist",
+                "name": "SOP Checklist",
+                "purpose": "Standard steps that must be completed for each process run.",
+                "layout_role": "supporting",
+                "payload": _build_sop_checklist_payload(include_example_tasks),
+            },
+            {
+                "module_type": "task_list",
+                "name": "Process Tasks",
+                "purpose": "Compact view of active process items.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sort": "due_date_asc",
+                    "filters": {},
+                    "linked_module_name": "Process Board",
+                },
+            },
+            {
+                "module_type": "notes",
+                "name": "Process Guide",
+                "purpose": "SOP documentation, rules and exception handling.",
+                "layout_role": "secondary",
+                "payload": {"sections": guide_sections},
+            },
+        ])
+    elif archetype == "research_project":
+        modules.extend([
+            {
+                "module_type": "kanban",
+                "name": "Research Board",
+                "purpose": "Track research tasks from collection through analysis.",
+                "layout_role": "primary",
+                "payload": _build_research_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "notes",
+                "name": "Findings",
+                "purpose": "Capture and organize research findings and conclusions.",
+                "layout_role": "secondary",
+                "payload": {"sections": guide_sections},
+            },
+            {
+                "module_type": "checklist",
+                "name": "Research Checklist",
+                "purpose": "Track the standard steps in your research process.",
+                "layout_role": "supporting",
+                "payload": _build_research_checklist_payload(include_example_tasks),
+            },
+            {
+                "module_type": "task_list",
+                "name": "Research Tasks",
+                "purpose": "Compact view of active research items.",
+                "layout_role": "secondary",
+                "payload": {
+                    "sort": "due_date_asc",
+                    "filters": {},
+                    "linked_module_name": "Research Board",
+                },
+            },
+        ])
+    elif archetype == "personal_productivity":
+        modules.extend([
+            {
+                "module_type": "kanban",
+                "name": "Focus Board",
+                "purpose": "Organize personal work by urgency and horizon.",
+                "layout_role": "primary",
+                "payload": _build_personal_kanban_payload(include_example_tasks),
+            },
+            {
+                "module_type": "tracker",
+                "name": "Focus Tracker",
+                "purpose": "Track focused work sessions and time spent.",
+                "layout_role": "supporting",
+                "payload": {},
+            },
+            {
+                "module_type": "notes",
+                "name": "Goals & Commitments",
+                "purpose": "Keep personal goals and commitments visible.",
+                "layout_role": "secondary",
+                "payload": {"sections": guide_sections},
+            },
+        ])
     else:
         modules.extend([
             {
@@ -1438,30 +2048,11 @@ def _build_modules_for_archetype(
             },
         ])
 
-    include_calendar = bool(intent.get("needs_planning") or _strategy_seed_requests_module(strategy, "calendar"))
-    include_tracker = bool(intent.get("needs_time_tracking") or _strategy_seed_requests_module(strategy, "tracker"))
-
-    if include_calendar:
-        modules.append({
-            "module_type": "calendar",
-            "name": "Planning Calendar",
-            "purpose": "Review deadlines and planning over time.",
-            "layout_role": "supporting",
-            "payload": {
-                "initial_view": "week",
-                "visible_layers": ["events", "deadlines", "planned", "tracked", "epics"],
-                "show_weekends": True,
-            },
-        })
-
-    if include_tracker:
-        modules.append({
-            "module_type": "tracker",
-            "name": "Focus Tracker",
-            "purpose": "Support focused execution sessions.",
-            "layout_role": "supporting",
-            "payload": {},
-        })
+    for rule_entry in WIDGET_OPTIONAL_RULES:
+        if archetype in rule_entry["own_archetypes"]:
+            continue  # already included in the archetype's main body
+        if rule_entry["rule"](intent, archetype, strategy):
+            modules.append(rule_entry["module"])
 
     return modules
 
@@ -1480,7 +2071,7 @@ def _finalize_strategy_result(
         "blueprint_seed": raw_strategy.blueprint_seed,
     })
 
-    if strategy["archetype"] in {"discovery_plus_delivery", "client_pipeline"} and strategy["confidence"] < 0.55:
+    if strategy["archetype"] in SPECIALIZED_ARCHETYPES and strategy["confidence"] < 0.60:
         strategy["archetype"] = FALLBACK_STRATEGY_PATTERN
 
     if strategy["archetype"] is None:
@@ -1499,8 +2090,25 @@ def _finalize_strategy_result(
 
 
 def _infer_strategy_pattern(intent: Dict[str, Any]) -> str:
-    if intent.get("work_type") == "client_pipeline":
+    work_type = intent.get("work_type", "")
+    goal = (intent.get("workspace_goal") or "").lower()
+
+    if "software" in work_type and intent.get("needs_discovery") and intent.get("needs_delivery"):
+        return "software_product"
+    if work_type == "client_pipeline" or any(w in goal for w in ["leads", "deals", "clients"]):
         return "client_pipeline"
+    if intent.get("needs_content_publishing") or any(w in goal for w in ["publish", "editorial", "blog", "campaign"]):
+        return "content_creation"
+    if intent.get("needs_recurring_process") or any(w in goal for w in ["sop", "onboarding", "recurring process"]):
+        return "operations_sop"
+    if any(w in goal for w in ["research", "findings", "literature", "experiments"]):
+        return "research_project"
+    if (
+        not intent.get("actors")
+        and intent.get("needs_time_tracking")
+        and any(w in goal for w in ["personal", "habits", "focus", "gtd"])
+    ):
+        return "personal_productivity"
     if intent.get("needs_discovery") and intent.get("needs_delivery"):
         return "discovery_plus_delivery"
     return FALLBACK_STRATEGY_PATTERN
@@ -1654,6 +2262,7 @@ def _recalculate_session_draft_after_context_patch(
             intent,
             strategy,
             prior_freeze_state,
+            excluded_types=next_draft.get("user_excluded_module_types") or [],
         )
         next_draft["strategy_synthesis"] = strategy
         next_draft["blueprint"] = blueprint
@@ -1693,6 +2302,8 @@ def _freeze_blueprint(
     intent: Dict[str, Any],
     strategy: Dict[str, Any],
     prior_freeze_state: Dict[str, Any],
+    enriched_modules: Optional[List[Dict[str, Any]]] = None,
+    excluded_types: Optional[List[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], List[str]]:
     missing = _collect_intent_missing_info(intent)
     archetype = strategy.get("archetype")
@@ -1710,11 +2321,19 @@ def _freeze_blueprint(
             _sanitize_missing_info_for_ui(missing),
         )
 
+    modules = (
+        enriched_modules
+        if enriched_modules is not None
+        else _build_modules_for_archetype(archetype, intent, strategy)
+    )
+    if excluded_types:
+        excluded_set = set(excluded_types)
+        modules = [m for m in modules if m.get("module_type") not in excluded_set]
     blueprint = _normalize_blueprint_draft({
         "workspace_name": intent.get("workspace_name"),
         "workspace_goal": intent.get("workspace_goal"),
         "seed_policy": intent.get("seed_policy"),
-        "modules": _build_modules_for_archetype(archetype, intent, strategy),
+        "modules": modules,
     })
     blocking_missing_info = _collect_blueprint_blocking_missing_info(blueprint)
 
@@ -1732,6 +2351,90 @@ def _freeze_blueprint(
         "phase": "freeze" if len(blocking_missing_info) == 0 else "interview",
     })
     return blueprint, freeze_state, _sanitize_missing_info_for_ui(blocking_missing_info)
+
+
+# ---------------------------------------------------------------------------
+# Targeted module patch (Phase 4.2 — granular revision)
+# ---------------------------------------------------------------------------
+
+_TARGETED_MODULE_CLASSIFIER_PROMPT = """\
+You are a workspace module request classifier. Given a user message, determine if they are requesting to add or remove a specific optional module from their workspace proposal.
+
+Return ONLY a JSON object, no other text:
+- {"action": "add", "module_type": "<type>"} — user wants to add a module
+- {"action": "remove", "module_type": "<type>"} — user wants to remove a module
+- {} — no clear add/remove request for a specific module
+
+Valid module_type values: "calendar", "tracker", "checklist"
+Map user language freely: "calendario"→"calendar", "rastreador"→"tracker", "lista de verificación"→"checklist", etc.
+"""
+
+_MODULE_TYPE_TO_INTENT_SIGNAL: Dict[str, Dict[str, bool]] = {
+    "calendar": {"needs_planning": True, "needs_deadlines": True},
+    "tracker": {"needs_time_tracking": True},
+    "checklist": {"needs_recurring_process": True},
+}
+
+
+async def _detect_targeted_module_request(user_message: str) -> Optional[Dict[str, str]]:
+    """
+    Detects add/remove requests for a specific widget using a mini LLM classifier.
+    Returns {"action": "add"|"remove", "module_type": str} or None if no clear request.
+    """
+    from app.engine.mlx_engine import engine
+    try:
+        response_text = await engine.generate_response(
+            [
+                {"role": "system", "content": _TARGETED_MODULE_CLASSIFIER_PROMPT},
+                {"role": "user", "content": user_message},
+            ],
+            max_tokens=64,
+            temperature=0.0,
+            model_path=CREATE_WITH_AI_MODEL_PATH,
+        )
+        cleaned = response_text.strip()
+        if not cleaned.startswith("{"):
+            match = re.search(r"\{[^}]*\}", cleaned)
+            cleaned = match.group(0) if match else "{}"
+        result = json.loads(cleaned)
+        action = result.get("action")
+        module_type = result.get("module_type")
+        if action in ("add", "remove") and module_type in ("calendar", "tracker", "checklist"):
+            return {"action": action, "module_type": module_type}
+    except Exception:
+        pass
+    return None
+
+
+def _apply_targeted_module_patch(
+    intent: Dict[str, Any],
+    draft: Dict[str, Any],
+    action: str,
+    module_type: str,
+) -> Dict[str, Any]:
+    """
+    For ADD: activates the intent signals corresponding to the requested module.
+    For REMOVE: marks the module as explicitly excluded.
+    Returns the updated draft without calling the LLM.
+    """
+    next_draft = _normalize_creation_draft(draft)
+    next_intent = _normalize_intent_profile(intent)
+
+    if action == "add":
+        signals = _MODULE_TYPE_TO_INTENT_SIGNAL.get(module_type, {})
+        next_intent = _normalize_intent_profile({**next_intent, **signals})
+        # Also remove from excluded list if it was previously excluded
+        excluded = [t for t in next_draft.get("user_excluded_module_types", []) if t != module_type]
+        next_draft["user_excluded_module_types"] = excluded
+
+    elif action == "remove":
+        excluded = list(next_draft.get("user_excluded_module_types", []))
+        if module_type not in excluded:
+            excluded.append(module_type)
+        next_draft["user_excluded_module_types"] = excluded
+
+    next_draft["intent_profile"] = next_intent
+    return next_draft
 
 
 def _extract_blueprint_for_build(draft: Dict[str, Any]) -> Tuple[Optional[WorkspaceCreationBlueprint], List[str]]:
@@ -1756,6 +2459,40 @@ def _extract_blueprint_for_build(draft: Dict[str, Any]) -> Tuple[Optional[Worksp
 
 def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
     intent_json = json.dumps(intent, indent=2, ensure_ascii=False)
+
+    # Determine which key signals are already captured
+    captured_signals: set = set()
+    if intent.get("needs_planning") or intent.get("needs_deadlines") or intent.get("is_time_sensitive"):
+        captured_signals.add("time_sensitivity")
+    if intent.get("needs_time_tracking") or intent.get("is_billable"):
+        captured_signals.add("time_tracking")
+    if intent.get("needs_recurring_process") or _phases_suggest_process(intent):
+        captured_signals.add("recurring_process")
+
+    missing_signal_hints: List[str] = []
+    if "time_sensitivity" not in captured_signals:
+        missing_signal_hints.append(
+            "time sensitivity: does this work have deadlines, sprints, or a publishing schedule?"
+        )
+    if "time_tracking" not in captured_signals and not intent.get("actors"):
+        # Only probe for solo/consultant-style work
+        missing_signal_hints.append(
+            "time tracking: is the time spent on this work important to track (billable hours, focus sessions)?"
+        )
+    if "recurring_process" not in captured_signals and intent.get("work_type") in {"", "operations", "ops"}:
+        missing_signal_hints.append(
+            "recurring process: are there standard steps that repeat on every cycle?"
+        )
+
+    signal_section = ""
+    if missing_signal_hints:
+        signal_section = (
+            "Signal probing guide (only ask if the signal is genuinely missing and matters for this work):\n"
+            + "\n".join(f"- {h}" for h in missing_signal_hints)
+            + "\nDo not ask about signals already captured in the current intent profile.\n"
+            "Do not ask about ALL signals at once. Pick the ONE most impactful missing signal for the follow-up.\n\n"
+        )
+
     return (
         "You are TaskFlow Create With AI acting as a workspace strategist.\n"
         "Your job is to understand the user's real work, process, collaboration needs, frictions and desired operating structure.\n"
@@ -1771,7 +2508,8 @@ def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
         "treat that as the user being done with context. Stop asking and mark the conversation ready for strategy synthesis.\n"
         "If you already have enough context to recommend a strong structure, stop asking and mark the conversation ready for strategy synthesis.\n\n"
         "If the opening brief already gives the work type, team shape and the desired separation or outcomes, mark ready_for_strategy immediately.\n\n"
-        "Current intent profile:\n"
+        + signal_section
+        + "Current intent profile:\n"
         f"{intent_json}\n\n"
         "Return ONLY a JSON object with this exact shape:\n"
         "{\n"
@@ -1785,30 +2523,277 @@ def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# Blueprint Enricher — rules injected dynamically based on module types present
+# ---------------------------------------------------------------------------
+
+_ENRICHER_RULES: Dict[str, str] = {
+    "kanban": (
+        "For each kanban: use column titles that match the real workflow domain "
+        "(e.g. 'Ideation', 'Drafting', 'Published' for content work). "
+        "Write 2-3 starter tasks with concrete titles and short descriptions. "
+        "task.column_name MUST match one of that kanban's column titles exactly.\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"columns":[{"title":"str","kind":"pending|active|done|cancelled","color":null}],'
+        '"tasks":[{"title":"str","description":"str","column_name":"str"}]}'
+    ),
+    "notes": (
+        "For each notes module: keep the section headings exactly as they appear in the input. "
+        "Rewrite each body_markdown with 2-4 professional English sentences that are specific "
+        "to this exact user context and domain. Do not copy the existing body text. "
+        "Do not use placeholders. Do not mention widgets, modules or internal terms.\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"sections":[{"heading":"<same heading as input>","body_markdown":"str"}]}'
+    ),
+    "checklist": (
+        "For each checklist: write 5-8 real checklist items for this workflow.\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"items":[{"label":"str","completed":false}]}'
+    ),
+    "calendar": (
+        "For each calendar: choose initial_view (day|three_day|week|month) "
+        "and which visible_layers are relevant (events, deadlines, planned, tracked, epics).\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"initial_view":"week","visible_layers":["events","deadlines"],"show_weekends":true}'
+    ),
+    "tracker": (
+        "For each tracker: write a focus_note sentence relevant to this work.\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"focus_note":"str"}'
+    ),
+    "task_list": (
+        "For each task_list: linked_module_name MUST be one of the kanban names listed above, or null. "
+        "Choose sort (due_date_asc|created_desc) and completion_filter (all|active) appropriately.\n"
+        'Schema: {"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>",'
+        '"linked_module_name":"str or null","sort":"due_date_asc","completion_filter":"active","date_filter":"all"}'
+    ),
+}
+
+_ENRICHER_TYPE_ORDER = ["kanban", "notes", "checklist", "calendar", "tracker", "task_list"]
+
+
+_LANGUAGE_NAMES: Dict[str, str] = {
+    "es": "Spanish", "en": "English", "fr": "French", "de": "German",
+    "it": "Italian", "pt": "Portuguese", "nl": "Dutch", "pl": "Polish",
+    "ru": "Russian", "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
+    "ar": "Arabic", "tr": "Turkish", "sv": "Swedish", "da": "Danish",
+    "fi": "Finnish", "no": "Norwegian", "cs": "Czech", "ro": "Romanian",
+}
+
+
+def _build_blueprint_enricher_system_prompt(
+    intent: Dict[str, Any],
+    strategy: Dict[str, Any],
+    base_modules: List[Dict[str, Any]],
+    language_hint: str = "",
+) -> str:
+    intent_summary = json.dumps(
+        {k: intent.get(k) for k in [
+            "workspace_name", "workspace_goal", "work_type", "primary_job",
+            "phases", "actors", "signals", "frictions",
+        ]},
+        indent=2,
+        ensure_ascii=False,
+    )
+    strategy_summary = json.dumps(
+        {k: strategy.get(k) for k in [
+            "archetype", "source_of_truth", "structure_decisions", "user_proposal",
+        ]},
+        indent=2,
+        ensure_ascii=False,
+    )
+    base_modules_json = json.dumps(base_modules, indent=2, ensure_ascii=False)
+
+    kanban_names = [m["name"] for m in base_modules if m.get("module_type") == "kanban"]
+    kanban_names_str = json.dumps(kanban_names)
+
+    present_types = {m.get("module_type") for m in base_modules}
+    rules_block = "\n\n".join(
+        f"## Rule for {t}\n{_ENRICHER_RULES[t]}"
+        for t in _ENRICHER_TYPE_ORDER
+        if t in present_types
+    )
+    output_keys = ", ".join(
+        f'"{t}s": [...]'
+        for t in _ENRICHER_TYPE_ORDER
+        if t in present_types
+    )
+
+    content_language = _LANGUAGE_NAMES.get(language_hint.lower().split("-")[0], "") if language_hint else ""
+    language_rule = (
+        f"Write all user-visible content (column titles, task titles, task descriptions, "
+        f"notes body text, checklist labels, focus notes) in {content_language}."
+        if content_language
+        else
+        "Write all user-visible content in the same language as the user's input."
+    )
+
+    return (
+        "You are the Blueprint Enricher for TaskFlow Create With AI.\n"
+        "Your job is to rewrite the content of the workspace modules below "
+        "to be specific, useful and relevant to this exact user context.\n"
+        "Do NOT change module structure. Do NOT add or remove modules. "
+        "Keep name, purpose and layout_role exactly as in the input.\n"
+        f"{language_rule}\n\n"
+        "## User context\n"
+        f"{intent_summary}\n\n"
+        "## Strategy\n"
+        f"{strategy_summary}\n\n"
+        f"## Kanban names (for task_list linking)\n{kanban_names_str}\n\n"
+        "## Modules to enrich\n"
+        f"{base_modules_json}\n\n"
+        "## Rules\n"
+        f"{rules_block}\n\n"
+        "## Output format\n"
+        "Return ONLY a valid JSON object. No markdown fences. No comments. No text outside the JSON.\n"
+        "{\n"
+        f"  {output_keys}\n"
+        "}"
+    )
+
+
+def _parse_enriched_blueprint(
+    text: str,
+) -> "WorkspaceCreationEnrichedBlueprintResult":
+    from app.schemas.workspace_creation import WorkspaceCreationEnrichedBlueprintResult
+    cleaned = text.strip()
+
+    # Strip markdown fences if present
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```[a-zA-Z]*\n?", "", cleaned)
+        cleaned = re.sub(r"\n?```\s*$", "", cleaned).strip()
+
+    # If the model added text before or after the JSON object, extract the outermost {...}
+    if not cleaned.startswith("{"):
+        match = re.search(r"\{[\s\S]*\}", cleaned)
+        if match:
+            cleaned = match.group(0)
+
+    data = json.loads(cleaned)
+    return WorkspaceCreationEnrichedBlueprintResult.model_validate(data)
+
+
+def _convert_enriched_result_to_modules(
+    result: "WorkspaceCreationEnrichedBlueprintResult",
+    base_modules: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    enriched_kanbans = {k.name: k for k in result.kanbans}
+    enriched_notes = {n.name: n for n in result.notes}
+    enriched_checklists = {c.name: c for c in result.checklists}
+    enriched_calendars = {c.name: c for c in result.calendars}
+    enriched_trackers = {t.name: t for t in result.trackers}
+    enriched_task_lists = {tl.name: tl for tl in result.task_lists}
+
+    output: List[Dict[str, Any]] = []
+    for base in base_modules:
+        mtype = base.get("module_type")
+        mname = base.get("name", "")
+        module = dict(base)
+
+        if mtype == "kanban" and mname in enriched_kanbans:
+            e = enriched_kanbans[mname]
+            module["payload"] = {
+                "columns": [c.model_dump() for c in e.columns],
+                "tasks": [t.model_dump() for t in e.tasks],
+            }
+        elif mtype == "notes" and mname in enriched_notes:
+            e = enriched_notes[mname]
+            module["payload"] = {
+                "sections": [s.model_dump() for s in e.sections],
+            }
+        elif mtype == "checklist" and mname in enriched_checklists:
+            e = enriched_checklists[mname]
+            module["payload"] = {
+                "items": [i.model_dump() for i in e.items],
+            }
+        elif mtype == "calendar" and mname in enriched_calendars:
+            e = enriched_calendars[mname]
+            module["payload"] = {
+                "initial_view": e.initial_view,
+                "visible_layers": e.visible_layers,
+                "show_weekends": e.show_weekends,
+            }
+        elif mtype == "tracker" and mname in enriched_trackers:
+            e = enriched_trackers[mname]
+            module["payload"] = {"focus_note": e.focus_note}
+        elif mtype == "task_list" and mname in enriched_task_lists:
+            e = enriched_task_lists[mname]
+            module["payload"] = {
+                "linked_module_name": e.linked_module_name,
+                "sort": e.sort,
+                "filters": {
+                    "completion": e.completion_filter,
+                    "date": e.date_filter,
+                },
+            }
+        # else: leave base payload intact (partial enrichment OK)
+
+        output.append(module)
+    return output
+
+
+async def _generate_enriched_modules(
+    intent: Dict[str, Any],
+    strategy: Dict[str, Any],
+    base_modules: List[Dict[str, Any]],
+    language_hint: str = "",
+) -> Optional[List[Dict[str, Any]]]:
+    from app.engine.mlx_engine import engine
+    from app.schemas.workspace_creation import WorkspaceCreationBlueprint
+
+    try:
+        prompt = _build_blueprint_enricher_system_prompt(intent, strategy, base_modules, language_hint=language_hint)
+        response_text = await engine.generate_response(
+            [{"role": "system", "content": prompt}],
+            max_tokens=3072,
+            temperature=0.35,
+            model_path=CREATE_WITH_AI_MODEL_PATH,
+        )
+        result = _parse_enriched_blueprint(response_text)
+        modules = _convert_enriched_result_to_modules(result, base_modules)
+        # Validate Pydantic accepts the enriched output before committing
+        WorkspaceCreationBlueprint.model_validate({
+            "workspace_name": intent.get("workspace_name") or "x",
+            "workspace_goal": intent.get("workspace_goal") or "x",
+            "modules": modules,
+        })
+        return modules
+    except Exception as exc:
+        logger.warning("Blueprint enricher failed, falling back to base modules: %s", exc)
+        return None
+
+
 def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:
     intent_json = json.dumps(intent, indent=2, ensure_ascii=False)
     return (
         "You are the hidden Strategy Layer for TaskFlow Create With AI.\n"
-        "Analyze the user's intent and choose the best workspace organization pattern.\n"
-        "You must choose one of these archetypes:\n"
-        "- discovery_plus_delivery: separate discovery/requirements/design from execution/delivery.\n"
-        "- single_execution_flow: one main flow without a strong split between planning and execution.\n"
-        "- client_pipeline: business pipeline with stage-based progression such as sales, leads or operations.\n\n"
-        "Few-shot mappings:\n"
-        "1. User mentions requirements, design, development, review, testing and traceability for software work -> discovery_plus_delivery.\n"
-        "2. User wants one compact workflow to execute recurring work without separate discovery -> single_execution_flow.\n"
-        "3. User wants to track leads, deals, clients or opportunity stages -> client_pipeline.\n\n"
-        "Rules:\n"
-        "- Prefer discovery_plus_delivery only when there is a meaningful split between defining and delivering work.\n"
-        "- Prefer client_pipeline only when the work is genuinely stage-based business flow.\n"
-        "- If confidence is not strong enough for those patterns, fall back to single_execution_flow.\n"
-        "- user_proposal must be written for the user in human language with no internal implementation terms.\n"
-        "- blueprint_seed can stay high-level but should suggest the right structure for the chosen archetype.\n\n"
+        "Analyze the user's intent and choose exactly one archetype from this list:\n\n"
+        "1. software_product — software teams with sprints, backlog, features and releases.\n"
+        "2. discovery_plus_delivery — any domain with a distinct define/design phase before execution (non-software).\n"
+        "3. client_pipeline — stage-based business pipeline: leads, deals, clients, opportunities.\n"
+        "4. content_creation — editorial, posts, campaigns, publishing schedules.\n"
+        "5. operations_sop — recurring processes, SOPs, onboarding, checklists, ops workflows.\n"
+        "6. research_project — literature review, experiments, analysis, findings.\n"
+        "7. personal_productivity — solo GTD, habits, focus, personal goals.\n"
+        "8. single_execution_flow — one main execution flow; use as fallback when no other fits clearly.\n\n"
+        "Mapping rules (apply in order, stop at first match):\n"
+        "1. work_type contains 'software' AND needs_discovery AND needs_delivery are both true -> software_product.\n"
+        "2. needs_content_publishing is true, or goal mentions publishing/editorial/blog/campaign -> content_creation.\n"
+        "3. needs_recurring_process is true, or goal mentions SOP/onboarding/recurring process -> operations_sop.\n"
+        "4. goal mentions research/literature/findings/experiments -> research_project.\n"
+        "5. actors is empty, needs_time_tracking is true, goal mentions personal/habits/focus/gtd -> personal_productivity.\n"
+        "6. needs_discovery AND needs_delivery are both true (non-software) -> discovery_plus_delivery.\n"
+        "7. work_type is 'client_pipeline', or goal mentions leads/deals/clients/pipeline -> client_pipeline.\n"
+        "8. Default -> single_execution_flow.\n\n"
+        "Additional rules:\n"
+        "- If confidence < 0.60 for any specialized archetype, use single_execution_flow.\n"
+        "- user_proposal must be written in human language for the user. No technical or internal terms.\n"
+        "- blueprint_seed can stay high-level.\n\n"
         "Current intent profile:\n"
         f"{intent_json}\n\n"
         "Return ONLY a JSON object with this exact shape:\n"
         "{\n"
-        '  "archetype": "discovery_plus_delivery" | "single_execution_flow" | "client_pipeline",\n'
+        '  "archetype": "software_product" | "discovery_plus_delivery" | "client_pipeline" | "content_creation" | "operations_sop" | "research_project" | "personal_productivity" | "single_execution_flow",\n'
         '  "confidence": 0.0,\n'
         '  "source_of_truth": "string",\n'
         '  "structure_decisions": ["string"],\n'
@@ -2148,7 +3133,25 @@ async def process_user_message(
             next_action="none",
         )
 
+    targeted_module_request: Optional[Dict[str, str]] = None
     if wants_revision:
+        targeted_module_request = await _detect_targeted_module_request(user_content)
+
+    if wants_revision and targeted_module_request:
+        # Granular revision: patch intent/draft and recalculate without re-interview
+        next_draft = _apply_targeted_module_patch(
+            merged_intent, next_draft, targeted_module_request["action"], targeted_module_request["module_type"]
+        )
+        merged_intent = next_draft["intent_profile"]
+        next_draft, next_status, next_action, combined_missing_info = (
+            _recalculate_session_draft_after_context_patch(next_draft, session_record.status)
+        )
+        action_label = "added" if targeted_module_request["action"] == "add" else "removed"
+        assistant_message = (
+            f"Done — I've {action_label} the {targeted_module_request['module_type']} to the workspace. "
+            "If everything looks right, tell me to build it."
+        )
+    elif wants_revision:
         next_status = "interviewing"
         next_action = "needs_revision"
         next_draft["freeze_state"] = _normalize_freeze_state({
@@ -2171,7 +3174,10 @@ async def process_user_message(
     )
     interview_result: Optional[WorkspaceCreationInterviewResult] = None
 
-    if not can_synthesize_strategy:
+    if targeted_module_request:
+        # Already handled above — skip interview and strategy synthesis
+        pass
+    elif not can_synthesize_strategy:
         interview_result = await _generate_interview_result(merged_intent, transcript_messages)
         merged_intent = _normalize_intent_profile(_deep_merge(
             merged_intent,
@@ -2196,13 +3202,24 @@ async def process_user_message(
     else:
         combined_missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(merged_intent))
 
-    if can_synthesize_strategy:
+    if not targeted_module_request and can_synthesize_strategy:
         strategy_result = await _generate_strategy_result(merged_intent, transcript_messages)
         finalized_strategy = _finalize_strategy_result(strategy_result, merged_intent)
+        base_modules = _build_modules_for_archetype(
+            finalized_strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+            merged_intent,
+            finalized_strategy,
+        )
+        enriched_modules = await _generate_enriched_modules(
+            merged_intent, finalized_strategy, base_modules,
+            language_hint=classifier_result.language_hint,
+        )
         frozen_blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
             merged_intent,
             finalized_strategy,
             next_draft.get("freeze_state", {}),
+            enriched_modules=enriched_modules,
+            excluded_types=next_draft.get("user_excluded_module_types") or [],
         )
         next_draft["strategy_synthesis"] = finalized_strategy
         next_draft["blueprint"] = frozen_blueprint

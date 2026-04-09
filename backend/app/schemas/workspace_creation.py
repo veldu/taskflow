@@ -21,6 +21,11 @@ WorkspaceCreationStrategyPattern = Literal[
     "discovery_plus_delivery",
     "single_execution_flow",
     "client_pipeline",
+    "software_product",
+    "content_creation",
+    "operations_sop",
+    "research_project",
+    "personal_productivity",
 ]
 WorkspaceCreationInternalPhase = Literal["interview", "strategy_synthesis", "freeze", "build"]
 WorkspaceCreationDetailLevel = Literal["low", "medium", "high"]
@@ -92,6 +97,12 @@ class WorkspaceCreationIntentProfile(BaseModel):
     needs_traceability: bool = False
     needs_discovery: bool = False
     needs_delivery: bool = False
+    needs_content_publishing: bool = False
+    needs_recurring_process: bool = False
+    needs_deadlines: bool = False
+    is_time_sensitive: bool = False
+    is_billable: bool = False
+    is_solo: bool = False
     signals: List[str] = Field(default_factory=list)
     seed_policy: WorkspaceSeedPolicy = Field(default_factory=WorkspaceSeedPolicy)
 
@@ -135,6 +146,7 @@ class WorkspaceCreationLayeredDraft(BaseModel):
     blueprint: Dict[str, Any] = Field(default_factory=dict)
     freeze_state: WorkspaceCreationFreezeState = Field(default_factory=WorkspaceCreationFreezeState)
     conversation_state: WorkspaceCreationConversationState = Field(default_factory=WorkspaceCreationConversationState)
+    user_excluded_module_types: List[str] = Field(default_factory=list)
 
 
 class WorkspaceCreationModuleBase(BaseModel):
@@ -285,6 +297,91 @@ class WorkspaceCreationMessageIntentResult(BaseModel):
     should_trigger_build: bool = False
     requires_revision: bool = False
     language_hint: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Enricher result models (internal — only used by workspace_creation_service)
+# ---------------------------------------------------------------------------
+
+class _EnrichedKanbanColumn(BaseModel):
+    title: str
+    kind: Literal["pending", "active", "done", "cancelled"] = "pending"
+    color: Optional[str] = None
+
+
+class _EnrichedKanbanTask(BaseModel):
+    title: str
+    description: str = ""
+    column_name: str = ""
+
+
+class _EnrichedKanban(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    columns: List[_EnrichedKanbanColumn]
+    tasks: List[_EnrichedKanbanTask] = Field(default_factory=list)
+
+
+class _EnrichedNotesSection(BaseModel):
+    heading: str
+    body_markdown: str
+
+
+class _EnrichedNotes(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    sections: List[_EnrichedNotesSection]
+
+
+class _EnrichedChecklistItem(BaseModel):
+    label: str
+    completed: bool = False
+
+
+class _EnrichedChecklist(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    items: List[_EnrichedChecklistItem]
+
+
+class _EnrichedCalendar(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    initial_view: Literal["day", "three_day", "week", "month"] = "week"
+    visible_layers: List[str] = Field(
+        default_factory=lambda: ["events", "deadlines", "planned", "tracked", "epics"]
+    )
+    show_weekends: bool = True
+
+
+class _EnrichedTracker(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    focus_note: str = ""
+
+
+class _EnrichedTaskList(BaseModel):
+    name: str
+    purpose: str
+    layout_role: str
+    linked_module_name: Optional[str] = None
+    sort: Literal["due_date_asc", "created_desc"] = "due_date_asc"
+    completion_filter: Literal["all", "active"] = "active"
+    date_filter: Literal["all", "this_week"] = "all"
+
+
+class WorkspaceCreationEnrichedBlueprintResult(BaseModel):
+    kanbans: List[_EnrichedKanban] = Field(default_factory=list)
+    notes: List[_EnrichedNotes] = Field(default_factory=list)
+    checklists: List[_EnrichedChecklist] = Field(default_factory=list)
+    calendars: List[_EnrichedCalendar] = Field(default_factory=list)
+    trackers: List[_EnrichedTracker] = Field(default_factory=list)
+    task_lists: List[_EnrichedTaskList] = Field(default_factory=list)
 
 
 class WorkspaceCreationSessionRead(SQLModel):

@@ -97,7 +97,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
 - Mantener comportamiento seguro por defecto en fuzzy match y resolución de objetivos.
 - En `Create With AI`, no volver a un flujo `chat -> blueprint directo`.
-  La convención vigente es `Intent -> Strategy -> Blueprint -> Build`.
+  La convención vigente es `Intent -> Strategy -> Blueprint Enrichment -> Build`.
 - La capa conversacional de `Create With AI` debe hablar sólo de trabajo, proceso, organización y fuente de verdad.
   No debe pedir al usuario nombres de módulos, widgets, payloads ni campos internos.
 - La entrevista de `Create With AI` debe actuar como consultor y no preguntar al usuario cómo resolver problemas ya declarados
@@ -107,8 +107,16 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Si el usuario no da un nombre explícito, backend debe generar uno corto y razonable a partir del contexto.
 - `Create With AI` tiene un límite conversacional explícito:
   como máximo dos follow-ups antes de forzar propuesta estructural en backend.
-- El arquetipo organizativo pertenece a la `Strategy Layer`, no al builder.
+- El arquetipo organizativo pertenece a la `Strategy Layer`, no al builder ni al enricher.
   El builder sólo materializa un blueprint ya congelado.
+  Los ocho arquetipos actuales son: `software_product`, `discovery_plus_delivery`, `client_pipeline`,
+  `content_creation`, `operations_sop`, `research_project`, `personal_productivity`, `single_execution_flow`.
+  Se seleccionan por reglas de mapeo ordenadas; el fallback es `single_execution_flow` si la confianza no supera 0.60.
+- El `Blueprint Enricher` corre internamente entre strategy y freeze. No debe exponerse como paso conversacional.
+  Si falla, el workspace se crea con el contenido base hardcoded sin que el usuario lo note.
+  No volver a llamar al enricher al editar context chips; el enriquecimiento es de una sola pasada.
+- El prompt del enricher solo debe incluir las reglas y esquemas de los tipos de widget que realmente están en el blueprint.
+  No pasar la enciclopedia completa de widgets si el arquetipo solo usa kanban y notes.
 - Las decisiones conversacionales de control (`confirm_build`, `close_context`, `request_changes`, preferencias semilla)
   deben resolverse en backend mediante clasificación de intención, no con listas de frases en frontend.
 - Si `Create With AI` necesita reaccionar a un mensaje del usuario, frontend debe leer `next_action` devuelto por backend
@@ -121,8 +129,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Si backend no tiene una señal distinta y fiable, debe omitirla en lugar de rellenarla con una copia del objetivo.
 - Si el usuario edita o elimina una chip de contexto en `Create With AI`, esa mutación debe ir por un endpoint backend
   específico de contexto de sesión y devolver la sesión ya recalculada.
-- Si la síntesis estratégica no tiene suficiente certeza para un arquetipo fuerte,
-  el fallback actual es `single_execution_flow`.
+- Si la síntesis estratégica no tiene suficiente certeza para un arquetipo especializado (confianza < 0.60),
+  el fallback es `single_execution_flow`.
 - Si un cambio altera el borrador persistido de `WorkspaceCreationSession`, mantener compatibilidad con sesiones legacy normalizándolas en memoria siempre que sea posible.
 
 ## Checklist por tipo de cambio
@@ -162,6 +170,11 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - `task_list` existe en frontend, pero no está alineado todavía con `ManageWidgetTool.widget_type`.
 - El contenido de notas vive en HTML, no en Markdown persistido.
+- `Create With AI` ahora tiene ocho arquetipos. Si se añade lógica que dependa de los arquetipos disponibles
+  (frontend, tests, chips), actualizar también `SUPPORTED_STRATEGY_PATTERNS` y `ARCHETYPE_LABELS` en `workspace_creation_service.py`
+  y `WorkspaceCreationStrategyPattern` en `workspace_creation.py`.
+- El Blueprint Enricher es una llamada IA adicional en el flujo de creation: añade latencia al paso de strategy synthesis.
+  Es aceptable porque solo corre una vez por sesión. No introducir llamadas al enricher fuera de ese punto.
 - Parte de la documentación histórica sigue siendo útil como contexto, pero no debe tomarse como contrato vigente.
 
 ## Regla de cierre

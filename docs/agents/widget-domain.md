@@ -37,7 +37,10 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Nombre visual: `Checklist`
 - Config principal: `items`, `showTodayTasks`
 - Aparece en catálogo y tools de ciclo de vida del widget
-- Antes de ampliar soporte IA específico, revisar si ya hay handlers dedicados o si solo existe soporte de create/archive/restore
+- `Create With AI` ya lo usa activamente en varios arquetipos:
+  `Release Checklist` en `software_product`, `SOP Checklist` en `operations_sop`, `Research Checklist` en `research_project`.
+  El Blueprint Enricher puede sobreescribir sus ítems con contenido específico del dominio del usuario.
+- Antes de ampliar soporte IA de spotlight específico (editar ítems, marcar completados), revisar si ya hay handlers dedicados.
 
 ### `clock`
 
@@ -84,7 +87,11 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - `epics` también puede aparecer como layer visual propia:
   se renderiza desde frontend como milestone/all-day marker por `target_date`, nunca como bloque horario ni como `Event`.
 - `events`, `TaskScheduleBlock` y `TaskTimeEntry` se consumen desde el snapshot agregado backend
-- La creación/edición manual vive en frontend; soporte IA para este widget queda fuera de esta iteración
+- La creación/edición manual vive en frontend; soporte IA de spotlight para este widget queda fuera de esta iteración
+- `Create With AI` ya lo usa en arquetipos concretos:
+  en `content_creation` aparece como `Editorial Calendar` con `initial_view: "month"` y `visible_layers: ["events","deadlines","planned"]`;
+  en cualquier arquetipo con `needs_planning: true` aparece como `Planning Calendar` con vista `week`.
+  El Blueprint Enricher puede ajustar `initial_view` y `visible_layers` según el dominio del usuario.
 
 ### `workflow_builder`
 

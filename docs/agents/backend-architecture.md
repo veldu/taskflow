@@ -26,6 +26,7 @@ Entidades relevantes hoy:
 - `TaskTimeEntry`
 - `TaskScheduleBlock`
 - `KanbanTask`
+- `WorkspaceCreationSession` — persiste sesiones de `Create With AI` con `messages_json`, `blueprint_draft_json` (contiene `intent_profile`, `strategy_synthesis`, `blueprint`, `freeze_state`) y `missing_info_json`
 
 Nota práctica de workflows:
 
@@ -117,6 +118,10 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/services/temporal_service.py`](../../backend/app/services/temporal_service.py)
 - Orquestación IA:
   [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
+- Create With AI (orquestación, interview, strategy, enricher, freeze):
+  [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
+- Create With AI (builder determinista de widgets desde blueprint):
+  [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
 
 ## Criterios al tocar backend
 
