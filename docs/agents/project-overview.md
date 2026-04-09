@@ -26,9 +26,15 @@ Nota: en documentación histórica se mencionan React Query, Tailwind o una arqu
 ## Estructura del repo
 
 - `frontend/`: renderer React, stores Zustand, widgets y proceso Electron
-- `backend/`: API local, servicios, persistencia, bootstrap y motor MLX
+- `backend/`: API local, features backend, persistencia, bootstrap y motor MLX
 - `resources/`: iconos y recursos
 - `docs/`: documentación técnica puntual
+
+Nota práctica de estructura backend:
+
+- La implementación nueva de dominios complejos se agrupa por feature en `backend/app/features/`.
+- Hoy `workspace_creation` y `orchestrator` ya viven ahí como vertical slices.
+- `app/services/` y `app/api/` todavía conservan algunos módulos finos o shims de compatibilidad, pero la fuente de verdad para esos slices está en `features/`.
 
 ## Scripts y arranque
 

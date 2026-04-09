@@ -6,6 +6,17 @@ Guía operativa para backend, persistencia y contratos API.
 
 El backend es un sidecar local en FastAPI con SQLite y SQLModel. La fuente de verdad persiste aquí; el frontend refleja y optimiza la UX, pero no sustituye la persistencia.
 
+## Organización actual del backend
+
+- El repo está evolucionando hacia una estructura backend orientada por feature.
+- Los slices con más lógica interna ya no viven principalmente en `app/services/`, sino en `app/features/`.
+- Hoy las dos features verticales claras son:
+  [`backend/app/features/orchestrator/`](../../backend/app/features/orchestrator)
+  y
+  [`backend/app/features/workspace_creation/`](../../backend/app/features/workspace_creation)
+- `app/services/` sigue existiendo para dominios más pequeños y para algunos shims de compatibilidad.
+- `app/api/` también conserva shims mínimos en algunos casos, pero los routers reales de esas features viven junto a la feature.
+
 ## Modelado actual
 
 Archivo principal:
@@ -92,9 +103,9 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
 - Task Types:
   [`backend/app/api/task_types.py`](../../backend/app/api/task_types.py)
 - IA/spotlight:
-  [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
+  [`backend/app/features/orchestrator/api.py`](../../backend/app/features/orchestrator/api.py)
 - Create With AI:
-  [`backend/app/api/workspace_creation.py`](../../backend/app/api/workspace_creation.py)
+  [`backend/app/features/workspace_creation/api.py`](../../backend/app/features/workspace_creation/api.py)
 
 ## Regla clave de mutación
 
@@ -121,20 +132,20 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
 - Temporal/calendar:
   [`backend/app/services/temporal_service.py`](../../backend/app/services/temporal_service.py)
 - Orquestación IA:
-  [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
+  [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
 - Create With AI (orquestación, interview, strategy, enricher, freeze):
-  [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
+  [`backend/app/features/workspace_creation/__init__.py`](../../backend/app/features/workspace_creation/__init__.py)
 - Split interno de `Create With AI`:
-  [`backend/app/services/workspace_creation_flow.py`](../../backend/app/services/workspace_creation_flow.py)
-  [`backend/app/services/workspace_creation_draft.py`](../../backend/app/services/workspace_creation_draft.py)
-  [`backend/app/services/workspace_creation_strategy.py`](../../backend/app/services/workspace_creation_strategy.py)
-  [`backend/app/services/workspace_creation_baseline.py`](../../backend/app/services/workspace_creation_baseline.py)
-  [`backend/app/services/workspace_creation_enrichment.py`](../../backend/app/services/workspace_creation_enrichment.py)
-  [`backend/app/services/workspace_creation_notes.py`](../../backend/app/services/workspace_creation_notes.py)
-  [`backend/app/services/workspace_creation_preview.py`](../../backend/app/services/workspace_creation_preview.py)
-  [`backend/app/services/workspace_creation_context_patches.py`](../../backend/app/services/workspace_creation_context_patches.py)
+  [`backend/app/features/workspace_creation/flow.py`](../../backend/app/features/workspace_creation/flow.py)
+  [`backend/app/features/workspace_creation/draft.py`](../../backend/app/features/workspace_creation/draft.py)
+  [`backend/app/features/workspace_creation/strategy.py`](../../backend/app/features/workspace_creation/strategy.py)
+  [`backend/app/features/workspace_creation/baseline.py`](../../backend/app/features/workspace_creation/baseline.py)
+  [`backend/app/features/workspace_creation/enrichment.py`](../../backend/app/features/workspace_creation/enrichment.py)
+  [`backend/app/features/workspace_creation/notes.py`](../../backend/app/features/workspace_creation/notes.py)
+  [`backend/app/features/workspace_creation/preview.py`](../../backend/app/features/workspace_creation/preview.py)
+  [`backend/app/features/workspace_creation/context_patches.py`](../../backend/app/features/workspace_creation/context_patches.py)
 - Create With AI (builder determinista de widgets desde blueprint):
-  [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
+  [`backend/app/features/workspace_creation/builder.py`](../../backend/app/features/workspace_creation/builder.py)
 - MLX registry y routing por modelo:
   [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
 
@@ -142,7 +153,7 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
 
 - El builder sigue siendo determinista y solo consume el blueprint congelado.
 - El enrich visible ya no se resuelve con un único bloque global:
-  `workspace_creation_service.py` orquesta familias por tipo de módulo y hace merge parcial de resultados.
+  `features/workspace_creation/__init__.py` orquesta familias por tipo de módulo y hace merge parcial de resultados.
 - El baseline determinista debe ser presentable por sí solo.
   Si una familia falla tras retry, esa familia cae al baseline limpio y el resto del blueprint puede seguir enriquecido.
 - `notes` tiene baseline y prompt propios; no debe copiar el `workspace_goal` casi literal ni usar siempre los mismos headings.

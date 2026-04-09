@@ -1,7 +1,7 @@
 from __future__ import annotations
-from . import workspace_creation_draft as _draft
-from . import workspace_creation_baseline as _baseline
-from . import workspace_creation_context_patches as _context_patches
+from . import baseline as _baseline
+from . import context_patches as _context_patches
+from . import draft as _draft
 
 globals().update({name: getattr(_draft, name) for name in dir(_draft) if not (name.startswith("__") and name.endswith("__"))})
 globals().update({name: getattr(_baseline, name) for name in dir(_baseline) if not (name.startswith("__") and name.endswith("__"))})
@@ -898,4 +898,3 @@ async def _generate_strategy_result(
         result = _parse_strategy_result(response_text)
         logger.info("[CREATE_AI] 🗺️  STRATEGY retry result — archetype=%s | confidence=%.2f", result.archetype, result.confidence)
         return result
-

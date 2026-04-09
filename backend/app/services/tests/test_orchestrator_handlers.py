@@ -4,7 +4,7 @@ import pytest
 
 from app.db.models import Widget
 from app.schemas.tools import ManageWidgetTool, UpdateNoteContentTool
-from app.services.orchestrator_handlers import (
+from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
     execute_tool,
     serialize_kanban_task,

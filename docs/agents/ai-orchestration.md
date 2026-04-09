@@ -12,19 +12,19 @@ Guía para tocar el flujo de IA local sin romper el contrato actual.
 - Tool schemas:
   [`backend/app/schemas/tools.py`](../../backend/app/schemas/tools.py)
 - Orchestrator:
-  [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
+  [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
 - Tool handlers:
-  [`backend/app/services/orchestrator_handlers.py`](../../backend/app/services/orchestrator_handlers.py)
+  [`backend/app/features/orchestrator/handlers.py`](../../backend/app/features/orchestrator/handlers.py)
 - Endpoint de entrada:
-  [`backend/app/api/ai_input.py`](../../backend/app/api/ai_input.py)
+  [`backend/app/features/orchestrator/api.py`](../../backend/app/features/orchestrator/api.py)
 - Flujo `Create With AI` para crear un workspace nuevo:
-  [`backend/app/api/workspace_creation.py`](../../backend/app/api/workspace_creation.py)
-  [`backend/app/services/workspace_creation_service.py`](../../backend/app/services/workspace_creation_service.py)
-  [`backend/app/services/workspace_creation_flow.py`](../../backend/app/services/workspace_creation_flow.py)
-  [`backend/app/services/workspace_creation_draft.py`](../../backend/app/services/workspace_creation_draft.py)
-  [`backend/app/services/workspace_creation_baseline.py`](../../backend/app/services/workspace_creation_baseline.py)
-  [`backend/app/services/workspace_creation_enrichment.py`](../../backend/app/services/workspace_creation_enrichment.py)
-  [`backend/app/services/workspace_creation_builder.py`](../../backend/app/services/workspace_creation_builder.py)
+  [`backend/app/features/workspace_creation/api.py`](../../backend/app/features/workspace_creation/api.py)
+  [`backend/app/features/workspace_creation/__init__.py`](../../backend/app/features/workspace_creation/__init__.py)
+  [`backend/app/features/workspace_creation/flow.py`](../../backend/app/features/workspace_creation/flow.py)
+  [`backend/app/features/workspace_creation/draft.py`](../../backend/app/features/workspace_creation/draft.py)
+  [`backend/app/features/workspace_creation/baseline.py`](../../backend/app/features/workspace_creation/baseline.py)
+  [`backend/app/features/workspace_creation/enrichment.py`](../../backend/app/features/workspace_creation/enrichment.py)
+  [`backend/app/features/workspace_creation/builder.py`](../../backend/app/features/workspace_creation/builder.py)
   [`backend/app/schemas/workspace_creation.py`](../../backend/app/schemas/workspace_creation.py)
 
 ## Flujo spotlight actual

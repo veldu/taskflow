@@ -7,7 +7,7 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationTrackerModule,
     WorkspaceCreationTrackerPayload,
 )
-from app.services import workspace_creation_builder
+from app.features.workspace_creation import builder as workspace_creation_builder
 
 
 class _FakeBuilderSession:

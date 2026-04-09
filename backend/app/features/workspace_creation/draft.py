@@ -29,8 +29,8 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationSessionRead,
     WorkspaceCreationStrategyResult,
 )
-from app.services.workspace_creation_intent_classifier import classify_workspace_creation_user_intent
-from app.services.workspace_creation_builder import build_workspace_from_blueprint
+from .builder import build_workspace_from_blueprint
+from .intent_classifier import classify_workspace_creation_user_intent
 from app.engine.mlx_engine import get_create_model_path, get_spotlight_model_path
 
 logger = logging.getLogger(__name__)

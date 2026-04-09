@@ -9,18 +9,18 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
     datefmt="%H:%M:%S",
 )
-logging.getLogger("app.services.workspace_creation_service").setLevel(logging.INFO)
-logging.getLogger("app.services.workspace_creation_intent_classifier").setLevel(logging.INFO)
+logging.getLogger("app.features.workspace_creation").setLevel(logging.INFO)
+logging.getLogger("app.features.workspace_creation.intent_classifier").setLevel(logging.INFO)
 
-from app.api import ai_input
 from app.api import kanban
 from app.api import tasks
 from app.api import task_types
-from app.api import workspace_creation
 from app.api import widgets
 from app.api import workflows
 from app.api import workspaces
 from app.api import temporal
+from app.features.orchestrator import api as ai_input
+from app.features.workspace_creation import api as workspace_creation
 from app.bootstrap import run_startup_tasks
 from app.db.database import engine
 from app.db import models

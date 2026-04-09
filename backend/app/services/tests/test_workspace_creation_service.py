@@ -8,8 +8,8 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationMessageIntentResult,
     WorkspaceCreationStrategyResult,
 )
-from app.services import workspace_creation_intent_classifier
-from app.services import workspace_creation_service
+from app.features.workspace_creation import intent_classifier as workspace_creation_intent_classifier
+from app.features import workspace_creation as workspace_creation_service
 
 _REAL_GENERATE_ENRICHED_MODULES_WITH_META = workspace_creation_service._generate_enriched_modules_with_meta
 

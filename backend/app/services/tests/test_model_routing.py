@@ -1,8 +1,8 @@
 import pytest
 
 from app.engine.mlx_engine import MLXEngineRegistry, get_create_model_path, get_spotlight_model_path
-from app.services import workspace_creation_service
-from app.services.orchestrator import AIOrchestrator
+from app.features import workspace_creation as workspace_creation_service
+from app.features.orchestrator.service import AIOrchestrator
 
 
 class _FakeResidentEngine:
@@ -130,7 +130,7 @@ async def test_orchestrator_uses_spotlight_model_route(monkeypatch):
         model_paths.append(model_path)
         return "{}"
 
-    monkeypatch.setattr("app.services.orchestrator.prompts.build_system_prompt", lambda *args, **kwargs: "system prompt")
+    monkeypatch.setattr("app.features.orchestrator.service.prompts.build_system_prompt", lambda *args, **kwargs: "system prompt")
     monkeypatch.setattr("app.engine.mlx_engine.engine.generate_response", fake_generate_response)
     monkeypatch.setattr(orchestrator, "_parse_and_validate", lambda text: "parsed")
 

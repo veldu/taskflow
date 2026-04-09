@@ -12,6 +12,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 ## Convenciones de backend
 
 - La fuente de verdad persiste en SQLite a través de FastAPI y SQLModel.
+- Para slices complejos, priorizar organización por feature en `backend/app/features/<feature>/`.
+  Si existe una feature ahí, esa carpeta manda sobre cualquier shim legacy en `app/services/` o `app/api/`.
 - Las mutaciones deben ser atómicas y específicas del recurso.
 - En dominio temporal, no parchear `tracked_minutes` desde frontend como fuente de verdad.
   Si una operación cambia tiempo real, debe persistir `TaskTimeEntry` y dejar que backend derive el agregado.
@@ -91,9 +93,9 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Si cambias una tool en
   [`backend/app/schemas/tools.py`](../../backend/app/schemas/tools.py),
   revisa también:
-  [`backend/app/services/orchestrator.py`](../../backend/app/services/orchestrator.py)
+  [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
   y
-  [`backend/app/services/orchestrator_handlers.py`](../../backend/app/services/orchestrator_handlers.py).
+  [`backend/app/features/orchestrator/handlers.py`](../../backend/app/features/orchestrator/handlers.py).
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
 - Mantener comportamiento seguro por defecto en fuzzy match y resolución de objetivos.
 - En `Create With AI`, no volver a un flujo `chat -> blueprint directo`.
@@ -174,7 +176,7 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - `task_list` existe en frontend, pero no está alineado todavía con `ManageWidgetTool.widget_type`.
 - El contenido de notas vive en HTML, no en Markdown persistido.
 - `Create With AI` ahora tiene ocho arquetipos. Si se añade lógica que dependa de los arquetipos disponibles
-  (frontend, tests, chips), actualizar también `SUPPORTED_STRATEGY_PATTERNS` y `ARCHETYPE_LABELS` en `workspace_creation_service.py`
+  (frontend, tests, chips), actualizar también `SUPPORTED_STRATEGY_PATTERNS` y `ARCHETYPE_LABELS` en `backend/app/features/workspace_creation/draft.py`
   y `WorkspaceCreationStrategyPattern` en `workspace_creation.py`.
 - El Blueprint Enricher es una llamada IA adicional en el flujo de creation: añade latencia al paso de strategy synthesis.
   Es aceptable porque solo corre una vez por sesión. No introducir llamadas al enricher fuera de ese punto.
