@@ -26,6 +26,7 @@ import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkflowStore } from '../../store/useWorkflowStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
 
 interface KanbanWidgetProps {
   widgetId: string;
@@ -109,6 +110,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const boardConfigRef = useRef(boardConfig);
   const taskDragStateRef = useRef<KanbanTaskInteractionState | null>(null);
   const boardScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const workspaceScale = useWorkspaceOverlayScale();
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workflowBuilderWidget = useWorkspaceStore((state) => {
     if (!activeWorkspaceId) {
@@ -497,15 +499,12 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     const rect = container.getBoundingClientRect();
-    const scaleX = rect.width > 0 ? rect.width / Math.max(container.clientWidth, 1) : 1;
-    const scaleY = rect.height > 0 ? rect.height / Math.max(container.clientHeight, 1) : 1;
-    const scrollLeft = container.scrollLeft / (scaleX > 0 ? scaleX : 1);
-    const scrollTop = container.scrollTop / (scaleY > 0 ? scaleY : 1);
+    const safeWorkspaceScale = workspaceScale > 0 ? workspaceScale : 1;
 
     return {
-      transform: `translate3d(${((dragState.currentClientX - rect.left) / (scaleX > 0 ? scaleX : 1)) + scrollLeft - dragState.pointerOffsetX}px, ${((dragState.currentClientY - rect.top) / (scaleY > 0 ? scaleY : 1)) + scrollTop - dragState.pointerOffsetY}px, 0)`,
+      transform: `translate3d(${((dragState.currentClientX - rect.left) / safeWorkspaceScale) + container.scrollLeft - dragState.pointerOffsetX}px, ${((dragState.currentClientY - rect.top) / safeWorkspaceScale) + container.scrollTop - dragState.pointerOffsetY}px, 0)`,
     };
-  }, []);
+  }, [workspaceScale]);
 
   const resolveTaskDragTarget = useCallback((clientX: number, clientY: number, activeTaskId: string) => {
     const container = boardScrollContainerRef.current;

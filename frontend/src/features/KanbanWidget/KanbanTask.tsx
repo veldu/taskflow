@@ -6,6 +6,7 @@ import type { TaskTypeEntity } from '../../types/taskType';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
 
 const KANBAN_TASK_CARD_CLASS =
   'group rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -253,6 +254,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   const [draft, setDraft] = useState(task.title);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const titleTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const workspaceScale = useWorkspaceOverlayScale();
 
   const commitDraft = () => {
     const nextValue = draft.trim();
@@ -303,8 +305,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
             }
 
             const rect = card.getBoundingClientRect();
-            const scaleX = rect.width > 0 ? rect.width / Math.max(card.offsetWidth, 1) : 1;
-            const scaleY = rect.height > 0 ? rect.height / Math.max(card.offsetHeight, 1) : 1;
+            const safeWorkspaceScale = workspaceScale > 0 ? workspaceScale : 1;
 
             onMovePointerDown?.({
               pointerId: event.pointerId,
@@ -313,8 +314,8 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
               index,
               clientX: event.clientX,
               clientY: event.clientY,
-              pointerOffsetX: (event.clientX - rect.left) / (scaleX > 0 ? scaleX : 1),
-              pointerOffsetY: (event.clientY - rect.top) / (scaleY > 0 ? scaleY : 1),
+              pointerOffsetX: (event.clientX - rect.left) / safeWorkspaceScale,
+              pointerOffsetY: (event.clientY - rect.top) / safeWorkspaceScale,
               cardWidth: card.offsetWidth,
               cardHeight: card.offsetHeight,
             });
