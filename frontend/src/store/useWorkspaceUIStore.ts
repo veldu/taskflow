@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { clampWorkspaceZoom } from '../features/workspace/workspaceZoom';
+import { clampWorkspaceZoom, DEFAULT_WORKSPACE_ZOOM } from '../features/workspace/workspaceZoom';
 import type { KanbanTaskTag } from '../types/widget';
 
 export type WorkspaceTaskFocusFilter =
@@ -65,13 +65,13 @@ type FeedbackPillState = {
 type WorkspaceViewport = {
   x: number;
   y: number;
+  zoom: number;
 };
 
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
   workspaceViewportById: Record<string, WorkspaceViewport>;
-  workspaceZoom: number;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
   feedbackPill: FeedbackPillState | null;
@@ -86,7 +86,7 @@ type WorkspaceUIStore = {
   setViewportTargetWidgetId: (id: string | null) => void;
   setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
   clearWorkspaceViewport: (workspaceId: string) => void;
-  setWorkspaceZoom: (zoom: number) => void;
+  setWorkspaceZoom: (workspaceId: string, zoom: number) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
   registerOpenedWorkspace: (workspaceId: string) => void;
   removeRecentWorkspace: (workspaceId: string) => void;
@@ -111,7 +111,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       focusedWidgetId: null,
       viewportTargetWidgetId: null,
       workspaceViewportById: {},
-      workspaceZoom: 1,
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
       feedbackPill: null,
@@ -141,7 +140,25 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
           workspaceViewportById: remainingViewports,
         };
       }),
-      setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
+      setWorkspaceZoom: (workspaceId, zoom) => set((state) => {
+        const nextZoom = clampWorkspaceZoom(zoom);
+        const previousViewport = state.workspaceViewportById[workspaceId];
+
+        if (previousViewport && Math.abs(previousViewport.zoom - nextZoom) < 0.0001) {
+          return state;
+        }
+
+        return {
+          workspaceViewportById: {
+            ...state.workspaceViewportById,
+            [workspaceId]: {
+              x: previousViewport?.x ?? 0,
+              y: previousViewport?.y ?? 0,
+              zoom: nextZoom,
+            },
+          },
+        };
+      }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
       registerOpenedWorkspace: (workspaceId) => set((state) => ({
         lastActiveWorkspaceId: workspaceId,
@@ -191,10 +208,32 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         workspaceViewportById: state.workspaceViewportById,
-        workspaceZoom: state.workspaceZoom,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds,
       }),
+      merge: (persistedState, currentState) => {
+        const typedPersistedState = persistedState as Partial<WorkspaceUIStore> & {
+          workspaceZoom?: number;
+          workspaceViewportById?: Record<string, Partial<WorkspaceViewport>>;
+        };
+        const legacyZoom = clampWorkspaceZoom(typedPersistedState.workspaceZoom ?? DEFAULT_WORKSPACE_ZOOM);
+        const persistedViewports = typedPersistedState.workspaceViewportById ?? {};
+
+        return {
+          ...currentState,
+          ...typedPersistedState,
+          workspaceViewportById: Object.fromEntries(
+            Object.entries(persistedViewports).map(([workspaceId, viewport]) => [
+              workspaceId,
+              {
+                x: typeof viewport?.x === 'number' ? viewport.x : 0,
+                y: typeof viewport?.y === 'number' ? viewport.y : 0,
+                zoom: typeof viewport?.zoom === 'number' ? clampWorkspaceZoom(viewport.zoom) : legacyZoom,
+              },
+            ]),
+          ),
+        };
+      },
     },
   ),
 );

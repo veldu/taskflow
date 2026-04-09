@@ -4,7 +4,9 @@ import { Trash2 } from 'lucide-react';
 import { AlertModal } from '../../components/ui/AlertModal';
 import { WidgetContainer } from '../../components/ui/WidgetContainer';
 import { useWidgetStore } from '../../store/useWidgetStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { DEFAULT_WORKSPACE_ZOOM } from './workspaceZoom';
 import type { WidgetConfigUpdate, WidgetInstance, WidgetLayout } from '../../types/widget';
 import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
 import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
@@ -168,6 +170,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
     startX: number;
     startY: number;
   } | null>(null);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
   const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
@@ -196,7 +199,9 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         return;
       }
 
-      const currentZoom = useWorkspaceUIStore.getState().workspaceZoom;
+      const currentZoom = activeWorkspaceId
+        ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+        : DEFAULT_WORKSPACE_ZOOM;
       const safeZoom = currentZoom > 0 ? currentZoom : 1;
 
       xMv.set(dragState.startX + (event.clientX - dragState.startClientX) / safeZoom);
@@ -239,7 +244,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, xMv, yMv, height]);
+  }, [activeWorkspaceId, dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, xMv, yMv, height]);
 
   return (
     <>

@@ -8,6 +8,7 @@ import { useSettingsStore } from "../../store/useSettingsStore";
 import { getWorkspacePatternStyle } from "../../lib/appearance";
 import {
   clampWorkspaceZoom,
+  DEFAULT_WORKSPACE_ZOOM,
   WORKSPACE_PINCH_ZOOM_FACTOR,
   WORKSPACE_WHEEL_ZOOM_FACTOR,
 } from "./workspaceZoom";
@@ -45,15 +46,18 @@ export const WorkspaceCanvas: React.FC<{
   const initialViewport = activeWorkspaceId
     ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]
     : null;
+  const currentWorkspaceViewport = useWorkspaceUIStore((state) => (
+    activeWorkspaceId ? state.workspaceViewportById[activeWorkspaceId] ?? null : null
+  ));
+  const currentWorkspaceZoom = clampWorkspaceZoom(currentWorkspaceViewport?.zoom ?? DEFAULT_WORKSPACE_ZOOM);
   const x = useMotionValue(initialViewport?.x ?? initialX);
   const y = useMotionValue(initialViewport?.y ?? initialY);
-  const scale = useMotionValue(clampWorkspaceZoom(useWorkspaceUIStore.getState().workspaceZoom));
+  const scale = useMotionValue(clampWorkspaceZoom(initialViewport?.zoom ?? DEFAULT_WORKSPACE_ZOOM));
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const viewportTargetWidgetId = useWorkspaceUIStore((state) => state.viewportTargetWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const setWorkspaceViewport = useWorkspaceUIStore((state) => state.setWorkspaceViewport);
-  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
   const widgets = useWorkspaceStore((state) => {
     if (!state.activeWorkspaceId) {
       return [];
@@ -69,19 +73,23 @@ export const WorkspaceCanvas: React.FC<{
     ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
     : { backgroundImage: 'none', backgroundSize: 'auto' as const };
 
-  const scheduleZoomPersistence = useCallback((nextScale: number) => {
+  const scheduleZoomPersistence = useCallback((workspaceId: string | null, nextScale: number) => {
+    if (!workspaceId) {
+      return;
+    }
+
     if (persistZoomTimeoutRef.current) {
       clearTimeout(persistZoomTimeoutRef.current);
     }
 
     persistZoomTimeoutRef.current = setTimeout(() => {
       persistZoomTimeoutRef.current = null;
-      const persistedZoom = useWorkspaceUIStore.getState().workspaceZoom;
+      const persistedZoom = useWorkspaceUIStore.getState().workspaceViewportById[workspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
       if (Math.abs(persistedZoom - nextScale) < 0.0001) {
         return;
       }
 
-      useWorkspaceUIStore.getState().setWorkspaceZoom(nextScale);
+      useWorkspaceUIStore.getState().setWorkspaceZoom(workspaceId, nextScale);
     }, 140);
   }, []);
 
@@ -127,8 +135,9 @@ export const WorkspaceCanvas: React.FC<{
     setWorkspaceViewport(workspaceId, {
       x: x.get(),
       y: y.get(),
+      zoom: scale.get(),
     });
-  }, [setWorkspaceViewport, x, y]);
+  }, [scale, setWorkspaceViewport, x, y]);
 
   const stopKeyboardNavigation = useCallback(() => {
     pressedKeysRef.current.clear();
@@ -191,9 +200,12 @@ export const WorkspaceCanvas: React.FC<{
     if (persistZoomTimeoutRef.current) {
       clearTimeout(persistZoomTimeoutRef.current);
       persistZoomTimeoutRef.current = null;
-      const currentScale = scale.get();
-      if (Math.abs(useWorkspaceUIStore.getState().workspaceZoom - currentScale) >= 0.0001) {
-        useWorkspaceUIStore.getState().setWorkspaceZoom(currentScale);
+      if (activeWorkspaceId) {
+        const currentScale = scale.get();
+        const persistedZoom = useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
+        if (Math.abs(persistedZoom - currentScale) >= 0.0001) {
+          useWorkspaceUIStore.getState().setWorkspaceZoom(activeWorkspaceId, currentScale);
+        }
       }
     }
 
@@ -217,8 +229,10 @@ export const WorkspaceCanvas: React.FC<{
     const nextViewport = useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId];
     const nextX = nextViewport?.x ?? initialX;
     const nextY = nextViewport?.y ?? initialY;
-    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, scale.get());
+    const nextScale = clampWorkspaceZoom(nextViewport?.zoom ?? DEFAULT_WORKSPACE_ZOOM);
+    const { x: clampedX, y: clampedY, bounds } = clampPosition(nextX, nextY, nextScale);
 
+    scale.set(nextScale);
     x.set(clampedX);
     y.set(clampedY);
     setConstraints(bounds);
@@ -250,11 +264,11 @@ export const WorkspaceCanvas: React.FC<{
     setConstraints(bounds);
     x.set(clampedX);
     y.set(clampedY);
-    scheduleZoomPersistence(nextScale);
-  }, [clampPosition, scale, scheduleZoomPersistence, x, y]);
+    scheduleZoomPersistence(activeWorkspaceId, nextScale);
+  }, [activeWorkspaceId, clampPosition, scale, scheduleZoomPersistence, x, y]);
 
   useEffect(() => {
-    const nextScale = clampWorkspaceZoom(workspaceZoom);
+    const nextScale = currentWorkspaceZoom;
     if (Math.abs(nextScale - scale.get()) < 0.0001) {
       return;
     }
@@ -267,7 +281,7 @@ export const WorkspaceCanvas: React.FC<{
 
     const rect = container.getBoundingClientRect();
     applyZoom(nextScale, rect.left + rect.width / 2, rect.top + rect.height / 2);
-  }, [applyZoom, scale, workspaceZoom]);
+  }, [applyZoom, currentWorkspaceZoom, scale]);
 
   useEffect(() => {
     if (!keyboardNavigationEnabled || !activeWorkspaceId) {
@@ -517,7 +531,7 @@ export const WorkspaceCanvas: React.FC<{
         className="relative cursor-grab active:cursor-grabbing"
       >
         <WorkspaceOverlayLayerProvider zIndex={50}>
-          <WorkspaceOverlayScaleProvider value={workspaceZoom}>
+          <WorkspaceOverlayScaleProvider value={currentWorkspaceZoom}>
             {children}
           </WorkspaceOverlayScaleProvider>
         </WorkspaceOverlayLayerProvider>

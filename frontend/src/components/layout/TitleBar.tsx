@@ -6,11 +6,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
 import { useTheme } from "../../context/theme-context";
 import {
   clampWorkspaceZoom,
+  DEFAULT_WORKSPACE_ZOOM,
   MAX_WORKSPACE_ZOOM,
   MIN_WORKSPACE_ZOOM,
   WORKSPACE_ZOOM_STEP,
@@ -46,7 +48,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [themeDraft, setThemeDraft] = useState(() => useSettingsStore.getState().settings.appearance.themeColor);
   const persistThemeTimerRef = useRef<number | null>(null);
   const latestThemeDraftRef = useRef(themeDraft);
-  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaceZoom = useWorkspaceUIStore((state) => (
+    activeWorkspaceId
+      ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+      : DEFAULT_WORKSPACE_ZOOM
+  ));
   const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
@@ -163,7 +170,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               <GlassIconButton
                 size="sm"
                 disabled={!canZoomOut}
-                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
+                onClick={() => activeWorkspaceId && setWorkspaceZoom(activeWorkspaceId, clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
                 aria-label="Zoom out workspace"
                 title="Zoom out"
               >
@@ -173,7 +180,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               <button
                 type="button"
                 className="min-w-[54px] rounded-full px-2 py-1 text-[11px] font-black tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                onClick={() => setWorkspaceZoom(MAX_WORKSPACE_ZOOM)}
+                onClick={() => activeWorkspaceId && setWorkspaceZoom(activeWorkspaceId, DEFAULT_WORKSPACE_ZOOM)}
                 title="Reset zoom"
                 aria-label="Reset zoom"
               >
@@ -183,7 +190,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               <GlassIconButton
                 size="sm"
                 disabled={!canZoomIn}
-                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
+                onClick={() => activeWorkspaceId && setWorkspaceZoom(activeWorkspaceId, clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
                 aria-label="Zoom in workspace"
                 title="Zoom in"
               >
