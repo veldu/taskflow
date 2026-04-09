@@ -102,6 +102,10 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   y
   [`backend/app/features/orchestrator/handlers.py`](../../backend/app/features/orchestrator/handlers.py).
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
+- Si una mutación IA devuelve entidades de dominio ya existentes en UI (por ejemplo `Task` de kanban/task list),
+  devolver el mismo wire shape canónico que exponen los endpoints normales (`workflow`, `column_id`,
+  `allowed_transition_state_ids`, etc.), no una versión parcial "solo para la mutación".
+  Si no, widgets distintos del mismo dominio se desincronizan aunque SQLite esté correcta.
 - Mantener comportamiento seguro por defecto en fuzzy match y resolución de objetivos.
 - Si backend devuelve `cloud_mode_not_ready`, frontend debe mostrar error claro o banner global y no degradar
   automáticamente a `local`.

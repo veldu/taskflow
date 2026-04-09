@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 
 from app.db.models import Widget
-from app.schemas.tools import ManageWidgetTool, UpdateNoteContentTool
+from app.schemas.tools import ManageKanbanTaskTool, ManageWidgetTool, UpdateNoteContentTool
 from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
     execute_tool,
@@ -113,8 +113,11 @@ def test_serialize_kanban_task_without_model_dump():
         workflow_id = "board-1"
         title = "Ship it"
         description = "<p>done</p>"
+        completed = True
         due_date = None
         tags = [{"id": "tag-1", "label": "Urgente", "color": "#ef4444"}]
+        estimate_minutes = 30
+        tracked_minutes = 15
         position = 1000
         created_at = datetime(2026, 3, 22, 10, 0, 0)
         updated_at = datetime(2026, 3, 22, 10, 5, 0)
@@ -122,7 +125,131 @@ def test_serialize_kanban_task_without_model_dump():
     serialized = serialize_kanban_task(_Task())
 
     assert serialized["id"] == "task-1"
+    assert serialized["board_widget_id"] == "board-1"
+    assert serialized["column_id"] == "col-1"
     assert serialized["workflow_id"] == "board-1"
     assert serialized["current_state_id"] == "col-1"
+    assert serialized["completed"] is True
+    assert serialized["estimate_minutes"] == 30
+    assert serialized["tracked_minutes"] == 15
+    assert serialized["workflow"]["id"] == "board-1"
+    assert serialized["workflow"]["column_order"] == ["col-1"]
     assert serialized["created_at"] == "2026-03-22T10:00:00"
     assert serialized["updated_at"] == "2026-03-22T10:05:00"
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_handles_kanban_task_create_with_canonical_task_payload(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeSession()
+    widget = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "columnOrder": ["todo"],
+            "columns": {
+                "todo": {"id": "todo", "title": "Todo", "color": "#94a3b8", "kind": "pending"},
+            },
+        },
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+    tool = ManageKanbanTaskTool(
+        tool_name="ManageKanbanTaskTool",
+        action="create",
+        widget_id="board-1",
+        title="Ship it",
+    )
+
+    class _Task:
+        id = "task-1"
+        workspace_id = "ws-1"
+        board_widget_id = "board-1"
+        column_id = "todo"
+        current_state_id = "todo"
+        workflow_id = "board-1"
+        task_type_id = None
+        initiative_id = None
+        title = "Ship it"
+        description = "<p>done</p>"
+        completed = False
+        due_date = None
+        tags = []
+        estimate_minutes = None
+        tracked_minutes = 0
+        position = 1000
+        created_at = datetime(2026, 3, 22, 10, 0, 0)
+        updated_at = datetime(2026, 3, 22, 10, 5, 0)
+
+    async def _fake_create_task(**_kwargs):
+        return _Task()
+
+    async def _fake_allowed_transition_state_ids(_session, _workflow_id, _state_id):
+        return ["todo", "done"]
+
+    async def _fake_get_workflow_presentation(_session, _workspace_id, _workflow_id):
+        return {
+            "id": "board-1",
+            "column_order": ["todo", "done"],
+            "columns": {
+                "todo": {"id": "todo", "title": "Todo", "color": "#94a3b8", "kind": "pending"},
+                "done": {"id": "done", "title": "Done", "color": "#22c55e", "kind": "done"},
+            },
+            "completion_mode": "workflow_terminal",
+        }
+
+    monkeypatch.setattr("app.features.orchestrator.handlers.kanban_service.create_task", _fake_create_task)
+    monkeypatch.setattr(
+        "app.features.orchestrator.handlers.kanban_service.list_allowed_transition_state_ids",
+        _fake_allowed_transition_state_ids,
+    )
+    monkeypatch.setattr(
+        "app.features.orchestrator.handlers.kanban_service.get_workflow_presentation",
+        _fake_get_workflow_presentation,
+    )
+    monkeypatch.setattr(
+        "app.features.orchestrator.handlers.kanban_service.resolve_task_completed_value",
+        lambda _task, workflow: workflow["completion_mode"] == "workflow_terminal",
+    )
+
+    mutations = await execute_tool(tool, context)
+
+    assert mutations == [
+        {
+            "operation": "KANBAN_TASK_CREATED",
+            "widget_id": "board-1",
+            "patch": {
+                "task": {
+                    "id": "task-1",
+                    "workspace_id": "ws-1",
+                    "board_widget_id": "board-1",
+                    "column_id": "todo",
+                    "current_state_id": "todo",
+                    "workflow_id": "board-1",
+                    "task_type_id": None,
+                    "initiative_id": None,
+                    "allowed_transition_state_ids": ["todo", "done"],
+                    "title": "Ship it",
+                    "description": "<p>done</p>",
+                    "completed": True,
+                    "due_date": None,
+                    "tags": [],
+                    "estimate_minutes": None,
+                    "tracked_minutes": 0,
+                    "workflow": {
+                        "id": "board-1",
+                        "column_order": ["todo", "done"],
+                        "columns": {
+                            "todo": {"id": "todo", "title": "Todo", "color": "#94a3b8", "kind": "pending"},
+                            "done": {"id": "done", "title": "Done", "color": "#22c55e", "kind": "done"},
+                        },
+                        "completion_mode": "workflow_terminal",
+                    },
+                    "position": 1000,
+                    "created_at": "2026-03-22T10:00:00",
+                    "updated_at": "2026-03-22T10:05:00",
+                },
+            },
+        }
+    ]

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createTaskRequest, fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
+import { normalizeTaskEntity } from '../features/tasks/taskEntity';
 import type { TaskEntity } from '../types/widget';
 
 const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => {
@@ -99,7 +100,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
 
     try {
-      const tasks = await fetchWorkspaceTasks(workspaceId);
+      const tasks = (await fetchWorkspaceTasks(workspaceId)).map((task) => normalizeTaskEntity(task));
       if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
         return;
       }
@@ -133,10 +134,11 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   },
 
   upsertTaskInWorkspace: (workspaceId, task) => {
+    const normalizedTask = normalizeTaskEntity(task);
     set((state) => ({
       tasksByWorkspace: {
         ...state.tasksByWorkspace,
-        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], task),
+        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], normalizedTask),
       },
       tasksLoadedByWorkspace: {
         ...state.tasksLoadedByWorkspace,
@@ -156,10 +158,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
 
   createTask: async (workspaceId, payload) => {
     const createdTask = await createTaskRequest(workspaceId, payload);
-    const normalizedTask: TaskEntity = {
-      ...createdTask,
-      column_id: createdTask.current_state_id,
-    };
+    const normalizedTask = normalizeTaskEntity(createdTask);
     set((state) => ({
       tasksByWorkspace: {
         ...state.tasksByWorkspace,
@@ -199,10 +198,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
     try {
       const updatedTask = await updateTaskRequest(taskId, patch);
-      const normalizedTask: TaskEntity = {
-        ...updatedTask,
-        column_id: updatedTask.current_state_id,
-      };
+      const normalizedTask = normalizeTaskEntity(updatedTask);
       set((state) => ({
         tasksByWorkspace: {
           ...state.tasksByWorkspace,

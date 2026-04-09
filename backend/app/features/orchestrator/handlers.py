@@ -33,26 +33,86 @@ class OrchestratorExecutionContext:
     get_widget_by_id: Callable[[AsyncSession, str, str, Optional[str]], Awaitable[Widget]]
 
 
-def serialize_kanban_task(task: Any) -> Dict[str, Any]:
+def serialize_kanban_task(
+    task: Any,
+    *,
+    workflow: Optional[Dict[str, Any]] = None,
+    allowed_transition_state_ids: Optional[List[str]] = None,
+    completed: Optional[bool] = None,
+) -> Dict[str, Any]:
     if hasattr(task, "model_dump"):
         return task.model_dump()
+
+    workflow_id = str(getattr(task, "workflow_id", ""))
+    current_state_id = str(getattr(task, "current_state_id", "") or getattr(task, "column_id", ""))
+    column_id = str(getattr(task, "column_id", "") or current_state_id)
+    fallback_workflow = workflow or {
+        "id": workflow_id,
+        "column_order": [current_state_id] if current_state_id else [],
+        "columns": (
+            {
+                current_state_id: {
+                    "id": current_state_id,
+                    "title": "Current state",
+                    "color": "#94a3b8",
+                    "kind": "pending",
+                }
+            }
+            if current_state_id
+            else {}
+        ),
+        "completion_mode": "manual",
+    }
 
     return {
         "id": task.id,
         "workspace_id": task.workspace_id,
-        "board_widget_id": task.board_widget_id,
-        "column_id": task.column_id,
-        "current_state_id": task.current_state_id,
-        "workflow_id": task.workflow_id,
-        "allowed_transition_state_ids": getattr(task, "allowed_transition_state_ids", []),
+        "board_widget_id": getattr(task, "board_widget_id", workflow_id),
+        "column_id": column_id,
+        "current_state_id": current_state_id,
+        "workflow_id": workflow_id,
+        "task_type_id": getattr(task, "task_type_id", None),
+        "initiative_id": getattr(task, "initiative_id", None),
+        "allowed_transition_state_ids": (
+            allowed_transition_state_ids
+            if allowed_transition_state_ids is not None
+            else getattr(task, "allowed_transition_state_ids", [])
+        ),
         "title": task.title,
         "description": task.description,
+        "completed": completed if completed is not None else getattr(task, "completed", False),
         "due_date": task.due_date.isoformat() if task.due_date else None,
         "tags": task.tags,
+        "estimate_minutes": getattr(task, "estimate_minutes", None),
+        "tracked_minutes": getattr(task, "tracked_minutes", 0),
+        "workflow": fallback_workflow,
         "position": task.position,
         "created_at": task.created_at.isoformat(),
         "updated_at": task.updated_at.isoformat(),
     }
+
+
+async def serialize_kanban_task_for_client(
+    session: AsyncSession,
+    task: Any,
+) -> Dict[str, Any]:
+    allowed_transition_state_ids = await kanban_service.list_allowed_transition_state_ids(
+        session,
+        task.workflow_id,
+        task.current_state_id,
+    )
+    workflow = await kanban_service.get_workflow_presentation(
+        session,
+        task.workspace_id,
+        task.workflow_id,
+    )
+    completed = kanban_service.resolve_task_completed_value(task, workflow)
+    return serialize_kanban_task(
+        task,
+        workflow=workflow,
+        allowed_transition_state_ids=allowed_transition_state_ids,
+        completed=completed,
+    )
 
 
 async def execute_tool(tool: Any, context: OrchestratorExecutionContext) -> List[Dict[str, Any]]:
@@ -297,7 +357,7 @@ async def handle_kanban_task(
             {
                 "operation": "KANBAN_TASK_CREATED",
                 "widget_id": str(widget.id),
-                "patch": {"task": serialize_kanban_task(task)},
+                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
             }
         ]
 
@@ -315,7 +375,7 @@ async def handle_kanban_task(
             {
                 "operation": "KANBAN_TASK_UPDATED",
                 "widget_id": str(widget.id),
-                "patch": {"task": serialize_kanban_task(task)},
+                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
             }
         ]
 
@@ -334,7 +394,7 @@ async def handle_kanban_task(
             {
                 "operation": "KANBAN_TASK_MOVED",
                 "widget_id": str(widget.id),
-                "patch": {"task": serialize_kanban_task(task)},
+                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
             }
         ]
 
