@@ -61,19 +61,38 @@ export const normalizeClockConfig = (rawConfig: unknown): ClockWidgetConfig => {
   };
 };
 
-export const formatClockTime = (date: Date): string =>
+export const formatClockTime = (date: Date, timeZone?: string): string =>
   new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    timeZone,
   }).format(date);
 
-export const formatClockDate = (date: Date): string =>
+export const formatClockDate = (date: Date, timeZone?: string): string =>
   new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
+    timeZone,
   }).format(date);
+
+export const formatClockTimeZoneLabel = (date: Date, timeZone?: string): string => {
+  if (!timeZone) {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  }
+
+  try {
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      timeZone,
+      timeZoneName: 'short',
+    });
+    const zonePart = formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value;
+    return zonePart || timeZone;
+  } catch {
+    return timeZone;
+  }
+};
 
 export const formatDuration = (durationMs: number): string => {
   const safeMs = Math.max(0, durationMs);

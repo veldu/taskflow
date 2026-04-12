@@ -46,6 +46,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 
 - Nombre visual: `Clock`
 - Config principal: modo, countdown, stopwatch y pomodoro
+- En modo `current_time`, debe respetar la timezone del perfil de usuario en frontend.
+  Los modos de duración (`countdown`, `stopwatch`, `pomodoro`) siguen midiendo tiempo absoluto y no deben reinterpretarse por timezone.
 - Hoy parece estar soportado sobre todo como widget de UI y ciclo de vida básico
 
 ### `task_list`

@@ -4,6 +4,7 @@ import type { ClockMode, ClockWidgetConfig } from '../../types/widget';
 import {
   formatClockDate,
   formatClockTime,
+  formatClockTimeZoneLabel,
   formatDuration,
   getCountdownRemainingMs,
   getPomodoroPhaseDurationMs,
@@ -11,6 +12,7 @@ import {
   getStopwatchElapsedMs,
   normalizeClockConfig,
 } from './clockUtils';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 interface ClockWidgetProps {
   widgetId: string;
@@ -160,6 +162,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   void widgetId;
 
   const clockConfig = useMemo(() => normalizeClockConfig(config), [config]);
+  const userTimezone = useSettingsStore((state) => state.settings.profile.timezone);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -218,6 +221,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   };
 
   const nowDate = new Date(nowMs);
+  const currentTimeZoneLabel = formatClockTimeZoneLabel(nowDate, userTimezone);
   const countdownRemainingMs = getCountdownRemainingMs(clockConfig, nowMs);
   const stopwatchElapsedMs = getStopwatchElapsedMs(clockConfig, nowMs);
   const pomodoroRemainingMs = getPomodoroRemainingMs(clockConfig, nowMs);
@@ -235,7 +239,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
       return formatDuration(pomodoroRemainingMs);
     }
 
-    return formatClockTime(nowDate);
+    return formatClockTime(nowDate, userTimezone);
   })();
 
   const secondaryLabel = (() => {
@@ -253,7 +257,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
         : `Break · ${clockConfig.pomodoroCompletedCycles} cycles`;
     }
 
-    return formatClockDate(nowDate);
+    return `${formatClockDate(nowDate, userTimezone)} · ${currentTimeZoneLabel}`;
   })();
 
   return (
