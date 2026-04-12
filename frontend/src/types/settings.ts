@@ -102,7 +102,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
       a: 1,
     },
     workspacePattern: 'dots',
-    patternIntensity: 40,
+    patternIntensity: 100,
     glassBlur: 20,
     applyGlobalThemeToNewWorkspaces: true,
   },

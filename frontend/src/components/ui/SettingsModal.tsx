@@ -109,9 +109,6 @@ const profileFieldClassName =
 const selectFieldClassName =
   'w-full appearance-none rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] focus:border-[var(--accent-color)]';
 
-const textareaFieldClassName =
-  'min-h-[112px] w-full rounded-[28px] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
-
 const sectionCardClassName =
   'rounded-[20px] border border-[var(--border-color)] bg-[var(--bg-surface)] p-5';
 
@@ -202,13 +199,9 @@ const PlaceholderPanel = ({ label }: { label: string }) => (
     <div className="space-y-3">
       <div>
         <p className="text-[15px] font-bold text-[var(--text-primary)]">{label}</p>
-        <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
-          This section is already wired into the settings system, but in this first version only the
-          profile tab is functional so the structure and persistence are in place.
-        </p>
       </div>
       <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
-        The real controls for this section will be added next.
+        The controls for this section will be added next.
       </div>
     </div>
   </SettingsSectionCard>
@@ -242,9 +235,6 @@ const ProfilePanel = ({
     <SettingsSectionCard>
       <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Base user identity. Account actions stay visible as placeholders for future integrations.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -355,76 +345,6 @@ const ProfilePanel = ({
 
     <SettingsSectionCard>
       <div className="mb-4">
-        <p className="text-[16px] font-bold text-[var(--text-primary)]">Personal context for AI</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Explicit and useful information that can later be shared with the AI for more personalized
-          responses.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <SettingField label="How AI should address you">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.aiDisplayName}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, aiDisplayName: event.target.value },
-              }))
-            }
-            placeholder="Name, nickname, or preferred form of address"
-          />
-        </SettingField>
-
-        <SettingField label="Professional context">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.professionalContext}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, professionalContext: event.target.value },
-              }))
-            }
-            placeholder="What you do or what you work on"
-          />
-        </SettingField>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4">
-        <SettingField label="Goals or preferred style">
-          <textarea
-            className={textareaFieldClassName}
-            value={draft.profile.preferredStyle}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, preferredStyle: event.target.value },
-              }))
-            }
-            placeholder="How you like to work, what kind of answers you want, or what goals you have"
-          />
-        </SettingField>
-
-        <SettingField label="Persistent instructions">
-          <textarea
-            className={textareaFieldClassName}
-            value={draft.profile.persistentInstructions}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, persistentInstructions: event.target.value },
-              }))
-            }
-            placeholder="Example: be concise, prioritize visual solutions, always respond in English..."
-          />
-        </SettingField>
-      </div>
-    </SettingsSectionCard>
-
-    <SettingsSectionCard>
-      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account actions</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           These actions remain in place as part of the future authentication and plans flow.
@@ -467,7 +387,9 @@ const ToggleField = ({
   >
     <div>
       <p className="text-[14px] font-bold text-[var(--text-primary)]">{label}</p>
-      <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{description}</p>
+      {description ? (
+        <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{description}</p>
+      ) : null}
     </div>
     <div
       className={cn(
@@ -502,10 +424,6 @@ const AppearancePanel = ({
       <SettingsSectionCard>
         <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Theme</p>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Choose the default visual identity of the app. Presets and the custom picker both write to
-            the same stored theme color.
-          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -730,10 +648,10 @@ const InterfacePanel = ({
         </p>
       </div>
 
-      <div className="space-y-3 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] p-3">
+      <div className="space-y-3">
         <ToggleField
           label="Show zoom controls"
-          description="Display the workspace zoom widget in the title bar."
+          description=""
           checked={draft.interface.showZoomControls}
           onChange={(checked) =>
             onChange((current) => ({
@@ -747,7 +665,7 @@ const InterfacePanel = ({
         />
         <ToggleField
           label="Show theme picker"
-          description="Display the quick theme picker popover in the title bar."
+          description=""
           checked={draft.interface.showThemePicker}
           onChange={(checked) =>
             onChange((current) => ({
@@ -761,7 +679,7 @@ const InterfacePanel = ({
         />
         <ToggleField
           label="Keep sidebar open on launch"
-          description="Start the app with the workspace sidebar already expanded."
+          description=""
           checked={draft.interface.sidebarOpenOnLaunch}
           onChange={(checked) =>
             onChange((current) => ({
@@ -789,10 +707,6 @@ const WorkspacePanel = ({
     <SettingsSectionCard>
       <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Canvas behavior</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Workspace navigation uses the original interaction model: scroll wheel zooms, trackpad pinch zooms,
-          and moving around the canvas happens by click-and-drag.
-        </p>
       </div>
 
       <div className="space-y-4">
@@ -814,14 +728,11 @@ const WorkspacePanel = ({
         <div className={cn(sectionCardClassName, 'space-y-4 p-4')}>
           <div>
             <p className="text-[14px] font-bold text-[var(--text-primary)]">Keyboard navigation</p>
-            <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-              Move around the canvas with game-style controls without interfering with writing or modal workflows.
-            </p>
           </div>
 
           <ToggleField
             label="Enable keyboard navigation"
-            description="Only active inside a workspace canvas, and automatically blocked while typing or using overlays."
+            description="Move around the canvas with game-style controls without interfering with writing or modal workflows."
             checked={draft.workspace.keyboardNavigationEnabled}
             onChange={(checked) =>
               onChange((current) => ({
@@ -834,10 +745,7 @@ const WorkspacePanel = ({
             }
           />
 
-          <SettingField
-            label="Control layout"
-            hint="Choose the default navigation keys for the workspace canvas."
-          >
+          <SettingField label="Control layout">
             <DropdownSelect
               menuTitle="Keyboard navigation layout"
               items={workspaceKeyboardPresetItems}
@@ -853,6 +761,7 @@ const WorkspacePanel = ({
               }
               disabled={!draft.workspace.keyboardNavigationEnabled}
               triggerAriaLabel="Select keyboard navigation layout"
+              overlayZIndex={1300}
             />
           </SettingField>
         </div>
@@ -861,17 +770,11 @@ const WorkspacePanel = ({
 
     <SettingsSectionCard>
       <div className="mb-4">
-        <p className="text-[16px] font-bold text-[var(--text-primary)]">Defaults for new spaces</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          These values are used when you create a new workspace from the sidebar.
-        </p>
+        <p className="text-[16px] font-bold text-[var(--text-primary)]">Default workspace name</p>
       </div>
 
       <div className="space-y-4">
-        <SettingField
-          label="Default workspace name"
-          hint="If left empty, TaskFlow falls back to Untitled Space."
-        >
+        <SettingField label="">
           <input
             className={profileFieldClassName}
             value={draft.workspace.defaultWorkspaceName}
@@ -1037,7 +940,7 @@ const AIConnectionPanel = () => {
         <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Execution mode</p>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            TaskFlow can run AI locally with MLX or against a cloud provider. There is no automatic fallback between both modes.
+            TaskFlow can run AI locally with MLX or against a cloud provider.
           </p>
         </div>
 
@@ -1075,75 +978,6 @@ const AIConnectionPanel = () => {
             );
           })}
         </div>
-      </SettingsSectionCard>
-
-      <SettingsSectionCard>
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[16px] font-bold text-[var(--text-primary)]">Cloud connection</p>
-            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              The first cloud target is OpenAI-compatible, with one model for `spotlight` and another for `create`.
-            </p>
-          </div>
-          <div className={cn('rounded-full border px-3 py-1 text-[12px] font-bold', statusMeta.className)}>
-            {settings ? statusMeta.label : 'Loading'}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <SettingField label="Provider" hint="Fixed for this phase of the architecture.">
-            <input
-              className={profileFieldClassName}
-              value="OpenAI-compatible"
-              disabled
-            />
-          </SettingField>
-
-          <SettingField label="Cloud status" hint={statusReasonText ?? 'Local mode is always considered ready.'}>
-            <input
-              className={profileFieldClassName}
-              value={settings ? statusMeta.label : (isLoading ? 'Loading…' : 'Unknown')}
-              disabled
-            />
-          </SettingField>
-
-          <SettingField label="Base URL" hint="Default OpenAI endpoint. Compatible servers can change this later.">
-            <input
-              className={profileFieldClassName}
-              value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
-              placeholder="https://api.openai.com/v1"
-            />
-          </SettingField>
-
-          <SettingField label="API key" hint={settings?.has_api_key ? 'A secure key is already stored on this device.' : 'The key is stored securely and never written to localStorage.'}>
-            <input
-              className={profileFieldClassName}
-              type="password"
-              value={apiKeyDraft}
-              onChange={(event) => setApiKeyDraft(event.target.value)}
-              placeholder={settings?.has_api_key ? 'Stored securely' : 'Paste your cloud API key'}
-            />
-          </SettingField>
-
-          <SettingField label="Spotlight model" hint="Used for the existing workspace assistant/tool-calling flow.">
-            <input
-              className={profileFieldClassName}
-              value={spotlightModel}
-              onChange={(event) => setSpotlightModel(event.target.value)}
-              placeholder="gpt-4.1-mini"
-            />
-          </SettingField>
-
-          <SettingField label="Create model" hint="Used for Create With AI and its internal strategy/enrichment flow.">
-            <input
-              className={profileFieldClassName}
-              value={createModel}
-              onChange={(event) => setCreateModel(event.target.value)}
-              placeholder="gpt-4.1"
-            />
-          </SettingField>
-        </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
           <SettingsActionButton
@@ -1153,32 +987,112 @@ const AIConnectionPanel = () => {
           >
             {isSavingSettings ? 'Saving…' : 'Save settings'}
           </SettingsActionButton>
-          <SettingsActionButton
-            onClick={handleSaveKey}
-            disabled={isSavingKey || apiKeyDraft.trim().length === 0}
-          >
-            {isSavingKey ? 'Saving key…' : 'Save key'}
-          </SettingsActionButton>
-          <SettingsActionButton
-            onClick={handleDeleteKey}
-            disabled={isSavingKey || !settings?.has_api_key}
-          >
-            Remove key
-          </SettingsActionButton>
-          <SettingsActionButton
-            onClick={handleTestConnection}
-            disabled={isTestingConnection}
-          >
-            {isTestingConnection ? 'Testing…' : 'Test connection'}
-          </SettingsActionButton>
         </div>
 
-        {visibleFeedbackMessage ? (
+        {executionMode !== 'cloud' && visibleFeedbackMessage ? (
           <div className="mt-4 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[13px] text-[var(--text-secondary)]">
             {visibleFeedbackMessage}
           </div>
         ) : null}
       </SettingsSectionCard>
+
+      {executionMode === 'cloud' ? (
+        <SettingsSectionCard>
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[16px] font-bold text-[var(--text-primary)]">Cloud connection</p>
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                The first cloud target is OpenAI-compatible, with one model for `spotlight` and another for `create`.
+              </p>
+            </div>
+            <div className={cn('rounded-full border px-3 py-1 text-[12px] font-bold', statusMeta.className)}>
+              {settings ? statusMeta.label : 'Loading'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SettingField label="Provider" hint="Fixed for this phase of the architecture.">
+              <input
+                className={profileFieldClassName}
+                value="OpenAI-compatible"
+                disabled
+              />
+            </SettingField>
+
+            <SettingField label="Cloud status" hint={statusReasonText ?? 'Local mode is always considered ready.'}>
+              <input
+                className={profileFieldClassName}
+                value={settings ? statusMeta.label : (isLoading ? 'Loading…' : 'Unknown')}
+                disabled
+              />
+            </SettingField>
+
+            <SettingField label="Base URL" hint="Default OpenAI endpoint. Compatible servers can change this later.">
+              <input
+                className={profileFieldClassName}
+                value={baseUrl}
+                onChange={(event) => setBaseUrl(event.target.value)}
+                placeholder="https://api.openai.com/v1"
+              />
+            </SettingField>
+
+            <SettingField label="API key" hint={settings?.has_api_key ? 'A secure key is already stored on this device.' : 'The key is stored securely and never written to localStorage.'}>
+              <input
+                className={profileFieldClassName}
+                type="password"
+                value={apiKeyDraft}
+                onChange={(event) => setApiKeyDraft(event.target.value)}
+                placeholder={settings?.has_api_key ? 'Stored securely' : 'Paste your cloud API key'}
+              />
+            </SettingField>
+
+            <SettingField label="Spotlight model" hint="Used for the existing workspace assistant/tool-calling flow.">
+              <input
+                className={profileFieldClassName}
+                value={spotlightModel}
+                onChange={(event) => setSpotlightModel(event.target.value)}
+                placeholder="gpt-4.1-mini"
+              />
+            </SettingField>
+
+            <SettingField label="Create model" hint="Used for Create With AI and its internal strategy/enrichment flow.">
+              <input
+                className={profileFieldClassName}
+                value={createModel}
+                onChange={(event) => setCreateModel(event.target.value)}
+                placeholder="gpt-4.1"
+              />
+            </SettingField>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <SettingsActionButton
+              onClick={handleSaveKey}
+              disabled={isSavingKey || apiKeyDraft.trim().length === 0}
+            >
+              {isSavingKey ? 'Saving key…' : 'Save key'}
+            </SettingsActionButton>
+            <SettingsActionButton
+              onClick={handleDeleteKey}
+              disabled={isSavingKey || !settings?.has_api_key}
+            >
+              Remove key
+            </SettingsActionButton>
+            <SettingsActionButton
+              onClick={handleTestConnection}
+              disabled={isTestingConnection}
+            >
+              {isTestingConnection ? 'Testing…' : 'Test connection'}
+            </SettingsActionButton>
+          </div>
+
+          {visibleFeedbackMessage ? (
+            <div className="mt-4 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[13px] text-[var(--text-secondary)]">
+              {visibleFeedbackMessage}
+            </div>
+          ) : null}
+        </SettingsSectionCard>
+      ) : null}
     </div>
   );
 };
