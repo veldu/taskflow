@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { APIError, apiRequest } from '../../lib/apiClient';
 import { useAISettingsStore } from '../../store/useAISettingsStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { applyAIOperation } from '../../store/workspaceAIOperations';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
@@ -40,6 +41,7 @@ export const useAICommandController = (
     }
 
     try {
+      const userTimezone = useSettingsStore.getState().settings.profile.timezone;
       const data = await apiRequest<AICommandResponse>('/ai_input/', {
         method: 'POST',
         body: {
@@ -47,6 +49,7 @@ export const useAICommandController = (
           workspace_id: activeWorkspaceId,
           focused_widget_id: focusedWidgetId,
           viewport_center: getViewportCenter(),
+          user_timezone: userTimezone,
         },
       });
 

@@ -70,6 +70,9 @@ La UI trabaja con:
 - La configuración de conexión IA (`local | cloud`, modelos cloud, `hasApiKey`, estado de conexión) no vive en
   `useSettingsStore` ni en `localStorage`.
   La fuente de verdad es backend y el frontend la consume mediante `useAISettingsStore`.
+- La timezone del perfil de usuario sí vive en `useSettingsStore` como preferencia local de la app.
+  Si una superficie IA necesita interpretar referencias temporales del usuario, debe enviarla explícitamente al backend
+  en la request en vez de asumir UTC o deducirla por heurística.
 - El lienzo principal de `Create With AI` ya no debe renderizar el transcript como chat visible por defecto.
   Backend expone una `presentation` estructurada (`question` o `proposal`) y un `context_chips` editable.
   Si la propuesta está congelada, también expone `proposal_preview` con los módulos y seeds reales que se van a construir.

@@ -24,6 +24,7 @@ from app.features.orchestrator.handlers import (
     execute_tool,
 )
 from app.features.orchestrator.support import (
+    build_temporal_context,
     parse_tool_call_list,
     render_markdown_to_html,
 )
@@ -45,6 +46,7 @@ class AIOrchestrator:
         focused_widget_id: Optional[str] = None,
         chat_history: List[Dict[str, str]] = None,
         focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
+        user_timezone: Optional[str] = None,
     ) -> ToolCallList:
         tools_schema = ToolCallList.model_json_schema()
         system_prompt = prompts.build_system_prompt(
@@ -53,6 +55,7 @@ class AIOrchestrator:
             focused_widget_id,
             chat_history,
             focused_kanban_tasks,
+            temporal_context=build_temporal_context(user_timezone),
         )
         
         messages = [
@@ -195,7 +198,8 @@ class AIOrchestrator:
         session: AsyncSession,
         chat_history: List[Dict[str, str]] = None,
         focused_widget_id: Optional[str] = None,
-        viewport_center: Optional[Dict[str, float]] = None
+        viewport_center: Optional[Dict[str, float]] = None,
+        user_timezone: Optional[str] = None,
     ) -> Dict[str, Any]:
         
         print(f"[ORCHESTRATOR] Modo: {'🎯 FOCO (' + focused_widget_id + ')' if focused_widget_id else '🌍 GLOBAL'}")
@@ -210,6 +214,7 @@ class AIOrchestrator:
             focused_widget_id,
             chat_history,
             focused_kanban_tasks,
+            user_timezone,
         )
         mutations = []
         execution_context = OrchestratorExecutionContext(

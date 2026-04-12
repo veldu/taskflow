@@ -22,6 +22,7 @@ interface DropdownSelectProps {
   onSelect: (id: string) => void;
   emptyLabel?: string;
   overlayScale?: number;
+  overlayZIndex?: number;
   searchable?: boolean;
   searchPlaceholder?: string;
   triggerClassName?: string;
@@ -46,6 +47,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   onSelect,
   emptyLabel = 'No options',
   overlayScale,
+  overlayZIndex,
   searchable = false,
   searchPlaceholder = 'Search...',
   triggerClassName,
@@ -64,6 +66,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   const inheritedOverlayScale = useWorkspaceOverlayScale();
   const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
   const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
+  const effectiveOverlayZIndex = overlayZIndex ?? inheritedOverlayZIndex;
   const closeDropdown = () => {
     setIsOpen(false);
     setSearchQuery('');
@@ -210,7 +213,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                 ) : selectedItem?.color ? (
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
                 ) : null}
-                <span className="truncate text-sm font-bold">
+                <span className="truncate text-[13px] font-medium">
                   {selectedItem?.label ?? emptyLabel}
                 </span>
               </div>
@@ -230,7 +233,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
               type="button"
               aria-label="Close state selector"
               className="fixed inset-0 cursor-default bg-transparent"
-              style={{ zIndex: inheritedOverlayZIndex }}
+              style={{ zIndex: effectiveOverlayZIndex }}
               {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               onClick={closeDropdown}
             />
@@ -239,7 +242,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
               className="fixed flex max-h-[min(24rem,calc(100vh-8rem))] flex-col overflow-hidden rounded-[1.7rem] border shadow-[0_28px_90px_rgba(0,0,0,0.34)]"
               {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               style={{
-                zIndex: inheritedOverlayZIndex + 1,
+                zIndex: effectiveOverlayZIndex + 1,
                 top: panelRect.top,
                 left: panelRect.left,
                 width: panelRect.width,
@@ -285,7 +288,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                       placeholder={searchPlaceholder}
-                      className="w-full bg-transparent text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                      className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
                     />
                   </label>
                 </div>
@@ -338,11 +341,11 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                           <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-transparent" />
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-bold text-[var(--text-primary)]">
+                          <span className="block text-[13px] font-medium text-[var(--text-primary)]">
                             {item.label}
                           </span>
                           {item.description ? (
-                            <span className="mt-0.5 block whitespace-normal text-[12px] leading-5 text-[var(--text-secondary)]">
+                            <span className="mt-0.5 block whitespace-normal text-[12px] font-medium leading-5 text-[var(--text-secondary)]">
                               {item.description}
                             </span>
                           ) : null}

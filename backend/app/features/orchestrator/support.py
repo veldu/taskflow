@@ -1,12 +1,55 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import markdown
 
 from app.schemas.tools import ToolCallList
 
 DEFAULT_WORKSPACE_VIEWPORT_CENTER = {"x": 4000, "y": 4000}
+DEFAULT_USER_TIMEZONE = "UTC"
+
+
+def normalize_user_timezone(value: Optional[str]) -> str:
+    if not value:
+        return DEFAULT_USER_TIMEZONE
+
+    candidate = value.strip()
+    if not candidate:
+        return DEFAULT_USER_TIMEZONE
+
+    try:
+        ZoneInfo(candidate)
+    except Exception:
+        return DEFAULT_USER_TIMEZONE
+
+    return candidate
+
+
+def build_temporal_context(
+    timezone_name: Optional[str],
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, str]:
+    resolved_timezone = normalize_user_timezone(timezone_name)
+    zone = ZoneInfo(resolved_timezone)
+
+    current_utc = now_utc or datetime.now(timezone.utc)
+    if current_utc.tzinfo is None:
+        current_utc = current_utc.replace(tzinfo=timezone.utc)
+    else:
+        current_utc = current_utc.astimezone(timezone.utc)
+
+    local_now = current_utc.astimezone(zone)
+
+    return {
+        "timezone": resolved_timezone,
+        "local_date": local_now.date().isoformat(),
+        "local_time": local_now.strftime("%H:%M"),
+        "local_weekday": local_now.strftime("%A"),
+        "local_datetime_iso": local_now.isoformat(),
+        "utc_datetime_iso": current_utc.isoformat().replace("+00:00", "Z"),
+    }
 
 
 def build_widget_layout(

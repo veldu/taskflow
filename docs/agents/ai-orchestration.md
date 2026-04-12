@@ -40,8 +40,11 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 ## Flujo spotlight actual
 
 1. El frontend envía un prompt, el workspace activo y opcionalmente un widget enfocado.
+   Si existe timezone configurada en el perfil local, también la envía para que backend construya contexto temporal real.
 2. El backend recupera un historial corto de `ChatHistory`.
-3. El orquestador construye el system prompt con contexto de widgets y schema de tools.
+3. El orquestador construye el system prompt con contexto de widgets, schema de tools y contexto temporal
+   explícito (`timezone`, fecha local, hora local, weekday e ISO local/UTC) para interpretar bien términos como
+   `hoy`, `mañana`, `ayer` o `en una semana`.
 4. La capa LLM resuelve el proveedor/modelo para el rol `spotlight` y genera texto.
 5. El backend valida la salida como lista de tool calls.
 6. Si falla la validación, hay un reintento de self-correction.

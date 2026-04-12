@@ -19,6 +19,7 @@ class AIInputRequest(BaseModel):
     workspace_id: str
     focused_widget_id: Optional[str] = None
     viewport_center: Optional[Dict[str, float]] = None
+    user_timezone: Optional[str] = None
 
 class AIInputResponse(BaseModel):
     status: str
@@ -54,6 +55,7 @@ async def process_ai_input(
             chat_history,
             request.focused_widget_id,
             request.viewport_center,
+            request.user_timezone,
         )
         
         # 4. Guardar Historial

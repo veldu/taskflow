@@ -89,14 +89,34 @@ def _format_history_block(chat_history: List[Dict[str, str]]) -> str:
     lines.append("[END HISTORY]")
     return "\n".join(lines)
 
+
+def _format_temporal_context_block(temporal_context: Optional[Dict[str, str]]) -> str:
+    if not temporal_context:
+        return ""
+
+    return (
+        "CURRENT USER TEMPORAL CONTEXT:\n"
+        f"- Timezone: {temporal_context.get('timezone', 'UTC')}\n"
+        f"- Local date: {temporal_context.get('local_date', '')}\n"
+        f"- Local time: {temporal_context.get('local_time', '')}\n"
+        f"- Local weekday: {temporal_context.get('local_weekday', '')}\n"
+        f"- Local datetime ISO: {temporal_context.get('local_datetime_iso', '')}\n"
+        f"- UTC datetime ISO: {temporal_context.get('utc_datetime_iso', '')}\n"
+        "- Interpret temporal expressions like today, tomorrow, yesterday, next week, or in one week using this local context, not UTC."
+    )
+
 def build_system_prompt(
     tools_schema: Dict[str, Any], 
     widgets: List[Any],
     focused_widget_id: Optional[str] = None,
     chat_history: Optional[List[Dict[str, str]]] = None,
     focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
+    temporal_context: Optional[Dict[str, str]] = None,
 ) -> str:
     parts = [_build_base_rules(tools_schema)]
+    temporal_block = _format_temporal_context_block(temporal_context)
+    if temporal_block:
+        parts.append(temporal_block)
     
     if focused_widget_id:
         focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)

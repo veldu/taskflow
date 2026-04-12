@@ -29,6 +29,7 @@ import {
   getPresetIdForColor,
   getWorkspacePatternStyle,
 } from '../../lib/appearance';
+import { TIMEZONE_DROPDOWN_ITEMS } from '../../lib/timezones';
 import { cn } from '../../lib/utils';
 import {
   WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE,
@@ -219,8 +220,25 @@ const ProfilePanel = ({
 }: {
   draft: AppSettings;
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
-}) => (
-  <div className="space-y-5">
+}) => {
+  const timezoneItems = useMemo(() => {
+    if (TIMEZONE_DROPDOWN_ITEMS.some((item) => item.id === draft.profile.timezone)) {
+      return TIMEZONE_DROPDOWN_ITEMS;
+    }
+
+    return [
+      {
+        id: draft.profile.timezone,
+        label: draft.profile.timezone,
+        description: 'Saved custom timezone',
+        keywords: [draft.profile.timezone.replace(/_/g, ' ')],
+      },
+      ...TIMEZONE_DROPDOWN_ITEMS,
+    ];
+  }, [draft.profile.timezone]);
+
+  return (
+    <div className="space-y-5">
     <SettingsSectionCard>
       <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account</p>
@@ -274,16 +292,27 @@ const ProfilePanel = ({
         </SettingField>
 
         <SettingField label="Timezone">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.timezone}
-            onChange={(event) =>
+          <DropdownSelect
+            menuTitle="Select timezone"
+            items={timezoneItems}
+            selectedId={draft.profile.timezone}
+            onSelect={(value) =>
               onChange((current) => ({
                 ...current,
-                profile: { ...current.profile, timezone: event.target.value },
+                profile: { ...current.profile, timezone: value },
               }))
             }
-            placeholder="Europe/Madrid"
+            emptyLabel="Select timezone"
+            searchable
+            searchPlaceholder="Search timezone..."
+            triggerAriaLabel="Select timezone"
+            overlayZIndex={1300}
+            triggerClassName="rounded-full px-4 py-2.5 text-[13px]"
+            triggerStyle={{
+              borderColor: 'var(--border-color)',
+              background: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+            }}
           />
         </SettingField>
 
@@ -416,8 +445,9 @@ const ProfilePanel = ({
         ))}
       </div>
     </SettingsSectionCard>
-  </div>
-);
+    </div>
+  );
+};
 
 const ToggleField = ({
   label,
