@@ -1,6 +1,6 @@
 import type { KanbanColumn, KanbanTaskTag, KanbanWidgetConfig } from '../../types/widget';
 
-const DEFAULT_COLUMN_TITLES = ['To Do', 'In Progress'] as const;
+const DEFAULT_COLUMN_TITLES = ['To Do', 'In Progress', 'Done'] as const;
 const DEFAULT_TAG_COLOR = '#38bdf8';
 const DEFAULT_COLUMN_TITLE = 'Nueva columna';
 const DEFAULT_COLUMN_COLOR = '#94a3b8';
@@ -16,6 +16,9 @@ const getDefaultColumnColor = (index: number): string => {
   if (index === 1) {
     return '#0ea5e9';
   }
+  if (index === 2) {
+    return '#22c55e';
+  }
   return DEFAULT_COLUMN_COLOR;
 };
 
@@ -25,6 +28,9 @@ const getDefaultColumnKind = (index: number): KanbanColumn['kind'] => {
   }
   if (index === 1) {
     return 'active';
+  }
+  if (index === 2) {
+    return 'done';
   }
   return DEFAULT_COLUMN_KIND;
 };

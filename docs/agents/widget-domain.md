@@ -20,6 +20,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Persistencia principal: `Widget.config.content`
 - Formato esperado: HTML de TipTap
 - La IA puede crear, renombrar, archivar/restaurar y editar contenido
+- Resize manual permitido.
+  Mínimo algo menor que el tamaño por defecto; puede crecer tanto en ancho como en alto.
 
 ### `kanban`
 
@@ -31,6 +33,9 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - `taskTypeIds` permite que el board funcione como vista filtrada sobre un mismo workflow compartido sin mezclar todas las tareas.
 - Dominio vivo relacionado: tareas y workflow
 - La IA puede operar sobre columnas y tareas según los handlers actuales
+- Resize manual permitido con matiz importante:
+  el alto puede crecer o bajar y eso sólo cambia la altura visible del board;
+  el ancho mantiene columnas de `280px` y puede crecer libremente, pero el mínimo sigue siendo el tamaño actual del widget.
 
 ### `checklist`
 
@@ -41,6 +46,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
   `Release Checklist` en `software_product`, `SOP Checklist` en `operations_sop`, `Research Checklist` en `research_project`.
   El Blueprint Enricher puede sobreescribir sus ítems con contenido específico del dominio del usuario.
 - Antes de ampliar soporte IA de spotlight específico (editar ítems, marcar completados), revisar si ya hay handlers dedicados.
+- Resize manual permitido en ancho y alto.
+  El tamaño mínimo coincide con el actual.
 
 ### `clock`
 
@@ -49,6 +56,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - En modo `current_time`, debe respetar la timezone del perfil de usuario en frontend.
   Los modos de duración (`countdown`, `stopwatch`, `pomodoro`) siguen midiendo tiempo absoluto y no deben reinterpretarse por timezone.
 - Hoy parece estar soportado sobre todo como widget de UI y ciclo de vida básico
+- Resize manual permitido.
+  El tamaño actual es el mínimo y, a diferencia del resto, el display principal sí escala visualmente al crecer el widget.
 
 ### `task_list`
 
@@ -70,6 +79,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Los kanban simples (`workflowId == null`) pueden aparecer como destinos explícitos de creación desde `TaskList`, usando su workflow implícito (`board.id`).
 - Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
 - No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
+- Resize manual permitido en ancho y alto.
+  El tamaño mínimo coincide con el actual; al variar el ancho debe comprimirse sobre todo la barra de búsqueda y el título de las tarjetas, no rehacer el layout interno entero.
 
 ### `tracker`
 
@@ -81,6 +92,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - La tarjeta muestra `tracked_minutes` de la tarea como agregado derivado
 - Integración con épicas: sólo ligera.
   Puede mostrar la épica de la tarea activa y abrir `EpicModal`, pero no se convierte en superficie principal de gestión.
+- No resizable manualmente.
 
 ### `calendar`
 
@@ -97,6 +109,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
   en `content_creation` aparece como `Editorial Calendar` con `initial_view: "month"` y `visible_layers: ["events","deadlines","planned"]`;
   en cualquier arquetipo con `needs_planning: true` aparece como `Planning Calendar` con vista `week`.
   El Blueprint Enricher puede ajustar `initial_view` y `visible_layers` según el dominio del usuario.
+- No resizable manualmente.
 
 ### `workflow_builder`
 
@@ -107,6 +120,7 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
   El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
 - La preview del workflow es read-only y hoy se apoya en un grid lógico derivado de las transiciones.
   No tratarla como canvas libre ni como fuente de edición directa.
+- No resizable manualmente.
 
 ## Alertas importantes
 

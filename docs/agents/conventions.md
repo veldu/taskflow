@@ -91,6 +91,9 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Para `calendar`, las épicas se representan como milestones all-day derivados de `Initiative.target_date`.
   No convertirlas en `Event` ni en `TaskScheduleBlock`.
 - Para notas, `config.content` debe tratarse como HTML persistido.
+- Si un widget soporta resize manual, las restricciones por tipo viven en el catálogo frontend.
+  La esquina inferior derecha mantiene ancho y alto proporcionales; los handles laterales pueden cambiar un eje cada vez.
+  No habilitar resize por defecto en widgets densos (`calendar`, `workflow_builder`, etc.) sin validar antes su degradación visual real.
 
 ## Convenciones para IA
 

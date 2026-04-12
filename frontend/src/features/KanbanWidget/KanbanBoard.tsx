@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
@@ -84,6 +84,36 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }),
   );
 
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollHideTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const handleBoardScroll = () => {
+      setIsScrolling(true);
+      if (scrollHideTimerRef.current) {
+        window.clearTimeout(scrollHideTimerRef.current);
+      }
+      scrollHideTimerRef.current = window.setTimeout(() => {
+        setIsScrolling(false);
+        scrollHideTimerRef.current = null;
+      }, 700);
+    };
+
+    container.addEventListener('scroll', handleBoardScroll);
+
+    return () => {
+      container.removeEventListener('scroll', handleBoardScroll);
+      if (scrollHideTimerRef.current) {
+        window.clearTimeout(scrollHideTimerRef.current);
+      }
+    };
+  }, [scrollContainerRef]);
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) {
@@ -137,7 +167,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     <DndContext sensors={sensors} onDragEnd={onColumnDragEnd}>
       <div
         ref={scrollContainerRef}
-        className="custom-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1"
+        className={`kanban-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1${isScrolling ? ' is-scrolling' : ''}`}
       >
         <div data-kanban-board-track="true" className="flex h-full min-w-max gap-4">
           {columns.map((column, columnIndex) => (
@@ -171,7 +201,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             onClick={onCreateColumn}
             disabled={!canEditColumns}
             data-kanban-board-end="true"
-            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)] transition hover:scale-[1.01]"
+            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)]"
             style={{
               borderColor: 'var(--surface-border)',
               background: 'var(--surface-1)',

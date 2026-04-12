@@ -53,7 +53,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
   }
 
   return (
-    <div className="h-full space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {isWorkspaceDataLoading ? (
         <div
           className="rounded-[1.35rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
@@ -95,7 +95,8 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
         taskSearchQuery={taskSearchQuery}
       />
 
-      <div className="space-y-2">
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="space-y-2">
         {filteredTasks.length === 0 ? (
           <div
             className="rounded-[1.35rem] border border-dashed p-6 text-sm text-[var(--text-secondary)]"
@@ -117,6 +118,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             />
           ))
         )}
+        </div>
       </div>
     </div>
   );

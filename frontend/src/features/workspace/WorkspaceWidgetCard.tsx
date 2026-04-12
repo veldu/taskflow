@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { DEFAULT_WORKSPACE_ZOOM } from './workspaceZoom';
 import type { WidgetConfigUpdate, WidgetInstance, WidgetLayout } from '../../types/widget';
+import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
 import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
 import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
 import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
@@ -28,8 +29,39 @@ interface WorkspaceWidgetCardProps {
   getViewportCenter?: () => { x: number; y: number } | null;
 }
 
+type ResizeHandle = 'right' | 'bottom' | 'corner';
+
+type ResizeState = {
+  handle: ResizeHandle;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  startWidth: number;
+  startHeight: number;
+};
+
+const clampNumber = (value: number, min: number, max?: number) => {
+  const upperBound = max === undefined ? Number.POSITIVE_INFINITY : max;
+  return Math.min(Math.max(value, min), upperBound);
+};
+
+const getWidgetResizeConfig = (widget: WidgetInstance) => {
+  const widgetDefinition = WIDGET_CATALOG.find((candidate) => candidate.type === widget.type);
+  const canResize = widgetDefinition?.resizableAxes === 'both';
+  const minWidth = widgetDefinition?.minWidth ?? widgetDefinition?.defaultWidth ?? 400;
+  const minHeight = widgetDefinition?.minHeight ?? widgetDefinition?.defaultHeight ?? 500;
+
+  return {
+    canResize,
+    minWidth,
+    minHeight,
+    maxWidth: undefined as number | undefined,
+  };
+};
+
 const renderWidgetContent = (
   widget: WidgetInstance,
+  widgetSize: { width: number; height: number },
   onWidgetConfigUpdate?: (id: string, newConfig: WidgetConfigUpdate) => void,
   getViewportCenter?: () => { x: number; y: number } | null,
 ) => {
@@ -70,6 +102,8 @@ const renderWidgetContent = (
       <ClockWidget
         widgetId={widget.id}
         config={widget.config}
+        widgetWidth={widgetSize.width}
+        widgetHeight={widgetSize.height}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
       />
     );
@@ -170,6 +204,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
     startX: number;
     startY: number;
   } | null>(null);
+  const [resizeState, setResizeState] = useState<ResizeState | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
@@ -180,14 +215,19 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   const y = widget.layout?.y ?? 0;
   const width = widget.layout?.w ?? 400;
   const height = widget.layout?.h ?? 500;
+  const resizeConfig = getWidgetResizeConfig(widget);
 
   const xMv = useMotionValue(x);
   const yMv = useMotionValue(y);
+  const widthMv = useMotionValue(width);
+  const heightMv = useMotionValue(height);
 
   useEffect(() => {
     xMv.set(x);
     yMv.set(y);
-  }, [x, y, xMv, yMv]);
+    widthMv.set(width);
+    heightMv.set(height);
+  }, [height, width, x, y, heightMv, widthMv, xMv, yMv]);
 
   useEffect(() => {
     if (!dragState) {
@@ -221,8 +261,8 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       onWidgetMove(widget.id, {
         x: xMv.get(),
         y: yMv.get(),
-        w: widget.layout?.w ?? width,
-        h: widget.layout?.h ?? height,
+        w: widthMv.get(),
+        h: heightMv.get(),
         zIndex: widget.layout?.zIndex ?? 10,
       });
     };
@@ -244,7 +284,121 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeWorkspaceId, dragState, onWidgetMove, widget.id, widget.layout?.h, widget.layout?.w, widget.layout?.zIndex, width, xMv, yMv, height]);
+  }, [activeWorkspaceId, dragState, height, heightMv, onWidgetMove, widget.id, widget.layout?.zIndex, width, widthMv, xMv, yMv]);
+
+  useEffect(() => {
+    if (!resizeState) {
+      return;
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== resizeState.pointerId) {
+        return;
+      }
+
+      const currentZoom = activeWorkspaceId
+        ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+        : DEFAULT_WORKSPACE_ZOOM;
+      const safeZoom = currentZoom > 0 ? currentZoom : 1;
+      const deltaX = (event.clientX - resizeState.startClientX) / safeZoom;
+      const deltaY = (event.clientY - resizeState.startClientY) / safeZoom;
+
+      if (resizeState.handle === 'right') {
+        widthMv.set(clampNumber(
+          resizeState.startWidth + deltaX,
+          resizeConfig.minWidth,
+          resizeConfig.maxWidth,
+        ));
+        return;
+      }
+
+      if (resizeState.handle === 'bottom') {
+        heightMv.set(clampNumber(
+          resizeState.startHeight + deltaY,
+          resizeConfig.minHeight,
+        ));
+        return;
+      }
+
+      const widthScale = (resizeState.startWidth + deltaX) / resizeState.startWidth;
+      const heightScale = (resizeState.startHeight + deltaY) / resizeState.startHeight;
+      const rawScale = Math.max(widthScale, heightScale);
+      const minScale = Math.max(
+        resizeConfig.minWidth / resizeState.startWidth,
+        resizeConfig.minHeight / resizeState.startHeight,
+      );
+      const maxScale = resizeConfig.maxWidth === undefined
+        ? Number.POSITIVE_INFINITY
+        : resizeConfig.maxWidth / resizeState.startWidth;
+      const scale = clampNumber(rawScale, minScale, maxScale);
+
+      widthMv.set(clampNumber(
+        resizeState.startWidth * scale,
+        resizeConfig.minWidth,
+        resizeConfig.maxWidth,
+      ));
+      heightMv.set(clampNumber(
+        resizeState.startHeight * scale,
+        resizeConfig.minHeight,
+      ));
+    };
+
+    const finishResize = (pointerId: number) => {
+      if (pointerId !== resizeState.pointerId) {
+        return;
+      }
+
+      setResizeState(null);
+      if (!onWidgetMove) {
+        return;
+      }
+
+      onWidgetMove(widget.id, {
+        x: xMv.get(),
+        y: yMv.get(),
+        w: widthMv.get(),
+        h: heightMv.get(),
+        zIndex: widget.layout?.zIndex ?? 10,
+      });
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      finishResize(event.pointerId);
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      finishResize(event.pointerId);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [activeWorkspaceId, heightMv, onWidgetMove, resizeConfig.maxWidth, resizeConfig.minHeight, resizeConfig.minWidth, resizeState, widget.id, widget.layout?.zIndex, widthMv, xMv, yMv]);
+
+  const startResize = (handle: ResizeHandle) => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeConfig.canResize) {
+      return;
+    }
+
+    event.stopPropagation();
+    event.preventDefault();
+    setFocusedWidgetId(widget.id);
+    void bringWidgetToFront(widget.id);
+    setResizeState({
+      handle,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startWidth: widthMv.get(),
+      startHeight: heightMv.get(),
+    });
+  };
 
   return (
     <>
@@ -258,8 +412,8 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         }}
         style={{
           position: 'absolute',
-          width,
-          height,
+          width: widthMv,
+          height: heightMv,
           zIndex: widget.layout?.zIndex || 10,
           x: xMv,
           y: yMv,
@@ -287,8 +441,35 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
             });
           }}
         >
-          {renderWidgetContent(widget, onWidgetConfigUpdate, getViewportCenter)}
+          {renderWidgetContent(widget, { width, height }, onWidgetConfigUpdate, getViewportCenter)}
         </WidgetContainer>
+
+        {resizeConfig.canResize ? (
+          <>
+            <div
+              className="absolute bottom-0 right-0 top-0 z-20 w-3 cursor-ew-resize"
+              onPointerDown={startResize('right')}
+              role="presentation"
+            />
+            <div
+              className="absolute bottom-0 left-0 right-0 z-20 h-3 cursor-ns-resize"
+              onPointerDown={startResize('bottom')}
+              role="presentation"
+            />
+            <div
+              className="absolute bottom-0 right-0 z-30 flex h-7 w-7 cursor-nwse-resize items-end justify-end p-1.5"
+              onPointerDown={startResize('corner')}
+              role="presentation"
+            >
+              <div className="grid grid-cols-2 gap-[2px] opacity-55">
+                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
+                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
+                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
+                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
+              </div>
+            </div>
+          </>
+        ) : null}
       </motion.div>
 
       <AlertModal

@@ -81,7 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 2. MAIN ACTION */}
-      <div className="px-4 mb-7">
+      <div className="px-4 mb-5">
         <button
           onClick={onCreateWorkspace}
           className="flex h-10 w-full items-center gap-2.5 rounded-full border px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
@@ -96,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 3. LISTA DE WORKSPACES */}
-      <div className="flex-1 px-3 space-y-1 overflow-y-auto no-scrollbar">
+      <div className="flex-1 px-3 space-y-2 overflow-y-auto no-scrollbar">
         <p className="px-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-2 tracking-[0.14em]">My Spaces</p>
 
         {workspaces.map((ws) => {
@@ -106,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div
               key={ws.id}
               onClick={() => onSelectWorkspace(ws.id)}
-              className="relative flex items-center justify-between rounded-[var(--radius-md)] px-3 py-2.5 cursor-pointer transition-colors duration-200 group"
+              className="relative flex h-10 items-center justify-between rounded-full px-3 cursor-pointer transition-colors duration-200 group"
               style={isActive
                 ? {
                   background: 'var(--accent-color-transparent)',

@@ -115,6 +115,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const taskAutoScrollFrameRef = useRef<number | null>(null);
   const taskAutoScrollLastFrameRef = useRef<number | null>(null);
   const taskAutoScrollExactRef = useRef<number | null>(null);
+  const stepTaskAutoScrollRef = useRef<(timestamp: number) => void>(() => undefined);
   const workspaceScale = useWorkspaceOverlayScale();
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workflowBuilderWidget = useWorkspaceStore((state) => {
@@ -712,8 +713,14 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       return;
     }
 
-    taskAutoScrollFrameRef.current = window.requestAnimationFrame(stepTaskAutoScroll);
+    taskAutoScrollFrameRef.current = window.requestAnimationFrame((nextTimestamp) => {
+      stepTaskAutoScrollRef.current(nextTimestamp);
+    });
   }, [getBoardMaxScrollLeft, getTaskAutoScrollVelocity, stopTaskAutoScroll, syncTaskDragInteraction]);
+
+  useEffect(() => {
+    stepTaskAutoScrollRef.current = stepTaskAutoScroll;
+  }, [stepTaskAutoScroll]);
 
   const ensureTaskAutoScroll = useCallback(() => {
     if (taskAutoScrollFrameRef.current !== null) {
@@ -721,8 +728,10 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     taskAutoScrollLastFrameRef.current = null;
-    taskAutoScrollFrameRef.current = window.requestAnimationFrame(stepTaskAutoScroll);
-  }, [stepTaskAutoScroll]);
+    taskAutoScrollFrameRef.current = window.requestAnimationFrame((timestamp) => {
+      stepTaskAutoScrollRef.current(timestamp);
+    });
+  }, []);
 
   const handleTaskMovePointerDown = useCallback((payload: {
     pointerId: number;

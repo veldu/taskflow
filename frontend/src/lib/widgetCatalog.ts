@@ -8,6 +8,9 @@ export interface WidgetDefinition {
   icon: LucideIcon;
   defaultWidth: number;
   defaultHeight: number;
+  minWidth?: number;
+  minHeight?: number;
+  resizableAxes?: 'none' | 'both';
 }
 
 export const WIDGET_CATALOG: WidgetDefinition[] = [
@@ -17,15 +20,21 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Take quick notes and jot down ideas.',
     icon: FileText,
     defaultWidth: 550,
-    defaultHeight: 620
+    defaultHeight: 620,
+    minWidth: 500,
+    minHeight: 560,
+    resizableAxes: 'both',
   },
   {
     type: 'kanban',
     title: 'Kanban',
     description: 'Organize tasks in flexible status columns.',
     icon: KanbanSquare,
-    defaultWidth: 1100,
-    defaultHeight: 760
+    defaultWidth: 1205,
+    defaultHeight: 760,
+    minWidth: 910,
+    minHeight: 760,
+    resizableAxes: 'both',
   },
   {
     type: 'checklist',
@@ -33,7 +42,10 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Track small task lists with progress and quick completion states.',
     icon: ListChecks,
     defaultWidth: 440,
-    defaultHeight: 580
+    defaultHeight: 580,
+    minWidth: 440,
+    minHeight: 580,
+    resizableAxes: 'both',
   },
   {
     type: 'clock',
@@ -41,7 +53,10 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Small timer widget with current time, countdown, stopwatch and pomodoro modes.',
     icon: Clock3,
     defaultWidth: 360,
-    defaultHeight: 360
+    defaultHeight: 360,
+    minWidth: 360,
+    minHeight: 360,
+    resizableAxes: 'both',
   },
   {
     type: 'task_list',
@@ -49,7 +64,10 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Browse the same tasks in a compact list with quick state changes.',
     icon: Rows3,
     defaultWidth: 620,
-    defaultHeight: 820
+    defaultHeight: 820,
+    minWidth: 620,
+    minHeight: 820,
+    resizableAxes: 'both',
   },
   {
     type: 'tracker',
@@ -57,7 +75,10 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     description: 'Focus on one active task, run a timer and log time quickly.',
     icon: Timer,
     defaultWidth: 360,
-    defaultHeight: 380
+    defaultHeight: 380,
+    minWidth: 360,
+    minHeight: 380,
+    resizableAxes: 'none',
   },
   {
     type: 'calendar',
@@ -66,6 +87,9 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: CalendarRange,
     defaultWidth: 1180,
     defaultHeight: 820,
+    minWidth: 1180,
+    minHeight: 820,
+    resizableAxes: 'none',
   },
   {
     type: 'workflow_builder',
@@ -74,5 +98,8 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     icon: GitBranch,
     defaultWidth: 1280,
     defaultHeight: 920,
+    minWidth: 1280,
+    minHeight: 920,
+    resizableAxes: 'none',
   }
 ];
