@@ -69,18 +69,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       className="
         /* CAMBIO CLAVE: De relative a absolute */
         absolute top-0 left-0 h-full w-64 
-        flex flex-col pt-12 z-[60] select-none
+        flex flex-col pt-[60px] z-[60] select-none
         border-r shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
-      {/* 1. HEADER */}
-      <div className="px-6 py-5 flex items-center justify-between">
-        <h2 className="text-[10px] font-black tracking-[0.18em] text-[var(--text-secondary)] uppercase">
-          TaskFlow
-        </h2>
-      </div>
-
-      {/* 2. MAIN ACTION */}
+      {/* 1. MAIN ACTION */}
       <div className="px-4 mb-5">
         <button
           onClick={onCreateWorkspace}
@@ -219,6 +212,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           );
         })}
+      </div>
+
+      <div className="px-6 py-5">
+        <span className="text-[10px] font-black tracking-[0.18em] text-[var(--text-secondary)] uppercase select-none">
+          TaskFlow
+        </span>
       </div>
 
       <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>
