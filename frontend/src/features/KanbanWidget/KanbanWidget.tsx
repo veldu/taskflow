@@ -520,6 +520,29 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     taskAutoScrollExactRef.current = null;
   }, []);
 
+  const getBoardMaxScrollLeft = useCallback(() => {
+    const container = boardScrollContainerRef.current;
+    if (!container) {
+      return 0;
+    }
+
+    const nativeMaxScrollLeft = Math.max(container.scrollWidth - container.clientWidth, 0);
+    const trackElement = container.querySelector<HTMLElement>('[data-kanban-board-track="true"]');
+    if (!trackElement) {
+      return nativeMaxScrollLeft;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const trackRect = trackElement.getBoundingClientRect();
+    const rightPadding = 32;
+    const trackMaxScrollLeft = Math.max(
+      (trackRect.right - containerRect.left) + container.scrollLeft + rightPadding - container.clientWidth,
+      0,
+    );
+
+    return Math.min(trackMaxScrollLeft, nativeMaxScrollLeft);
+  }, []);
+
   const getTaskAutoScrollVelocity = useCallback((clientX: number) => {
     const container = boardScrollContainerRef.current;
     if (!container) {
@@ -527,7 +550,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     const rect = container.getBoundingClientRect();
-    const maxScrollLeft = Math.max(container.scrollWidth - container.clientWidth, 0);
+    const maxScrollLeft = getBoardMaxScrollLeft();
+
     if (maxScrollLeft <= 0) {
       return 0;
     }
@@ -547,7 +571,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     return 0;
-  }, []);
+  }, [getBoardMaxScrollLeft]);
 
   const resolveTaskDragTarget = useCallback((clientX: number, clientY: number, activeTaskId: string) => {
     const container = boardScrollContainerRef.current;
@@ -662,7 +686,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     const deltaMs = Math.min(timestamp - previousTimestamp, 34);
     taskAutoScrollLastFrameRef.current = timestamp;
 
-    const maxScrollLeft = Math.max(container.scrollWidth - container.clientWidth, 0);
+    const maxScrollLeft = getBoardMaxScrollLeft();
 
     if (taskAutoScrollExactRef.current === null) {
       taskAutoScrollExactRef.current = container.scrollLeft;
@@ -689,7 +713,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     }
 
     taskAutoScrollFrameRef.current = window.requestAnimationFrame(stepTaskAutoScroll);
-  }, [getTaskAutoScrollVelocity, stopTaskAutoScroll, syncTaskDragInteraction]);
+  }, [getBoardMaxScrollLeft, getTaskAutoScrollVelocity, stopTaskAutoScroll, syncTaskDragInteraction]);
 
   const ensureTaskAutoScroll = useCallback(() => {
     if (taskAutoScrollFrameRef.current !== null) {

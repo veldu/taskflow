@@ -6,6 +6,8 @@ import type { TaskTypeEntity } from '../../types/taskType';
 import { KanbanColumn } from './KanbanColumn';
 import { KanbanTaskDragGhost } from './KanbanTask';
 
+const KANBAN_END_SPACER_WIDTH = 120;
+
 interface KanbanBoardProps {
   columns: KanbanColumnData[];
   tasksByColumn: Record<string, KanbanTaskEntity[]>;
@@ -137,7 +139,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         ref={scrollContainerRef}
         className="custom-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1"
       >
-        <div className="flex h-full min-w-max gap-4">
+        <div data-kanban-board-track="true" className="flex h-full min-w-max gap-4">
           {columns.map((column, columnIndex) => (
             <KanbanColumn
               key={column.id}
@@ -168,6 +170,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             type="button"
             onClick={onCreateColumn}
             disabled={!canEditColumns}
+            data-kanban-board-end="true"
             className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)] transition hover:scale-[1.01]"
             style={{
               borderColor: 'var(--surface-border)',
@@ -177,6 +180,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <Plus size={16} />
             {canEditColumns ? 'Add Column' : 'Shared Workflow'}
           </button>
+
+          <div
+            aria-hidden="true"
+            className="h-full shrink-0"
+            style={{ width: KANBAN_END_SPACER_WIDTH, minWidth: KANBAN_END_SPACER_WIDTH }}
+          />
         </div>
 
         {dragGhostStyle && activeDragTask ? (
