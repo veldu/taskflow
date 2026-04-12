@@ -39,6 +39,8 @@ interface KanbanWidgetProps {
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
+const TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD = 84;
+const TASK_DRAG_AUTO_SCROLL_MAX_SPEED = 28;
 
 const getReusableWorkflowCompletionMode = (
   workflow: WorkflowEntity | null,
@@ -110,6 +112,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   const boardConfigRef = useRef(boardConfig);
   const taskDragStateRef = useRef<KanbanTaskInteractionState | null>(null);
   const boardScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const taskAutoScrollFrameRef = useRef<number | null>(null);
+  const taskAutoScrollLastFrameRef = useRef<number | null>(null);
   const workspaceScale = useWorkspaceOverlayScale();
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workflowBuilderWidget = useWorkspaceStore((state) => {
@@ -506,6 +510,43 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     };
   }, [workspaceScale]);
 
+  const stopTaskAutoScroll = useCallback(() => {
+    if (taskAutoScrollFrameRef.current !== null) {
+      window.cancelAnimationFrame(taskAutoScrollFrameRef.current);
+      taskAutoScrollFrameRef.current = null;
+    }
+    taskAutoScrollLastFrameRef.current = null;
+  }, []);
+
+  const getTaskAutoScrollVelocity = useCallback((clientX: number) => {
+    const container = boardScrollContainerRef.current;
+    if (!container) {
+      return 0;
+    }
+
+    const rect = container.getBoundingClientRect();
+    const maxScrollLeft = Math.max(container.scrollWidth - container.clientWidth, 0);
+    if (maxScrollLeft <= 0) {
+      return 0;
+    }
+
+    const distanceToLeft = clientX - rect.left;
+    if (distanceToLeft < TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD && container.scrollLeft > 0) {
+      const intensity = (TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD - Math.max(distanceToLeft, 0))
+        / TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD;
+      return -(TASK_DRAG_AUTO_SCROLL_MAX_SPEED * intensity * intensity);
+    }
+
+    const distanceToRight = rect.right - clientX;
+    if (distanceToRight < TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD && container.scrollLeft < maxScrollLeft) {
+      const intensity = (TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD - Math.max(distanceToRight, 0))
+        / TASK_DRAG_AUTO_SCROLL_EDGE_THRESHOLD;
+      return TASK_DRAG_AUTO_SCROLL_MAX_SPEED * intensity * intensity;
+    }
+
+    return 0;
+  }, []);
+
   const resolveTaskDragTarget = useCallback((clientX: number, clientY: number, activeTaskId: string) => {
     const container = boardScrollContainerRef.current;
     if (!container) {
@@ -563,6 +604,95 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     return { targetColumnId, targetIndex };
   }, []);
 
+  const syncTaskDragInteraction = useCallback((pointerId: number, clientX: number, clientY: number) => {
+    const currentDragState = taskDragStateRef.current;
+    if (!currentDragState || currentDragState.pointerId !== pointerId) {
+      return;
+    }
+
+    const target = resolveTaskDragTarget(clientX, clientY, currentDragState.activeTaskId);
+    const nextTargetColumnId = target?.targetColumnId ?? currentDragState.targetColumnId;
+    const nextTargetIndex = target?.targetIndex ?? currentDragState.targetIndex;
+    const nextDragState = (
+      currentDragState.currentClientX === clientX
+      && currentDragState.currentClientY === clientY
+      && currentDragState.targetColumnId === nextTargetColumnId
+      && currentDragState.targetIndex === nextTargetIndex
+    )
+      ? currentDragState
+      : {
+          ...currentDragState,
+          currentClientX: clientX,
+          currentClientY: clientY,
+          targetColumnId: nextTargetColumnId,
+          targetIndex: nextTargetIndex,
+        };
+
+    taskDragStateRef.current = nextDragState;
+    setTaskDragGhostStyle(computeDragGhostStyle(nextDragState));
+    setTaskDragState((current) => (
+      current
+      && current.pointerId === pointerId
+      && current.currentClientX === nextDragState.currentClientX
+      && current.currentClientY === nextDragState.currentClientY
+      && current.targetColumnId === nextDragState.targetColumnId
+      && current.targetIndex === nextDragState.targetIndex
+        ? current
+        : nextDragState
+    ));
+  }, [computeDragGhostStyle, resolveTaskDragTarget]);
+
+  const stepTaskAutoScroll = useCallback((timestamp: number) => {
+    const currentDragState = taskDragStateRef.current;
+    const container = boardScrollContainerRef.current;
+    if (!currentDragState || !container) {
+      stopTaskAutoScroll();
+      return;
+    }
+
+    const velocity = getTaskAutoScrollVelocity(currentDragState.currentClientX);
+    if (Math.abs(velocity) < 0.01) {
+      stopTaskAutoScroll();
+      return;
+    }
+
+    const previousTimestamp = taskAutoScrollLastFrameRef.current ?? timestamp;
+    const deltaMs = Math.min(timestamp - previousTimestamp, 34);
+    taskAutoScrollLastFrameRef.current = timestamp;
+
+    const maxScrollLeft = Math.max(container.scrollWidth - container.clientWidth, 0);
+    const nextScrollLeft = Math.max(
+      0,
+      Math.min(
+        maxScrollLeft,
+        container.scrollLeft + (velocity * deltaMs / 16),
+      ),
+    );
+
+    if (Math.abs(nextScrollLeft - container.scrollLeft) < 0.01) {
+      stopTaskAutoScroll();
+      return;
+    }
+
+    container.scrollLeft = nextScrollLeft;
+    syncTaskDragInteraction(
+      currentDragState.pointerId,
+      currentDragState.currentClientX,
+      currentDragState.currentClientY,
+    );
+
+    taskAutoScrollFrameRef.current = window.requestAnimationFrame(stepTaskAutoScroll);
+  }, [getTaskAutoScrollVelocity, stopTaskAutoScroll, syncTaskDragInteraction]);
+
+  const ensureTaskAutoScroll = useCallback(() => {
+    if (taskAutoScrollFrameRef.current !== null) {
+      return;
+    }
+
+    taskAutoScrollLastFrameRef.current = null;
+    taskAutoScrollFrameRef.current = window.requestAnimationFrame(stepTaskAutoScroll);
+  }, [stepTaskAutoScroll]);
+
   const handleTaskMovePointerDown = useCallback((payload: {
     pointerId: number;
     taskId: string;
@@ -603,8 +733,11 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     setTaskDragGhostStyle(computeDragGhostStyle(nextDragState));
   }, [clearFeedbackPill, computeDragGhostStyle, kanbanTasks]);
 
+  const activeTaskDragPointerId = taskDragState?.pointerId ?? null;
+
   useEffect(() => {
     if (!taskDragState) {
+      stopTaskAutoScroll();
       return;
     }
 
@@ -615,39 +748,13 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       }
 
       event.preventDefault();
-      const target = resolveTaskDragTarget(event.clientX, event.clientY, currentDragState.activeTaskId);
-      setTaskDragGhostStyle(computeDragGhostStyle({
-        ...currentDragState,
-        currentClientX: event.clientX,
-        currentClientY: event.clientY,
-      }));
-      setTaskDragState((current) => {
-        if (!current || current.pointerId !== event.pointerId) {
-          return current;
-        }
+      syncTaskDragInteraction(event.pointerId, event.clientX, event.clientY);
 
-        const nextTargetColumnId = target?.targetColumnId ?? current.targetColumnId;
-        const nextTargetIndex = target?.targetIndex ?? current.targetIndex;
-        if (
-          current.currentClientX === event.clientX
-          && current.currentClientY === event.clientY
-          && current.targetColumnId === nextTargetColumnId
-          && current.targetIndex === nextTargetIndex
-        ) {
-          return current;
-        }
-
-        const nextDragState = {
-          ...current,
-          currentClientX: event.clientX,
-          currentClientY: event.clientY,
-          targetColumnId: nextTargetColumnId,
-          targetIndex: nextTargetIndex,
-        };
-
-        taskDragStateRef.current = nextDragState;
-        return nextDragState;
-      });
+      if (Math.abs(getTaskAutoScrollVelocity(event.clientX)) >= 0.01) {
+        ensureTaskAutoScroll();
+      } else {
+        stopTaskAutoScroll();
+      }
     };
 
     const finishDrag = (pointerId: number) => {
@@ -656,6 +763,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
         return;
       }
 
+      stopTaskAutoScroll();
       taskDragStateRef.current = null;
       setTaskDragState(null);
       setTaskDragGhostStyle(null);
@@ -682,6 +790,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     const handlePointerCancel = (event: PointerEvent) => {
       const current = taskDragStateRef.current;
       if (current && event.pointerId === current.pointerId) {
+        stopTaskAutoScroll();
         taskDragStateRef.current = null;
         setTaskDragState(null);
         setTaskDragGhostStyle(null);
@@ -693,11 +802,21 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     window.addEventListener('pointercancel', handlePointerCancel);
 
     return () => {
+      stopTaskAutoScroll();
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [computeDragGhostStyle, moveKanbanTask, resolveTaskDragTarget, showFeedbackPill, taskDragState, widgetId]);
+  }, [
+    ensureTaskAutoScroll,
+    getTaskAutoScrollVelocity,
+    moveKanbanTask,
+    showFeedbackPill,
+    stopTaskAutoScroll,
+    syncTaskDragInteraction,
+    activeTaskDragPointerId,
+    widgetId,
+  ]);
 
   const handleColumnDragEnd = ({ active, over }: DragEndEvent) => {
     const activeData = active.data.current;
