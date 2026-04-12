@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Check, Circle, GripVertical, Trash2 } from 'lucide-react';
 import type { ChecklistItem } from '../../types/widget';
@@ -20,6 +20,7 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
   onLabelCommit,
   onDelete,
 }) => {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: `checklist-item-${item.id}`,
     data: {
@@ -43,10 +44,20 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
     setDroppableNodeRef(node);
   }, [setDraggableNodeRef, setDroppableNodeRef]);
 
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      return;
+    }
+
+    textarea.style.height = '0px';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [item.label]);
+
   return (
     <div
       ref={setNodeRef}
-      className="group flex items-center gap-3 rounded-full px-3 py-2.5 transition-colors hover:bg-[var(--accent-color-transparent)]"
+      className="group flex items-start gap-3 rounded-[1.25rem] px-3 py-2.5 transition-colors hover:bg-[var(--accent-color-transparent)]"
       style={{
         transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
         opacity: isDragging ? 0.6 : 1,
@@ -68,7 +79,7 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
         type="button"
         onClick={() => onToggle(item.id)}
         className={[
-          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] hover:text-[var(--text-primary)]',
+          'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] hover:text-[var(--text-primary)]',
         ].join(' ')}
         style={{
           borderColor: item.completed ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.1)',
@@ -79,12 +90,20 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
         {item.completed ? <Check size={14} strokeWidth={2.5} /> : <Circle size={17} />}
       </button>
 
-      <input
+      <textarea
+        ref={textareaRef}
         value={item.label}
+        rows={1}
         onChange={(event) => onLabelChange(item.id, event.target.value)}
         onBlur={(event) => onLabelCommit(item.id, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
         className={[
-          'min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none',
+          'min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-1 text-sm font-semibold leading-5 outline-none',
           item.completed ? 'line-through opacity-60' : 'opacity-100',
         ].join(' ')}
       />
@@ -92,7 +111,7 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
       <button
         type="button"
         onClick={() => onDelete(item.id)}
-        className="rounded-full p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)] group-hover:opacity-100"
+        className="mt-0.5 rounded-full p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)] group-hover:opacity-100"
         aria-label="Delete item"
       >
         <Trash2 size={13} />
