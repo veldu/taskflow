@@ -271,7 +271,6 @@ export const MainLayout = () => {
           <AnimatePresence>
             {error && (
               <ErrorToast
-                isSidebarOpen={appView === 'workspace' && isSidebarOpen}
                 message={error}
                 onDismiss={clearError}
               />
