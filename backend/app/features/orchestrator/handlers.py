@@ -1,17 +1,10 @@
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Widget
-from app.schemas.tools import (
-    ManageKanbanColumnTool,
-    ManageKanbanTaskTool,
-    ManageWidgetTool,
-    RenameWidgetTool,
-    UpdateNoteContentTool,
-)
-from app.services import kanban_service
 from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.support import (
     build_kanban_tags,
@@ -20,6 +13,25 @@ from app.features.orchestrator.support import (
     generate_kanban_column_id,
     get_default_widget_name,
 )
+from app.schemas.tools import (
+    ArchiveWidgetTool,
+    ConfigureCalendarTool,
+    ConfigureChecklistTool,
+    ConfigureClockTool,
+    ConfigureTaskListTool,
+    ControlClockTool,
+    CreateWidgetTool,
+    ManageCalendarEventTool,
+    ManageChecklistItemTool,
+    ManageKanbanColumnTool,
+    ManageTaskTimeTool,
+    ManageTaskTool,
+    RenameWidgetTool,
+    RestoreWidgetTool,
+    TransitionTaskTool,
+    UpdateNoteContentTool,
+)
+from app.services import kanban_service, task_service, temporal_service
 from app.services.widget_lifecycle import archive_widget as archive_widget_record
 
 
@@ -31,6 +43,102 @@ class OrchestratorExecutionContext:
     get_widgets: Callable[[AsyncSession, str, bool], Awaitable[List[Widget]]]
     resolve_target: Callable[[Optional[str], Optional[str], List[Widget]], Widget]
     get_widget_by_id: Callable[[AsyncSession, str, str, Optional[str]], Awaitable[Widget]]
+
+
+def _utcnow() -> datetime:
+    return datetime.utcnow()
+
+
+def _parse_iso_date(value: Optional[str]) -> Optional[date]:
+    if value is None:
+        return None
+    clean_value = value.strip()
+    if not clean_value:
+        return None
+    try:
+        return date.fromisoformat(clean_value)
+    except ValueError as exc:
+        raise SemanticValidationError("La fecha indicada debe seguir el formato YYYY-MM-DD.") from exc
+
+
+def _parse_iso_datetime(value: Optional[str], *, default_now: bool = False) -> Optional[datetime]:
+    if value is None:
+        return _utcnow() if default_now else None
+
+    clean_value = value.strip()
+    if not clean_value:
+        return _utcnow() if default_now else None
+
+    normalized = clean_value.replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise SemanticValidationError("La fecha y hora indicada debe ser un datetime ISO válido.") from exc
+
+    if parsed.tzinfo is not None and parsed.utcoffset() is not None:
+        return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+    return parsed
+
+
+def _require_widget_id(widget_id: Optional[str], widget_type: str) -> str:
+    if not widget_id:
+        raise SemanticValidationError(f"Falta el widget {widget_type} objetivo para esta operación.")
+    return widget_id
+
+
+def _ensure_widget_type(widget: Widget, expected_types: List[str]) -> None:
+    if widget.type not in expected_types:
+        raise SemanticValidationError(
+            f"El widget objetivo no es compatible con esta tool. Tipos válidos: {', '.join(expected_types)}."
+        )
+
+
+def _default_kanban_column_kind(position: int) -> str:
+    if position == 0:
+        return "pending"
+    if position == 1:
+        return "active"
+    if position == 2:
+        return "done"
+    return "pending"
+
+
+def _coerce_checklist_items(raw_items: Any) -> List[Dict[str, Any]]:
+    if not isinstance(raw_items, list):
+        return []
+    items: List[Dict[str, Any]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        item_id = item.get("id")
+        label = item.get("label")
+        completed = item.get("completed")
+        if not isinstance(item_id, str) or not isinstance(label, str):
+            continue
+        items.append({
+            "id": item_id,
+            "label": label,
+            "completed": bool(completed),
+        })
+    return items
+
+
+def serialize_calendar_event(event: Any) -> Dict[str, Any]:
+    return {
+        "id": event.id,
+        "workspace_id": event.workspace_id,
+        "title": event.title,
+        "description": event.description,
+        "starts_at": event.starts_at.isoformat(),
+        "ends_at": event.ends_at.isoformat(),
+        "all_day": event.all_day,
+        "timezone": event.timezone,
+        "color": event.color,
+        "location": event.location,
+        "status": event.status,
+        "created_at": event.created_at.isoformat(),
+        "updated_at": event.updated_at.isoformat(),
+    }
 
 
 def serialize_kanban_task(
@@ -116,80 +224,109 @@ async def serialize_kanban_task_for_client(
 
 
 async def execute_tool(tool: Any, context: OrchestratorExecutionContext) -> List[Dict[str, Any]]:
-    if isinstance(tool, ManageWidgetTool):
-        return await handle_manage_widget(tool, context)
+    if isinstance(tool, CreateWidgetTool):
+        return await handle_create_widget(tool, context)
+    if isinstance(tool, ArchiveWidgetTool):
+        return await handle_archive_widget(tool, context)
+    if isinstance(tool, RestoreWidgetTool):
+        return await handle_restore_widget(tool, context)
     if isinstance(tool, RenameWidgetTool):
         return await handle_rename_widget(tool, context)
     if isinstance(tool, UpdateNoteContentTool):
         return await handle_note_update(tool, context)
+    if isinstance(tool, ManageChecklistItemTool):
+        return await handle_checklist_item(tool, context)
+    if isinstance(tool, ConfigureChecklistTool):
+        return await handle_checklist_config(tool, context)
+    if isinstance(tool, ConfigureClockTool):
+        return await handle_clock_config(tool, context)
+    if isinstance(tool, ControlClockTool):
+        return await handle_clock_control(tool, context)
     if isinstance(tool, ManageKanbanColumnTool):
         return await handle_kanban_column(tool, context)
-    if isinstance(tool, ManageKanbanTaskTool):
-        return await handle_kanban_task(tool, context)
+    if isinstance(tool, ManageTaskTool):
+        return await handle_task(tool, context)
+    if isinstance(tool, TransitionTaskTool):
+        return await handle_task_transition(tool, context)
+    if isinstance(tool, ConfigureTaskListTool):
+        return await handle_task_list_config(tool, context)
+    if isinstance(tool, ManageCalendarEventTool):
+        return await handle_calendar_event(tool, context)
+    if isinstance(tool, ConfigureCalendarTool):
+        return await handle_calendar_config(tool, context)
+    if isinstance(tool, ManageTaskTimeTool):
+        return await handle_task_time(tool, context)
     return []
 
 
-async def handle_manage_widget(
-    tool: ManageWidgetTool,
+async def handle_create_widget(
+    tool: CreateWidgetTool,
     context: OrchestratorExecutionContext,
 ) -> List[Dict[str, Any]]:
     session = context.session
+    layout = build_widget_layout(tool.widget_type, context.viewport_center)
+    widget_config = build_widget_config(tool.widget_type, tool.initial_content)
+    default_name = get_default_widget_name(tool.widget_type)
+    new_widget = Widget(
+        name=tool.widget_name or default_name,
+        type=tool.widget_type,
+        workspace_id=context.workspace_id,
+        config=widget_config,
+        layout=layout,
+    )
+    session.add(new_widget)
+    await session.commit()
+    if tool.widget_type == "kanban":
+        await kanban_service.sync_board_workflow(session, new_widget, commit=True)
+    await session.refresh(new_widget)
+    return [
+        {
+            "operation": "CREATE",
+            "widget_id": str(new_widget.id),
+            "patch": {
+                "type": tool.widget_type,
+                "title": new_widget.name,
+                "config": new_widget.config,
+                "content": tool.initial_content or "",
+                "layout": new_widget.layout,
+            },
+        }
+    ]
 
-    if tool.action == "create":
-        layout = build_widget_layout(tool.widget_type, context.viewport_center)
-        widget_config = build_widget_config(tool.widget_type, tool.initial_content)
-        default_name = get_default_widget_name(tool.widget_type)
-        new_widget = Widget(
-            name=tool.widget_name or default_name,
-            type=tool.widget_type,
-            workspace_id=context.workspace_id,
-            config=widget_config,
-            layout=layout,
-        )
-        session.add(new_widget)
-        await session.commit()
-        if tool.widget_type == "kanban":
-            await kanban_service.sync_board_workflow(session, new_widget, commit=True)
-        await session.refresh(new_widget)
+
+async def handle_archive_widget(
+    tool: ArchiveWidgetTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widgets = await context.get_widgets(context.session, context.workspace_id, False)
+    if tool.apply_to_all:
+        for widget in widgets:
+            if widget.type == tool.widget_type:
+                await archive_widget_record(widget, context.session)
         return [
             {
-                "operation": "CREATE",
-                "widget_id": str(new_widget.id),
-                "patch": {
-                    "type": tool.widget_type,
-                    "title": new_widget.name,
-                    "config": new_widget.config,
-                    "content": tool.initial_content or "",
-                    "layout": new_widget.layout,
-                },
+                "operation": "BULK_ARCHIVE",
+                "widget_id": "",
+                "patch": {"type": tool.widget_type},
             }
         ]
 
-    if tool.action == "archive":
-        widgets = await context.get_widgets(session, context.workspace_id, False)
-        if tool.apply_to_all:
-            for widget in widgets:
-                if widget.type == tool.widget_type:
-                    await archive_widget_record(widget, session)
-            return [
-                {
-                    "operation": "BULK_ARCHIVE",
-                    "widget_id": "",
-                    "patch": {"type": tool.widget_type},
-                }
-            ]
+    widget = context.resolve_target(getattr(tool, "widget_id", None), tool.widget_name, widgets)
+    widget = await archive_widget_record(widget, context.session)
+    return [{"operation": "ARCHIVE", "widget_id": str(widget.id), "patch": {}}]
 
-        widget = context.resolve_target(getattr(tool, "widget_id", None), tool.widget_name, widgets)
-        widget = await archive_widget_record(widget, session)
-        return [{"operation": "ARCHIVE", "widget_id": str(widget.id), "patch": {}}]
 
-    archived = await context.get_widgets(session, context.workspace_id, True)
+async def handle_restore_widget(
+    tool: RestoreWidgetTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    archived = await context.get_widgets(context.session, context.workspace_id, True)
     if tool.apply_to_all:
         for widget in archived:
             if widget.type == tool.widget_type:
                 widget.is_archived = False
-                session.add(widget)
-        await session.commit()
+                context.session.add(widget)
+        await context.session.commit()
         return [
             {
                 "operation": "BULK_RESTORE",
@@ -212,9 +349,9 @@ async def handle_manage_widget(
         widget = archived[0]
 
     widget.is_archived = False
-    session.add(widget)
-    await session.commit()
-    await session.refresh(widget)
+    context.session.add(widget)
+    await context.session.commit()
+    await context.session.refresh(widget)
     return [
         {
             "operation": "RESTORE",
@@ -277,12 +414,208 @@ async def handle_note_update(
     ]
 
 
+async def handle_checklist_item(
+    tool: ManageChecklistItemTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "checklist"),
+        "checklist",
+    )
+    new_config = dict(widget.config)
+    items = _coerce_checklist_items(new_config.get("items"))
+
+    if tool.action == "create":
+        if not tool.label or not tool.label.strip():
+            raise SemanticValidationError("Para crear un item de checklist hace falta un texto.")
+        items.append(
+            {
+                "id": generate_kanban_column_id(),
+                "label": tool.label.strip(),
+                "completed": False,
+            }
+        )
+    else:
+        item_index = next((index for index, item in enumerate(items) if item["id"] == tool.item_id), -1)
+        if item_index < 0:
+            raise SemanticValidationError("El item de checklist indicado no existe.")
+        if tool.action == "edit":
+            if not tool.label or not tool.label.strip():
+                raise SemanticValidationError("Para editar un item de checklist hace falta un texto.")
+            items[item_index]["label"] = tool.label.strip()
+        elif tool.action == "delete":
+            items.pop(item_index)
+        elif tool.action == "toggle":
+            next_completed = tool.completed if tool.completed is not None else (not items[item_index]["completed"])
+            items[item_index]["completed"] = bool(next_completed)
+        else:
+            if tool.target_index is None:
+                raise SemanticValidationError("Para reordenar un item de checklist hace falta `target_index`.")
+            moved_item = items.pop(item_index)
+            bounded_index = max(0, min(tool.target_index, len(items)))
+            items.insert(bounded_index, moved_item)
+
+    new_config["items"] = items
+    if "showTodayTasks" not in new_config:
+        new_config["showTodayTasks"] = False
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_checklist_config(
+    tool: ConfigureChecklistTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "checklist"),
+        "checklist",
+    )
+    new_config = dict(widget.config)
+    new_config["showTodayTasks"] = tool.show_today_tasks
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_clock_config(
+    tool: ConfigureClockTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "clock"),
+        "clock",
+    )
+    new_config = dict(widget.config)
+
+    if tool.mode is not None:
+        new_config["mode"] = tool.mode
+        new_config["countdownRunning"] = False
+        new_config["countdownTargetAt"] = None
+        new_config["stopwatchRunning"] = False
+        new_config["stopwatchStartedAt"] = None
+        new_config["pomodoroRunning"] = False
+        new_config["pomodoroTargetAt"] = None
+        if tool.mode == "pomodoro":
+            new_config["pomodoroPhase"] = "focus"
+
+    if tool.countdown_duration_minutes is not None:
+        new_config["countdownDurationMs"] = tool.countdown_duration_minutes * 60 * 1000
+        new_config["countdownRunning"] = False
+        new_config["countdownTargetAt"] = None
+
+    if tool.pomodoro_focus_minutes is not None:
+        new_config["pomodoroFocusMinutes"] = tool.pomodoro_focus_minutes
+        new_config["pomodoroRunning"] = False
+        new_config["pomodoroTargetAt"] = None
+        new_config["pomodoroPhase"] = "focus"
+
+    if tool.pomodoro_break_minutes is not None:
+        new_config["pomodoroBreakMinutes"] = tool.pomodoro_break_minutes
+        new_config["pomodoroRunning"] = False
+        new_config["pomodoroTargetAt"] = None
+        new_config["pomodoroPhase"] = "focus"
+
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_clock_control(
+    tool: ControlClockTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "clock"),
+        "clock",
+    )
+    new_config = dict(widget.config)
+    now = _utcnow()
+    mode = new_config.get("mode", "current_time")
+
+    if mode == "current_time":
+        raise SemanticValidationError("El modo current_time no admite start, pause o reset.")
+
+    if mode == "countdown":
+        remaining_ms = int(new_config.get("countdownDurationMs", 0) or 0)
+        target_at = new_config.get("countdownTargetAt")
+        if new_config.get("countdownRunning") and isinstance(target_at, str):
+            try:
+                remaining_ms = max(0, int((_parse_iso_datetime(target_at) - now).total_seconds() * 1000))
+            except Exception:
+                remaining_ms = int(new_config.get("countdownDurationMs", 0) or 0)
+        if tool.action == "start":
+            new_config["countdownRunning"] = True
+            new_config["countdownTargetAt"] = (now + timedelta(milliseconds=remaining_ms)).isoformat()
+        elif tool.action == "pause":
+            new_config["countdownRunning"] = False
+            new_config["countdownTargetAt"] = None
+            new_config["countdownDurationMs"] = remaining_ms
+        else:
+            new_config["countdownRunning"] = False
+            new_config["countdownTargetAt"] = None
+    elif mode == "stopwatch":
+        started_at = _parse_iso_datetime(new_config.get("stopwatchStartedAt")) if new_config.get("stopwatchStartedAt") else None
+        elapsed_ms = int(new_config.get("stopwatchElapsedMs", 0) or 0)
+        if new_config.get("stopwatchRunning") and started_at is not None:
+            elapsed_ms += max(0, int((now - started_at).total_seconds() * 1000))
+        if tool.action == "start":
+            new_config["stopwatchRunning"] = True
+            new_config["stopwatchStartedAt"] = now.isoformat()
+            new_config["stopwatchElapsedMs"] = elapsed_ms
+        elif tool.action == "pause":
+            new_config["stopwatchRunning"] = False
+            new_config["stopwatchStartedAt"] = None
+            new_config["stopwatchElapsedMs"] = elapsed_ms
+        else:
+            new_config["stopwatchRunning"] = False
+            new_config["stopwatchStartedAt"] = None
+            new_config["stopwatchElapsedMs"] = 0
+    else:
+        phase = new_config.get("pomodoroPhase", "focus")
+        duration_minutes = int(
+            new_config.get("pomodoroFocusMinutes", 25)
+            if phase == "focus"
+            else new_config.get("pomodoroBreakMinutes", 5)
+        )
+        if tool.action == "start":
+            new_config["pomodoroRunning"] = True
+            new_config["pomodoroTargetAt"] = (now + timedelta(minutes=duration_minutes)).isoformat()
+        elif tool.action == "pause":
+            new_config["pomodoroRunning"] = False
+            new_config["pomodoroTargetAt"] = None
+        else:
+            new_config["pomodoroRunning"] = False
+            new_config["pomodoroTargetAt"] = None
+            new_config["pomodoroPhase"] = "focus"
+            new_config["pomodoroCompletedCycles"] = 0
+
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
 async def handle_kanban_column(
     tool: ManageKanbanColumnTool,
     context: OrchestratorExecutionContext,
 ) -> List[Dict[str, Any]]:
     widget = await context.get_widget_by_id(
-        context.session, context.workspace_id, tool.widget_id, "kanban"
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "kanban"),
+        "kanban",
     )
     kanban_config = kanban_service.normalize_board_config(widget.config)
     columns = kanban_config["columns"]
@@ -292,20 +625,21 @@ async def handle_kanban_column(
         if not tool.title or not tool.title.strip():
             raise SemanticValidationError("Para crear una columna kanban se requiere un título.")
         column_id = generate_kanban_column_id()
+        insert_at = len(column_order) if tool.position is None else max(0, min(tool.position, len(column_order)))
         columns[column_id] = {
             "id": column_id,
             "title": tool.title.strip(),
             "color": "#94a3b8",
-            "kind": "pending",
+            "kind": _default_kanban_column_kind(insert_at),
         }
-        column_order.append(column_id)
+        column_order.insert(insert_at, column_id)
     elif tool.action == "rename":
         if not tool.column_id or tool.column_id not in columns:
             raise SemanticValidationError("La columna kanban objetivo no existe para renombrar.")
         if not tool.title or not tool.title.strip():
             raise SemanticValidationError("Para renombrar una columna kanban se requiere un título.")
         columns[tool.column_id]["title"] = tool.title.strip()
-    elif tool.action == "delete":
+    else:
         if not tool.column_id or tool.column_id not in columns:
             raise SemanticValidationError("La columna kanban objetivo no existe para borrar.")
         await kanban_service.assert_column_can_be_deleted(context.session, str(widget.id), tool.column_id)
@@ -321,40 +655,61 @@ async def handle_kanban_column(
     await kanban_service.sync_board_workflow(context.session, widget)
     await context.session.commit()
     await context.session.refresh(widget)
-
-    return [
-        {
-            "operation": "UPDATE",
-            "widget_id": str(widget.id),
-            "patch": {"config": widget.config},
-        }
-    ]
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
 
 
-async def handle_kanban_task(
-    tool: ManageKanbanTaskTool,
+async def _resolve_task_context_widget(
+    context: OrchestratorExecutionContext,
+    widget_id: Optional[str],
+) -> Widget:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(widget_id, "de contexto"),
+        None,
+    )
+    _ensure_widget_type(widget, ["kanban", "task_list"])
+    return widget
+
+
+async def handle_task(
+    tool: ManageTaskTool,
     context: OrchestratorExecutionContext,
 ) -> List[Dict[str, Any]]:
-    widget = await context.get_widget_by_id(
-        context.session, context.workspace_id, tool.widget_id, "kanban"
-    )
-    kanban_config = kanban_service.normalize_board_config(widget.config)
+    widget = await _resolve_task_context_widget(context, tool.widget_id)
     tags = build_kanban_tags(tool.tags)
+    due_date = _parse_iso_date(tool.due_date)
 
     if tool.action == "create":
-        target_column_id = tool.target_column_id or (
-            kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None
-        )
-        if not target_column_id or target_column_id not in kanban_config["columns"]:
-            raise SemanticValidationError("No se pudo resolver la columna destino para crear la tarea.")
-        task = await kanban_service.create_task(
-            session=context.session,
-            board_widget_id=str(widget.id),
-            column_id=target_column_id,
-            title=tool.title or "Nueva tarea",
-            description=tool.description or "",
-            tags=tags,
-        )
+        if widget.type == "kanban":
+            kanban_config = kanban_service.normalize_board_config(widget.config)
+            target_column_id = kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None
+            if not target_column_id or target_column_id not in kanban_config["columns"]:
+                raise SemanticValidationError("No se pudo resolver la columna destino para crear la tarea.")
+            task = await kanban_service.create_task(
+                session=context.session,
+                board_widget_id=str(widget.id),
+                column_id=target_column_id,
+                title=tool.title or "Nueva tarea",
+                description=tool.description or "",
+                tags=tags,
+            )
+        else:
+            filters = widget.config.get("filters", {}) if isinstance(widget.config, dict) else {}
+            workflow_ids = filters.get("workflowIds") if isinstance(filters.get("workflowIds"), list) else []
+            task_type_ids = filters.get("taskTypeIds") if isinstance(filters.get("taskTypeIds"), list) else []
+            initiative_ids = filters.get("initiativeIds") if isinstance(filters.get("initiativeIds"), list) else []
+            task = await task_service.create_task(
+                context.session,
+                context.workspace_id,
+                title=tool.title or "Nueva tarea",
+                description=tool.description or "",
+                due_date=due_date,
+                tags=tags,
+                workflow_id=workflow_ids[0] if len(workflow_ids) == 1 else None,
+                task_type_id=task_type_ids[0] if len(task_type_ids) == 1 else None,
+                initiative_id=initiative_ids[0] if len(initiative_ids) == 1 else None,
+            )
         return [
             {
                 "operation": "KANBAN_TASK_CREATED",
@@ -363,14 +718,17 @@ async def handle_kanban_task(
             }
         ]
 
-    if tool.action == "edit":
-        if not tool.task_id:
-            raise SemanticValidationError("La tarea kanban objetivo no existe para editar.")
-        task = await kanban_service.update_task(
-            session=context.session,
-            task_id=tool.task_id,
+    if not tool.task_id:
+        raise SemanticValidationError("La tarea objetivo no existe para esta operación.")
+
+    if tool.action == "update":
+        task = await task_service.update_task(
+            context.session,
+            tool.task_id,
             title=tool.title,
             description=tool.description,
+            due_date=None if tool.due_date_clear else due_date,
+            due_date_provided=tool.due_date is not None or tool.due_date_clear,
             tags=tags,
         )
         return [
@@ -381,32 +739,278 @@ async def handle_kanban_task(
             }
         ]
 
-    if tool.action == "move":
-        if not tool.task_id:
-            raise SemanticValidationError("La tarea kanban objetivo no existe para mover.")
-        if not tool.target_column_id or tool.target_column_id not in kanban_config["columns"]:
-            raise SemanticValidationError("La columna destino de la tarea kanban no existe.")
-        task = await kanban_service.move_task(
-            session=context.session,
-            task_id=tool.task_id,
-            target_column_id=tool.target_column_id,
-            target_index=10_000,
-        )
-        return [
-            {
-                "operation": "KANBAN_TASK_MOVED",
-                "widget_id": str(widget.id),
-                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
-            }
-        ]
-
-    if not tool.task_id:
-        raise SemanticValidationError("La tarea kanban objetivo no existe para borrar.")
     await kanban_service.delete_task(context.session, tool.task_id)
     return [
         {
             "operation": "KANBAN_TASK_DELETED",
             "widget_id": str(widget.id),
             "patch": {"task_id": tool.task_id},
+        }
+    ]
+
+
+async def handle_task_transition(
+    tool: TransitionTaskTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_task_context_widget(context, tool.widget_id)
+    if widget.type == "kanban":
+        kanban_config = kanban_service.normalize_board_config(widget.config)
+        if tool.target_state_id not in kanban_config["columns"]:
+            raise SemanticValidationError("La columna destino de la tarea no existe en el kanban enfocado.")
+
+    task = await task_service.update_task(
+        context.session,
+        tool.task_id,
+        current_state_id=tool.target_state_id,
+    )
+    return [
+        {
+            "operation": "KANBAN_TASK_MOVED",
+            "widget_id": str(widget.id),
+            "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
+        }
+    ]
+
+
+async def handle_task_list_config(
+    tool: ConfigureTaskListTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "task_list"),
+        "task_list",
+    )
+    new_config = dict(widget.config)
+    filters = dict(new_config.get("filters", {}))
+
+    if tool.sort is not None:
+        new_config["sort"] = tool.sort
+    if tool.workflow_ids is not None:
+        filters["workflowIds"] = tool.workflow_ids
+    if tool.task_type_ids is not None:
+        filters["taskTypeIds"] = tool.task_type_ids
+    if tool.initiative_ids is not None:
+        filters["initiativeIds"] = tool.initiative_ids
+    if tool.state_types is not None:
+        filters["stateTypes"] = tool.state_types
+    if tool.state_id is not None:
+        filters["stateId"] = tool.state_id
+    if tool.clear_state_id:
+        filters["stateId"] = None
+    if tool.tag_ids is not None:
+        filters["tagIds"] = tool.tag_ids
+    if tool.completion is not None:
+        filters["completion"] = tool.completion
+    if tool.date is not None:
+        filters["date"] = tool.date
+
+    new_config["filters"] = filters
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_calendar_event(
+    tool: ManageCalendarEventTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "calendar"),
+        "calendar",
+    )
+
+    if tool.action == "create":
+        starts_at = _parse_iso_datetime(tool.starts_at, default_now=True)
+        ends_at = _parse_iso_datetime(tool.ends_at)
+        if ends_at is None:
+            ends_at = starts_at + timedelta(hours=1)
+        event = await temporal_service.create_event(
+            context.session,
+            context.workspace_id,
+            title=tool.title or "New event",
+            description=tool.description or "",
+            starts_at=starts_at,
+            ends_at=ends_at,
+            all_day=bool(tool.all_day),
+            timezone=tool.timezone or "UTC",
+            color=tool.color,
+            location=tool.location,
+            status=tool.status or "confirmed",
+        )
+        return [
+            {
+                "operation": "CALENDAR_EVENT_CREATED",
+                "widget_id": str(widget.id),
+                "patch": {"event": serialize_calendar_event(event)},
+            }
+        ]
+
+    if not tool.event_id:
+        raise SemanticValidationError("El evento objetivo no existe para esta operación.")
+
+    if tool.action == "update":
+        event = await temporal_service.update_event(
+            context.session,
+            tool.event_id,
+            title=tool.title,
+            description=tool.description,
+            starts_at=_parse_iso_datetime(tool.starts_at) if tool.starts_at is not None else None,
+            ends_at=_parse_iso_datetime(tool.ends_at) if tool.ends_at is not None else None,
+            all_day=tool.all_day,
+            timezone=tool.timezone,
+            color=tool.color,
+            location=tool.location,
+            status=tool.status,
+        )
+        return [
+            {
+                "operation": "CALENDAR_EVENT_UPDATED",
+                "widget_id": str(widget.id),
+                "patch": {"event": serialize_calendar_event(event)},
+            }
+        ]
+
+    await temporal_service.delete_event(context.session, tool.event_id)
+    return [
+        {
+            "operation": "CALENDAR_EVENT_DELETED",
+            "widget_id": str(widget.id),
+            "patch": {"event_id": tool.event_id},
+        }
+    ]
+
+
+async def handle_calendar_config(
+    tool: ConfigureCalendarTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "calendar"),
+        "calendar",
+    )
+    new_config = dict(widget.config)
+    filters = dict(new_config.get("filters", {}))
+
+    if tool.view is not None:
+        new_config["view"] = "three_day" if tool.view == "day" else tool.view
+    if tool.focus_date is not None:
+        new_config["focusDate"] = tool.focus_date
+    if tool.clear_focus_date:
+        new_config["focusDate"] = None
+    if tool.visible_layers is not None:
+        new_config["visibleLayers"] = tool.visible_layers
+    if tool.workflow_ids is not None:
+        filters["workflowIds"] = tool.workflow_ids
+    if tool.task_type_ids is not None:
+        filters["taskTypeIds"] = tool.task_type_ids
+    if tool.initiative_ids is not None:
+        filters["initiativeIds"] = tool.initiative_ids
+    if tool.include_completed_tasks is not None:
+        filters["includeCompletedTasks"] = tool.include_completed_tasks
+    if tool.show_weekends is not None:
+        new_config["showWeekends"] = tool.show_weekends
+
+    new_config["filters"] = filters
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_task_time(
+    tool: ManageTaskTimeTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "de tiempo"),
+        None,
+    )
+    _ensure_widget_type(widget, ["tracker", "calendar"])
+
+    if tool.action in {"start", "switch"}:
+        if not tool.task_id:
+            raise SemanticValidationError("Hace falta una tarea para iniciar o cambiar el tracking.")
+        entry = await temporal_service.create_time_entry(
+            context.session,
+            context.workspace_id,
+            tool.task_id,
+            started_at=_parse_iso_datetime(tool.started_at, default_now=True),
+            ended_at=None,
+            source="tracker",
+            notes=tool.notes or "",
+            metadata={"origin_widget_type": widget.type},
+        )
+        return [
+            {
+                "operation": "TIME_ENTRY_SYNCED",
+                "widget_id": str(widget.id),
+                "patch": {
+                    "entry": await temporal_service.serialize_time_entry(context.session, entry),
+                    "active_time_entry": await temporal_service.serialize_time_entry(context.session, entry),
+                },
+            }
+        ]
+
+    if tool.action == "log_manual":
+        if not tool.task_id:
+            raise SemanticValidationError("Hace falta una tarea para registrar tiempo manual.")
+        started_at = _parse_iso_datetime(tool.started_at, default_now=True)
+        ended_at = _parse_iso_datetime(tool.ended_at)
+        if ended_at is None:
+            raise SemanticValidationError("Para registrar tiempo manual hace falta `ended_at`.")
+        entry = await temporal_service.create_time_entry(
+            context.session,
+            context.workspace_id,
+            tool.task_id,
+            started_at=started_at,
+            ended_at=ended_at,
+            source="manual",
+            notes=tool.notes or "",
+            metadata={"origin_widget_type": widget.type},
+        )
+        return [
+            {
+                "operation": "TIME_ENTRY_SYNCED",
+                "widget_id": str(widget.id),
+                "patch": {
+                    "entry": await temporal_service.serialize_time_entry(context.session, entry),
+                    "active_time_entry": None,
+                },
+            }
+        ]
+
+    target_entry = None
+    if tool.entry_id:
+        target_entry = await temporal_service.get_time_entry_or_raise(context.session, tool.entry_id)
+    else:
+        target_entry = await temporal_service.get_active_time_entry_for_workspace(context.session, context.workspace_id)
+
+    if target_entry is None:
+        raise SemanticValidationError("No hay una entrada de tiempo activa para detener.")
+
+    entry = await temporal_service.update_time_entry(
+        context.session,
+        target_entry.id,
+        ended_at=_parse_iso_datetime(tool.ended_at, default_now=True),
+        ended_at_provided=True,
+    )
+    return [
+        {
+            "operation": "TIME_ENTRY_SYNCED",
+            "widget_id": str(widget.id),
+            "patch": {
+                "entry": await temporal_service.serialize_time_entry(context.session, entry),
+                "active_time_entry": None,
+            },
         }
     ]

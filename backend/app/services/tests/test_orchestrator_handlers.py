@@ -3,7 +3,14 @@ from datetime import datetime
 import pytest
 
 from app.db.models import Widget
-from app.schemas.tools import ManageKanbanTaskTool, ManageWidgetTool, UpdateNoteContentTool
+from app.schemas.tools import (
+    ConfigureChecklistTool,
+    CreateWidgetTool,
+    ManageChecklistItemTool,
+    ManageKanbanColumnTool,
+    ManageTaskTool,
+    UpdateNoteContentTool,
+)
 from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
     execute_tool,
@@ -53,9 +60,8 @@ def _build_context(session, *, widgets=None):
 async def test_execute_tool_handles_widget_create():
     session = _FakeSession()
     context = _build_context(session)
-    tool = ManageWidgetTool(
-        tool_name="ManageWidgetTool",
-        action="create",
+    tool = CreateWidgetTool(
+        tool_name="CreateWidgetTool",
         widget_type="notes",
         widget_name="Daily Notes",
         initial_content="<p>hola</p>",
@@ -66,7 +72,7 @@ async def test_execute_tool_handles_widget_create():
     assert len(mutations) == 1
     assert mutations[0]["operation"] == "CREATE"
     assert mutations[0]["patch"]["title"] == "Daily Notes"
-    assert mutations[0]["patch"]["layout"] == {"x": 325.0, "y": 200.0, "w": 550, "h": 600, "zIndex": 100}
+    assert mutations[0]["patch"]["layout"] == {"x": 325.0, "y": 190.0, "w": 550, "h": 620, "zIndex": 100}
     assert session.commits == 1
     assert len(session.added) == 1
 
@@ -155,8 +161,8 @@ async def test_execute_tool_handles_kanban_task_create_with_canonical_task_paylo
         layout={},
     )
     context = _build_context(session, widgets=[widget])
-    tool = ManageKanbanTaskTool(
-        tool_name="ManageKanbanTaskTool",
+    tool = ManageTaskTool(
+        tool_name="ManageTaskTool",
         action="create",
         widget_id="board-1",
         title="Ship it",
@@ -253,3 +259,101 @@ async def test_execute_tool_handles_kanban_task_create_with_canonical_task_paylo
             },
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_handles_checklist_item_create():
+    session = _FakeSession()
+    widget = Widget(
+        id="check-1",
+        workspace_id="ws-1",
+        type="checklist",
+        name="Checklist",
+        config={"version": 1, "items": [], "showTodayTasks": False},
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+    tool = ManageChecklistItemTool(
+        tool_name="ManageChecklistItemTool",
+        widget_id="check-1",
+        action="create",
+        label="Ship docs",
+    )
+
+    mutations = await execute_tool(tool, context)
+
+    assert mutations[0]["operation"] == "UPDATE"
+    assert mutations[0]["patch"]["config"]["items"][0]["label"] == "Ship docs"
+    assert mutations[0]["patch"]["config"]["showTodayTasks"] is False
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_handles_checklist_config_toggle():
+    session = _FakeSession()
+    widget = Widget(
+        id="check-1",
+        workspace_id="ws-1",
+        type="checklist",
+        name="Checklist",
+        config={"version": 1, "items": [], "showTodayTasks": False},
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+    tool = ConfigureChecklistTool(
+        tool_name="ConfigureChecklistTool",
+        widget_id="check-1",
+        show_today_tasks=True,
+    )
+
+    mutations = await execute_tool(tool, context)
+
+    assert mutations == [
+        {
+            "operation": "UPDATE",
+            "widget_id": "check-1",
+            "patch": {
+                "config": {"version": 1, "items": [], "showTodayTasks": True},
+            },
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_handles_kanban_column_create_at_requested_position(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeSession()
+    widget = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "columnOrder": ["todo", "done"],
+            "columns": {
+                "todo": {"id": "todo", "title": "Todo", "color": "#64748b", "kind": "pending"},
+                "done": {"id": "done", "title": "Done", "color": "#22c55e", "kind": "done"},
+            },
+            "tagCatalog": [],
+        },
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+    tool = ManageKanbanColumnTool(
+        tool_name="ManageKanbanColumnTool",
+        widget_id="board-1",
+        action="create",
+        title="In Review",
+        position=1,
+    )
+
+    async def _noop_sync_board_workflow(_session, _widget, commit=False):
+        return _widget.config
+
+    monkeypatch.setattr("app.features.orchestrator.handlers.kanban_service.sync_board_workflow", _noop_sync_board_workflow)
+
+    mutations = await execute_tool(tool, context)
+
+    assert mutations[0]["operation"] == "UPDATE"
+    assert widget.config["columnOrder"][0] == "todo"
+    assert widget.config["columnOrder"][2] == "done"
+    inserted_column_id = widget.config["columnOrder"][1]
+    assert widget.config["columns"][inserted_column_id]["title"] == "In Review"

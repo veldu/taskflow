@@ -77,8 +77,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - La creación desde `TaskList` abre el modal de edición en modo creación con un draft local; no depende del quick create embebido anterior.
 - Si la vista está filtrada o enfocada a una sola épica, la creación debe heredar esa épica por defecto.
 - Los kanban simples (`workflowId == null`) pueden aparecer como destinos explícitos de creación desde `TaskList`, usando su workflow implícito (`board.id`).
-- Está en frontend y catálogo, pero no aparece en `ManageWidgetTool.widget_type` actual
-- No asumir soporte IA para crear/manipular este widget hasta alinear schema, handlers y consumidores
+- Ya existe en frontend, catálogo y spotlight contextual
+- Las acciones de tarea asociadas deben tratarse como dominio compartido con `kanban`, no como CRUD paralelo
 - Resize manual permitido en ancho y alto.
   El tamaño mínimo coincide con el actual; al variar el ancho debe comprimirse sobre todo la barra de búsqueda y el título de las tarjetas, no rehacer el layout interno entero.
 

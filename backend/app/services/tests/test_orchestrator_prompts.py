@@ -21,6 +21,9 @@ def test_build_system_prompt_includes_temporal_context_rules():
     prompt = build_system_prompt(
         {"title": "tools"},
         widgets=[],
+        tool_context="global",
+        global_tool_names=["CreateWidgetTool"],
+        contextual_tool_names=[],
         temporal_context={
             "timezone": "Europe/Madrid",
             "local_date": "2026-04-12",
@@ -34,3 +37,4 @@ def test_build_system_prompt_includes_temporal_context_rules():
     assert "CURRENT USER TEMPORAL CONTEXT" in prompt
     assert "Europe/Madrid" in prompt
     assert "Interpret temporal expressions" in prompt
+    assert "GLOBAL TOOLS ALWAYS AVAILABLE" in prompt

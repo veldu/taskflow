@@ -4,6 +4,7 @@ import {
   removeWidgetFromWorkspaces,
   updateWidgetInWorkspaces,
 } from './workspaceDomainHelpers';
+import { useCalendarStore } from './useCalendarStore';
 import { useTaskStore } from './useTaskStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
@@ -98,6 +99,27 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: AIO
       return;
     }
     useTaskStore.getState().removeTaskFromWorkspace(activeId, taskId);
+    return;
+  }
+
+  if (
+    operation === 'CALENDAR_EVENT_CREATED'
+    || operation === 'CALENDAR_EVENT_UPDATED'
+    || operation === 'CALENDAR_EVENT_DELETED'
+  ) {
+    useCalendarStore.getState().invalidateWorkspaceCalendar(activeId);
+    return;
+  }
+
+  if (operation === 'TIME_ENTRY_SYNCED') {
+    useCalendarStore.getState().invalidateWorkspaceCalendar(activeId);
+    useCalendarStore.setState((state) => ({
+      activeTimeEntryByWorkspace: {
+        ...state.activeTimeEntryByWorkspace,
+        [activeId]: patch.active_time_entry ?? null,
+      },
+    }));
+    void useTaskStore.getState().loadWorkspaceTasks(activeId, true);
     return;
   }
 

@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import markdown
 
-from app.schemas.tools import ToolCallList
+from app.schemas.tools import validate_tool_calls
 
 DEFAULT_WORKSPACE_VIEWPORT_CENTER = {"x": 4000, "y": 4000}
 DEFAULT_USER_TIMEZONE = "UTC"
@@ -57,10 +57,14 @@ def build_widget_layout(
     viewport_center: Optional[Dict[str, float]] = None,
 ) -> Dict[str, float]:
     default_dimensions = {
-        "notes": {"w": 550, "h": 600},
-        "kanban": {"w": 900, "h": 620},
-        "checklist": {"w": 500, "h": 620},
+        "notes": {"w": 550, "h": 620},
+        "kanban": {"w": 1205, "h": 760},
+        "checklist": {"w": 440, "h": 580},
         "clock": {"w": 360, "h": 360},
+        "task_list": {"w": 620, "h": 820},
+        "tracker": {"w": 350, "h": 350},
+        "calendar": {"w": 1180, "h": 820},
+        "workflow_builder": {"w": 1280, "h": 920},
     }
     dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
     center = viewport_center or DEFAULT_WORKSPACE_VIEWPORT_CENTER
@@ -85,10 +89,10 @@ def extract_json(text_response: str) -> str:
     return text
 
 
-def parse_tool_call_list(text_response: str) -> ToolCallList:
+def parse_tool_call_list(text_response: str, tool_context: str = "global") -> List[Any]:
     try:
         clean_text = extract_json(text_response)
-        return ToolCallList.model_validate_json(clean_text)
+        return validate_tool_calls(clean_text, tool_context)
     except Exception as exc:
         raise ValueError(
             f"Invalid JSON array format or Schema validation failed: {exc}\nRaw Response: {text_response}"
@@ -110,6 +114,14 @@ def get_default_widget_name(widget_type: str) -> str:
         return "Nueva Checklist"
     if widget_type == "clock":
         return "Nuevo Reloj"
+    if widget_type == "task_list":
+        return "Lista de Tareas"
+    if widget_type == "tracker":
+        return "Tracker"
+    if widget_type == "calendar":
+        return "Calendar"
+    if widget_type == "workflow_builder":
+        return "Workflow Builder"
     return "Nueva Nota"
 
 
@@ -135,6 +147,7 @@ def create_default_checklist_config() -> Dict[str, Any]:
             {"id": str(uuid.uuid4()), "label": "Break it into actionable steps", "completed": False},
             {"id": str(uuid.uuid4()), "label": "Mark progress as you go", "completed": True},
         ],
+        "showTodayTasks": False,
     }
 
 
@@ -164,6 +177,40 @@ def build_widget_config(widget_type: str, initial_content: Optional[str] = None)
         return create_default_checklist_config()
     if widget_type == "clock":
         return create_default_clock_config()
+    if widget_type == "task_list":
+        return {
+            "version": 5,
+            "filters": {
+                "workflowIds": [],
+                "taskTypeIds": [],
+                "initiativeIds": [],
+                "stateTypes": [],
+                "stateId": None,
+                "tagIds": [],
+                "completion": "all",
+                "date": "all",
+            },
+            "sort": "due_date_asc",
+        }
+    if widget_type == "tracker":
+        return {"version": 1}
+    if widget_type == "calendar":
+        return {
+            "version": 1,
+            "view": "week",
+            "focusDate": None,
+            "timelineZoom": 1,
+            "visibleLayers": ["events", "deadlines", "planned", "tracked", "epics"],
+            "filters": {
+                "workflowIds": [],
+                "taskTypeIds": [],
+                "initiativeIds": [],
+                "includeCompletedTasks": False,
+            },
+            "showWeekends": True,
+        }
+    if widget_type == "workflow_builder":
+        return {"version": 1, "selectedWorkflowId": None}
     return create_default_kanban_config()
 
 

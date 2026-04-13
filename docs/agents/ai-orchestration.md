@@ -45,6 +45,9 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 3. El orquestador construye el system prompt con contexto de widgets, schema de tools y contexto temporal
    explícito (`timezone`, fecha local, hora local, weekday e ISO local/UTC) para interpretar bien términos como
    `hoy`, `mañana`, `ayer` o `en una semana`.
+   El schema ya no es global fijo:
+   se resuelve dinámicamente según `focused_widget_id` para exponer solo global tools seguras
+   y las tools contextuales del widget enfocado.
 4. La capa LLM resuelve el proveedor/modelo para el rol `spotlight` y genera texto.
 5. El backend valida la salida como lista de tool calls.
 6. Si falla la validación, hay un reintento de self-correction.
@@ -150,6 +153,20 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 - El orquestador usa fuzzy match para resolver widgets nombrados por el usuario.
 - Si la confianza cae por debajo del umbral, se aborta la acción por seguridad.
 - Si hay widget enfocado y la tool no trae destino, el backend puede inyectar ese `focused_widget_id` como fallback defensivo.
+- Spotlight ya no usa una unión monolítica única de tools.
+  `backend/app/schemas/tools.py` mantiene un registry por contexto:
+  `global`, `focused_notes`, `focused_checklist`, `focused_clock`, `focused_kanban`,
+  `focused_task_list`, `focused_tracker`, `focused_calendar`, `focused_workflow_builder`.
+- Sin foco, solo se exponen global tools de ciclo de vida del widget:
+  `CreateWidgetTool`, `ArchiveWidgetTool`, `RestoreWidgetTool`, `RenameWidgetTool`.
+- Con foco, se añaden solo las tools del widget o dominio compartido correspondiente.
+  Ejemplos:
+  `notes` -> `UpdateNoteContentTool`
+  `kanban` -> columnas + task domain
+  `task_list` -> task domain + config de filtros
+  `calendar` -> eventos + config de calendario + time tracking
+  `tracker` -> time tracking
+- Si una tool no pertenece al contexto actual, la validación Pydantic falla antes de ejecutar handlers.
 
 ## Fuzzy match actual
 
@@ -189,6 +206,9 @@ Según schemas y handlers actuales, la IA ya interactúa con:
 - kanban
 - checklist
 - clock
+- task_list
+- tracker
+- calendar
 
 Pero no todos tienen el mismo nivel de soporte funcional. Antes de ampliar tools, revisa handlers y stores consumidores.
 

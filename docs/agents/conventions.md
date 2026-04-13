@@ -109,6 +109,13 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
   y
   [`backend/app/features/orchestrator/handlers.py`](../../backend/app/features/orchestrator/handlers.py).
+- Spotlight ya no debe exponer un schema monolítico con todas las tools a la vez.
+  La convención vigente es `global tools` siempre visibles +
+  `context tools` solo para el `focused_widget_id` resuelto en backend.
+- Cuando un dominio se comparte entre widgets, preferir tools de dominio antes que duplicar acciones por superficie.
+  Regla vigente:
+  `ManageTaskTool` y `TransitionTaskTool` para `kanban` + `task_list`,
+  `ManageTaskTimeTool` para `tracker` + `calendar`.
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
 - Si una mutación IA devuelve entidades de dominio ya existentes en UI (por ejemplo `Task` de kanban/task list),
   devolver el mismo wire shape canónico que exponen los endpoints normales (`workflow`, `column_id`,
@@ -197,7 +204,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 ## Alertas reales del estado actual
 
-- `task_list` existe en frontend, pero no está alineado todavía con `ManageWidgetTool.widget_type`.
+- `task_list` ya puede entrar en spotlight mediante tools contextuales,
+  pero sigue compartiendo dominio con `kanban`; no reintroducir un CRUD paralelo de tareas solo para esa vista.
 - El contenido de notas vive en HTML, no en Markdown persistido.
 - `Create With AI` ahora tiene ocho arquetipos. Si se añade lógica que dependa de los arquetipos disponibles
   (frontend, tests, chips), actualizar también `SUPPORTED_STRATEGY_PATTERNS` y `ARCHETYPE_LABELS` en `backend/app/features/workspace_creation/draft.py`

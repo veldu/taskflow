@@ -1,23 +1,42 @@
 import json
 from typing import List, Dict, Any, Optional
 
-def _build_base_rules(tools_schema: Dict[str, Any]) -> str:
+def _format_tool_names(tool_names: List[str]) -> str:
+    return ", ".join(f"`{name}`" for name in tool_names) if tool_names else "none"
+
+
+def _build_base_rules(
+    tools_schema: Dict[str, Any],
+    global_tool_names: List[str],
+    contextual_tool_names: List[str],
+    tool_context: str,
+) -> str:
     return f"""You are TaskFlow AI, an intelligent agent managing a productivity dashboard.
 You must use the provided tools to fulfill the user's request. 
 
 AVAILABLE TOOLS (JSON Schema format):
 {json.dumps(tools_schema, indent=2)}
 
+GLOBAL TOOLS ALWAYS AVAILABLE:
+{_format_tool_names(global_tool_names)}
+
+CONTEXTUAL TOOLS AVAILABLE RIGHT NOW:
+{_format_tool_names(contextual_tool_names)}
+
+CURRENT TOOL CONTEXT:
+{tool_context}
+
 CRITICAL RULES:
 1. You must ALWAYS output a valid JSON array containing one or more tool objects. [{{...}}, {{...}}]
-2. Choose the MOST SPECIFIC tool available. To modify the text inside an existing note, NEVER use ManageWidgetTool; use UpdateNoteContentTool. 
-3. If the user asks to create a note with text, use ManageWidgetTool with the 'initial_content' field. If the user asks for a board, kanban, task board, sprint board, backlog board, or workflow board, use ManageWidgetTool with `widget_type: "kanban"`. If the user asks for a checklist, todo list, or check list, use ManageWidgetTool with `widget_type: "checklist"`. If the user asks for a clock, timer, stopwatch, countdown, pomodoro, or reloj, use ManageWidgetTool with `widget_type: "clock"`.
+2. Choose the MOST SPECIFIC tool available. To modify the text inside an existing note, NEVER use a widget lifecycle tool; use `UpdateNoteContentTool`.
+3. If the user asks to create a widget, use `CreateWidgetTool`. If the user asks to delete a widget, use `ArchiveWidgetTool`. Never invent other lifecycle tools.
 4. You MUST include the exact 'tool_name' field in every object.
 5. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
 6. Do NOT greet the user, explain your reasoning, or add any commentary.
 7. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
 8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
-9. You may create `notes`, `kanban`, `checklist`, and `clock` widgets. Do not force note tools when the user's intent is clearly a board, checklist, or clock/timer.
+9. ONLY use tools that are present in the schema for the current context. If a desired action is not available, do not substitute it with another unrelated tool.
+10. `ManageTaskTool` and `TransitionTaskTool` operate on the shared task domain. `ManageTaskTimeTool` operates on the shared time-tracking domain. `ManageCalendarEventTool` is only for calendar events.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 
@@ -28,9 +47,10 @@ def _build_focus_context(focused_w: Any, focused_kanban_tasks: Optional[List[Dic
         dynamic_focus_rules = f"""
 🎯 TARGET: FOCUS MODE ACTIVE ON A 'KANBAN' WIDGET.
 [!] PROJECT MANAGER LICENSE: You are actively managing this board.
-- Use `ManageKanbanColumnTool` and `ManageKanbanTaskTool` to manipulate the board.
+- Use `ManageKanbanColumnTool`, `ManageTaskTool`, and `TransitionTaskTool` to manipulate the board.
 - ALWAYS use the exact `task_id` and `column_id` provided in the JSON structure below.
 - If asked to create a task without specifying a column, place it in the first available column.
+- If the user specifies where a new column should go, use `ManageKanbanColumnTool.position` to insert it there instead of appending.
 """
         board_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
         tasks_json = json.dumps(focused_kanban_tasks or [], indent=2, ensure_ascii=False)
@@ -108,12 +128,15 @@ def _format_temporal_context_block(temporal_context: Optional[Dict[str, str]]) -
 def build_system_prompt(
     tools_schema: Dict[str, Any], 
     widgets: List[Any],
+    tool_context: str,
+    global_tool_names: List[str],
+    contextual_tool_names: List[str],
     focused_widget_id: Optional[str] = None,
     chat_history: Optional[List[Dict[str, str]]] = None,
     focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
     temporal_context: Optional[Dict[str, str]] = None,
 ) -> str:
-    parts = [_build_base_rules(tools_schema)]
+    parts = [_build_base_rules(tools_schema, global_tool_names, contextual_tool_names, tool_context)]
     temporal_block = _format_temporal_context_block(temporal_context)
     if temporal_block:
         parts.append(temporal_block)

@@ -6,18 +6,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from app.schemas.tools import (
-    ToolCallList,
-    ManageWidgetTool,
+    ArchiveWidgetTool,
+    CreateWidgetTool,
+    GLOBAL_TOOL_MODELS,
     RenameWidgetTool,
+    RestoreWidgetTool,
     UpdateNoteContentTool,
+    build_tool_json_schema,
+    get_tool_names_for_context,
+    ManageChecklistItemTool,
+    ConfigureChecklistTool,
+    ConfigureClockTool,
+    ControlClockTool,
     ManageKanbanColumnTool,
-    ManageKanbanTaskTool,
+    ManageTaskTool,
+    TransitionTaskTool,
+    ConfigureTaskListTool,
+    ManageTaskTimeTool,
+    ManageCalendarEventTool,
+    ConfigureCalendarTool,
 )
 from app.db.models import Widget
 from app.engine import prompts
 from app.llm import LLMModelRole, llm_service
 from app.services import kanban_service
 from app.services.kanban_service import KanbanDomainError
+from app.services.service_errors import ServiceNotFoundError
 from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
@@ -36,22 +50,53 @@ class AIOrchestrator:
         self.max_retries = 1
         self.fuzzy_threshold = 70.0
 
-    def _parse_and_validate(self, text_response: str) -> ToolCallList:
-        return parse_tool_call_list(text_response)
+    def _parse_and_validate(self, text_response: str, tool_context: str) -> List[Any]:
+        return parse_tool_call_list(text_response, tool_context)
+
+    def _resolve_tool_context(self, focused_widget: Optional[Widget]) -> str:
+        if not focused_widget:
+            return "global"
+
+        widget_type = focused_widget.type
+        if widget_type == "notes":
+            return "focused_notes"
+        if widget_type == "checklist":
+            return "focused_checklist"
+        if widget_type == "clock":
+            return "focused_clock"
+        if widget_type == "kanban":
+            return "focused_kanban"
+        if widget_type == "task_list":
+            return "focused_task_list"
+        if widget_type == "tracker":
+            return "focused_tracker"
+        if widget_type == "calendar":
+            return "focused_calendar"
+        if widget_type == "workflow_builder":
+            return "focused_workflow_builder"
+        return "global"
 
     async def _generate_with_retry(
         self, 
         user_prompt: str, 
         widgets: List[Widget],
+        tool_context: str,
         focused_widget_id: Optional[str] = None,
         chat_history: List[Dict[str, str]] = None,
         focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
         user_timezone: Optional[str] = None,
-    ) -> ToolCallList:
-        tools_schema = ToolCallList.model_json_schema()
+    ) -> List[Any]:
+        global_tool_names = [model.__name__ for model in GLOBAL_TOOL_MODELS]
+        contextual_tool_names = [
+            name for name in get_tool_names_for_context(tool_context) if name not in global_tool_names
+        ]
+        tools_schema = build_tool_json_schema(tool_context)
         system_prompt = prompts.build_system_prompt(
             tools_schema,
             widgets,
+            tool_context,
+            global_tool_names,
+            contextual_tool_names,
             focused_widget_id,
             chat_history,
             focused_kanban_tasks,
@@ -73,7 +118,7 @@ class AIOrchestrator:
             response_text = response.text
             logger.info(f"Orchestrator: Respuesta raw de la IA:\n{response_text}")
             
-            return self._parse_and_validate(response_text)
+            return self._parse_and_validate(response_text, tool_context)
         except Exception as e:
             logger.warning(f"Error de validación: {str(e)}. Self-Correction...")
             messages.append({"role": "assistant", "content": response_text})
@@ -86,7 +131,7 @@ class AIOrchestrator:
             )
             response_text2 = response2.text
             logger.info(f"Orchestrator: Respuesta raw (Intento 2):\n{response_text2}")
-            return self._parse_and_validate(response_text2)
+            return self._parse_and_validate(response_text2, tool_context)
 
     async def _get_widgets(self, session: AsyncSession, workspace_id: str, archived: bool = False) -> List[Widget]:
         result = await session.execute(
@@ -206,11 +251,14 @@ class AIOrchestrator:
         logger.info(f"Orchestrator: Modo {'FOCO (' + focused_widget_id + ')' if focused_widget_id else 'GLOBAL'}")
         # 1. Recuperar contexto ligero del estado activo para inyectar en el prompt mediante el patrón Builder Modulares
         widgets = await self._get_widgets(session, workspace_id, archived=False)
+        focused_widget = next((w for w in widgets if str(w.id) == focused_widget_id), None) if focused_widget_id else None
+        tool_context = self._resolve_tool_context(focused_widget)
         
         focused_kanban_tasks = await self._build_focused_kanban_tasks(session, focused_widget_id)
-        tool_call_list = await self._generate_with_retry(
+        tool_calls = await self._generate_with_retry(
             user_prompt,
             widgets,
+            tool_context,
             focused_widget_id,
             chat_history,
             focused_kanban_tasks,
@@ -226,24 +274,50 @@ class AIOrchestrator:
             get_widget_by_id=self._get_widget_by_id,
         )
 
-        for tool in tool_call_list.root:
+        focus_compatible_tools = (
+            UpdateNoteContentTool,
+            ManageChecklistItemTool,
+            ConfigureChecklistTool,
+            ConfigureClockTool,
+            ControlClockTool,
+            ManageKanbanColumnTool,
+            ManageTaskTool,
+            TransitionTaskTool,
+            ConfigureTaskListTool,
+            ManageTaskTimeTool,
+            ManageCalendarEventTool,
+            ConfigureCalendarTool,
+            RenameWidgetTool,
+            ArchiveWidgetTool,
+            RestoreWidgetTool,
+        )
+
+        for tool in tool_calls:
             print(f"[ORCHESTRATOR] Tool: {type(tool).__name__} | widget_id={getattr(tool, 'widget_id', 'N/A')} | widget_name={getattr(tool, 'widget_name', 'N/A')}")
             
             # Fallback defensivo: Si estamos en modo FOCO y la herramienta no tiene destino, inyectar el ID enfocado
-            if focused_widget_id and hasattr(tool, 'widget_id') and not getattr(tool, 'widget_id', None) and not getattr(tool, 'widget_name', None):
+            if (
+                focused_widget_id
+                and isinstance(tool, focus_compatible_tools)
+                and hasattr(tool, 'widget_id')
+                and not getattr(tool, 'widget_id', None)
+                and not getattr(tool, 'widget_name', None)
+            ):
                 tool.widget_id = focused_widget_id
                 print(f"[ORCHESTRATOR] Fallback: Inyectado focused_widget_id={focused_widget_id}")
             
             # Convertir Markdown crudo de la IA a HTML solo para notas.
             if isinstance(tool, UpdateNoteContentTool) and isinstance(tool.content, str) and tool.content:
                 tool.content = render_markdown_to_html(tool.content) or ""
-            if isinstance(tool, ManageWidgetTool) and isinstance(tool.initial_content, str) and tool.initial_content:
+            if isinstance(tool, CreateWidgetTool) and isinstance(tool.initial_content, str) and tool.initial_content:
                 tool.initial_content = render_markdown_to_html(tool.initial_content) or ""
-            if isinstance(tool, ManageKanbanTaskTool) and tool.description is not None:
+            if isinstance(tool, ManageTaskTool) and tool.description is not None:
+                tool.description = render_markdown_to_html(tool.description)
+            if isinstance(tool, ManageCalendarEventTool) and tool.description is not None:
                 tool.description = render_markdown_to_html(tool.description)
             try:
                 mutations.extend(await execute_tool(tool, execution_context))
-            except SemanticValidationError as e:
+            except (SemanticValidationError, ValueError, ServiceNotFoundError) as e:
                 logger.warning(f"Herramienta ignorada por seguridad: {str(e)}")
                 # Rompemos el bucle pero NO lanzamos la excepción.
                 # Así devolvemos las mutaciones exitosas procesadas hasta ahora.

@@ -2,6 +2,7 @@
 
 import type { WorkflowStateCategory } from './workflow';
 import type { CalendarView, CalendarVisibleLayer } from './temporal';
+import type { EventEntity, TaskTimeEntryEntity } from './temporal';
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
 export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar';
@@ -191,6 +192,10 @@ export interface WidgetInstance {
 export interface AIOperationPatch extends WidgetConfigRecord {
   task?: KanbanTaskEntity;
   task_id?: string;
+  event?: EventEntity;
+  event_id?: string;
+  entry?: TaskTimeEntryEntity;
+  active_time_entry?: TaskTimeEntryEntity | null;
   type?: string;
   title?: string;
   config?: WidgetConfigRecord;
