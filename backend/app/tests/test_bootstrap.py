@@ -101,8 +101,12 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     async def fake_ensure_task_domain_compatibility(db_engine):
         calls.append(("task_domain", db_engine))
 
+    async def fake_cleanup_orphan_workspace_domain_rows(db_engine):
+        calls.append(("cleanup_orphans", db_engine))
+
     monkeypatch.setattr(bootstrap, "ensure_database_ready", fake_ensure_database_ready)
     monkeypatch.setattr(bootstrap, "ensure_sqlite_schema_compatibility", fake_ensure_sqlite_schema_compatibility)
+    monkeypatch.setattr(bootstrap, "cleanup_orphan_workspace_domain_rows", fake_cleanup_orphan_workspace_domain_rows)
     monkeypatch.setattr(bootstrap, "ensure_task_domain_compatibility", fake_ensure_task_domain_compatibility)
     monkeypatch.setattr(bootstrap, "purge_archived_widgets", fake_purge_archived_widgets)
 
@@ -111,9 +115,22 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     assert calls == [
         ("db_ready", "db"),
         ("schema", "db"),
+        ("cleanup_orphans", "db"),
         ("task_domain", "db"),
         ("purge", "db", 7),
     ]
+
+
+@pytest.mark.asyncio
+async def test_cleanup_orphan_workspace_domain_rows_runs_all_cleanup_statements():
+    connection = _FakeConnection([_FakeResult(rowcount=0) for _ in range(13)])
+
+    await bootstrap.cleanup_orphan_workspace_domain_rows(_FakeEngine(connection))
+
+    executed_sql = [sql for sql, _ in connection.executed]
+    assert len(executed_sql) == 13
+    assert executed_sql[0].startswith("DELETE FROM tasktimeentry")
+    assert executed_sql[-1].startswith("DELETE FROM workflow ")
 
 
 @pytest.mark.asyncio

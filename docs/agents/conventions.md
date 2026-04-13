@@ -27,6 +27,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Si se archiva un kanban simple, el workflow implícito no debe quedar huérfano:
   borrarlo solo cuando no tenga referencias activas (`Task.workflow_id`, `TaskType.default_workflow_id`);
   si todavía existen referencias, conservarlo como workflow desacoplado y avisarlo en la UX.
+- Si se elimina un workspace, no depender de cascadas implícitas de SQLite:
+  borrar explícitamente todas las filas del dominio ligadas por `workspace_id` y también los workflows del workspace con sus estados/transiciones.
 - Si introduces edición de workflows, separar workflows reutilizables editables por CRUD de workflows implícitos de boards, que deben seguir sincronizados por `sync_board_workflow(...)`.
 - No introducir respuestas API ad hoc si ya existe un shape consumido por frontend.
 

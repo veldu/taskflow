@@ -3,9 +3,25 @@ from typing import Dict, List
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy import delete as sa_delete
 from sqlmodel import select
 
-from app.db.models import Workspace
+from app.db.models import (
+    ChatHistory,
+    Event,
+    Initiative,
+    KanbanTask,
+    Task,
+    TaskScheduleBlock,
+    TaskTimeEntry,
+    TaskType,
+    Widget,
+    Workflow,
+    WorkflowState,
+    WorkflowTransition,
+    Workspace,
+    WorkspaceCreationSession,
+)
 from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
 from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
@@ -78,6 +94,54 @@ async def update_workspace(
 
 async def delete_workspace(session: AsyncSession, workspace_id: str) -> Dict[str, str]:
     workspace = await get_workspace_or_raise(session, workspace_id, include_widgets=False)
+
+    workflow_result = await session.execute(
+        select(Workflow.id).where(Workflow.workspace_id == workspace_id)
+    )
+    workflow_ids = list(workflow_result.scalars().all())
+
+    await session.execute(
+        sa_delete(TaskTimeEntry).where(TaskTimeEntry.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(TaskScheduleBlock).where(TaskScheduleBlock.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(Task).where(Task.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(KanbanTask).where(KanbanTask.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(Event).where(Event.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(Initiative).where(Initiative.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(TaskType).where(TaskType.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(ChatHistory).where(ChatHistory.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(Widget).where(Widget.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(WorkspaceCreationSession).where(WorkspaceCreationSession.created_workspace_id == workspace_id)
+    )
+
+    if workflow_ids:
+        await session.execute(
+            sa_delete(WorkflowTransition).where(WorkflowTransition.workflow_id.in_(workflow_ids))
+        )
+        await session.execute(
+            sa_delete(WorkflowState).where(WorkflowState.workflow_id.in_(workflow_ids))
+        )
+        await session.execute(
+            sa_delete(Workflow).where(Workflow.id.in_(workflow_ids))
+        )
+
     await session.delete(workspace)
     await session.commit()
     return {"status": "success", "message": f"Workspace {workspace_id} eliminado correctamente"}

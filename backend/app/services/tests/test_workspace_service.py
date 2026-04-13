@@ -36,7 +36,8 @@ class _FakeSession:
     def __init__(self, *, workspaces=None, execute_results=None, workflows=None):
         self.workspaces = workspaces or {}
         self.workflows = workflows or {}
-        self.execute_results = list(execute_results or [])
+        self.query_results = list(execute_results or [])
+        self.executed_statements = []
         self.added = []
         self.deleted = []
         self.commits = 0
@@ -49,7 +50,10 @@ class _FakeSession:
         return None
 
     async def execute(self, statement):
-        return self.execute_results.pop(0)
+        self.executed_statements.append(statement)
+        if hasattr(statement, "column_descriptions"):
+            return self.query_results.pop(0)
+        return _FakeExecuteResult()
 
     def add(self, instance):
         self.added.append(instance)
@@ -113,13 +117,17 @@ async def test_get_workspace_or_raise_with_widgets_raises_when_missing():
 @pytest.mark.asyncio
 async def test_delete_workspace_returns_success_message():
     workspace = Workspace(id="ws-1", name="Main")
-    session = _FakeSession(workspaces={"ws-1": workspace})
+    session = _FakeSession(
+        workspaces={"ws-1": workspace},
+        execute_results=[_FakeExecuteResult(items=["wf-1", "wf-2"])],
+    )
 
     result = await workspace_service.delete_workspace(session, "ws-1")
 
     assert result == {"status": "success", "message": "Workspace ws-1 eliminado correctamente"}
     assert session.deleted == [workspace]
     assert session.commits == 1
+    assert len(session.executed_statements) == 11 + 3
 
 
 @pytest.mark.asyncio

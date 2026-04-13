@@ -74,6 +74,10 @@ Nota práctica de workflows:
   Si tampoco hay tipo con workflow por defecto, backend garantiza un workflow reutilizable de sistema `Simple Tasks` por workspace y usa ese fallback.
 - Los boards kanban simples siguen teniendo workflow implícito propio (`board.id`).
   `TaskList` puede crear tareas ahí explícitamente, pero el fallback global para usuarios sin kanban visible no depende de un widget concreto sino de `Simple Tasks`.
+- El borrado de un workspace debe limpiar explícitamente todo su dominio (`tasks`, `task types`, `events`, `initiatives`,
+  `time entries`, `schedule blocks`, `widgets`, `chat history`, `legacy kanban tasks`, `workflows` y sus `states/transitions`,
+  además de `workspace_creation_sessions` ligadas a ese workspace).
+  No confiar en cascadas implícitas de SQLite para esto.
 - Al archivar un kanban simple, no dejar workflows implícitos huérfanos:
   si nadie los referencia (`Task.workflow_id` / `TaskType.default_workflow_id`), se eliminan junto al board;
   si todavía hay referencias, se conservan como workflow reutilizable desacoplado para no romper tareas existentes.

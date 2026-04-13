@@ -16,6 +16,36 @@ async def ensure_database_ready(db_engine) -> None:
         await conn.run_sync(SQLModel.metadata.create_all)
 
 
+async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
+    cleanup_statements = (
+        "DELETE FROM tasktimeentry WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = tasktimeentry.workspace_id)",
+        "DELETE FROM taskscheduleblock WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = taskscheduleblock.workspace_id)",
+        "DELETE FROM task WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = task.workspace_id)",
+        "DELETE FROM kanbantask WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = kanbantask.workspace_id)",
+        "DELETE FROM event WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = event.workspace_id)",
+        "DELETE FROM initiative WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = initiative.workspace_id)",
+        "DELETE FROM tasktype WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = tasktype.workspace_id)",
+        "DELETE FROM chathistory WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = chathistory.workspace_id)",
+        "DELETE FROM widget WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = widget.workspace_id)",
+        "DELETE FROM workspacecreationsession WHERE created_workspace_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacecreationsession.created_workspace_id)",
+        "DELETE FROM workflowtransition WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowtransition.workflow_id)",
+        "DELETE FROM workflowstate WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowstate.workflow_id)",
+        "DELETE FROM workflow WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workflow.workspace_id)",
+    )
+
+    deleted_rows = 0
+    async with db_engine.begin() as conn:
+        for statement in cleanup_statements:
+            result = await conn.execute(text(statement))
+            deleted_rows += result.rowcount or 0
+
+    if deleted_rows > 0:
+        logger.info(
+            "Limpieza de dominio huérfano: %s fila(s) eliminadas tras detectar referencias a workspaces borrados.",
+            deleted_rows,
+        )
+
+
 async def ensure_sqlite_schema_compatibility(db_engine) -> None:
     async with db_engine.begin() as conn:
         result = await conn.execute(text("PRAGMA table_info('kanbantask')"))
@@ -137,6 +167,7 @@ async def run_startup_tasks(db_engine) -> None:
     logger.info("Iniciando conexión a la base de datos...")
     await ensure_database_ready(db_engine)
     await ensure_sqlite_schema_compatibility(db_engine)
+    await cleanup_orphan_workspace_domain_rows(db_engine)
     await ensure_task_domain_compatibility(db_engine)
     logger.info("Base de datos lista.")
 
