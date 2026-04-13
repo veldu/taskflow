@@ -51,8 +51,8 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
   const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowBuilderConfig = useMemo(() => normalizeWorkflowBuilderConfig(config), [config]);
-  const reusableWorkflows = useMemo(
-    () => workspaceWorkflows.filter((workflow) => workflow.mode === 'reusable'),
+  const visibleWorkflows = useMemo(
+    () => workspaceWorkflows,
     [workspaceWorkflows],
   );
   const isWorkspaceDataLoading = Boolean(
@@ -65,11 +65,11 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
     ),
   );
   const selectedWorkflowId = useMemo(() => {
-    if (workflowBuilderConfig.selectedWorkflowId && reusableWorkflows.some((workflow) => workflow.id === workflowBuilderConfig.selectedWorkflowId)) {
+    if (workflowBuilderConfig.selectedWorkflowId && visibleWorkflows.some((workflow) => workflow.id === workflowBuilderConfig.selectedWorkflowId)) {
       return workflowBuilderConfig.selectedWorkflowId;
     }
-    return reusableWorkflows[0]?.id ?? null;
-  }, [reusableWorkflows, workflowBuilderConfig.selectedWorkflowId]);
+    return visibleWorkflows[0]?.id ?? null;
+  }, [visibleWorkflows, workflowBuilderConfig.selectedWorkflowId]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -110,7 +110,7 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
 
           <WorkflowBuilderPanel
             workspaceId={activeWorkspaceId}
-            workflows={reusableWorkflows}
+            workflows={visibleWorkflows}
             selectedWorkflowId={selectedWorkflowId}
             currentBoardWorkflowId={null}
             onSelectWorkflow={(workflowId) => {

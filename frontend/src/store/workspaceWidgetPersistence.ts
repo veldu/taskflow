@@ -14,6 +14,7 @@ type PendingWidgetSave = {
   rollbackConfig: Record<string, unknown>;
   updateWidgetInStore: UpdateWidgetInStore;
   reportError?: PersistErrorReporter;
+  onPersisted?: () => void | Promise<void>;
 };
 
 const pendingWidgetSaves = new Map<string, PendingWidgetSave>();
@@ -37,6 +38,7 @@ const saveWidgetConfig = async (widgetId: string, pendingSave: PendingWidgetSave
       method: 'PATCH',
       body: { config: pendingSave.config },
     });
+    await pendingSave.onPersisted?.();
     return true;
   } catch (error) {
     rollbackPendingSave(widgetId, pendingSave, error);
@@ -60,6 +62,7 @@ export const updateWidgetConfigWithPersistence = (
   configPatch: object,
   updateWidgetInStore: UpdateWidgetInStore,
   reportError?: PersistErrorReporter,
+  onPersisted?: () => void | Promise<void>,
 ) => {
   updateWidgetInStore(widgetId, (widget) => {
     const currentConfig = widget.config && typeof widget.config === 'object' ? widget.config : {};
@@ -84,6 +87,7 @@ export const updateWidgetConfigWithPersistence = (
       rollbackConfig: existing?.rollbackConfig ?? { ...(widget.config ?? {}) },
       updateWidgetInStore,
       reportError,
+      onPersisted,
     });
 
     return { ...widget, config: updatedConfig };

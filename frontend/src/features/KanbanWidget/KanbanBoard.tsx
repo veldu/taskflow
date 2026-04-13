@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
-import { KanbanColumn } from './KanbanColumn';
+import { KanbanColumn, KanbanColumnDragGhost, KanbanColumnPlaceholder } from './KanbanColumn';
 import { KanbanTaskDragGhost } from './KanbanTask';
 
 const KANBAN_END_SPACER_WIDTH = 120;
 
 interface KanbanBoardProps {
-  columns: KanbanColumnData[];
+  columns: Array<KanbanColumnData | null>;
+  columnIndexById: Record<string, number>;
   tasksByColumn: Record<string, KanbanTaskEntity[]>;
   taskTypesById: Record<string, TaskTypeEntity>;
   isLoading: boolean;
@@ -38,19 +38,32 @@ interface KanbanBoardProps {
   canToggleTaskComplete: (task: KanbanTaskEntity) => boolean;
   onDeleteTask: (taskId: string) => void;
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
+  onColumnMovePointerDown?: (payload: {
+    pointerId: number;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => void;
+  activeDragColumn: KanbanColumnData | null;
+  dragColumnGhostStyle: React.CSSProperties | null;
+  dragColumnWidth: number | null;
   activeDragTask: KanbanTaskEntity | null;
   dragGhostStyle: React.CSSProperties | null;
   dragCardWidth: number | null;
-  dragSourceColumnId: string | null;
   dragTargetColumnId: string | null;
   isTaskDragTargetInvalid: boolean;
   placeholderColumnId: string | null;
   placeholderIndex: number | null;
-  onColumnDragEnd: (event: DragEndEvent) => void;
 }
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   columns,
+  columnIndexById,
   tasksByColumn,
   taskTypesById,
   isLoading,
@@ -68,22 +81,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   canToggleTaskComplete,
   onDeleteTask,
   onOpenTaskDetails,
+  onColumnMovePointerDown,
+  activeDragColumn,
+  dragColumnGhostStyle,
+  dragColumnWidth,
   activeDragTask,
   dragGhostStyle,
   dragCardWidth,
-  dragSourceColumnId,
   dragTargetColumnId,
   isTaskDragTargetInvalid,
   placeholderColumnId,
   placeholderIndex,
-  onColumnDragEnd,
 }) => {
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
-    }),
-  );
-
   const [isScrolling, setIsScrolling] = useState(false);
   const scrollHideTimerRef = useRef<number | null>(null);
 
@@ -164,13 +173,24 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     : null;
 
   return (
-    <DndContext sensors={sensors} onDragEnd={onColumnDragEnd}>
-      <div
-        ref={scrollContainerRef}
-        className={`kanban-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1${isScrolling ? ' is-scrolling' : ''}`}
-      >
-        <div data-kanban-board-track="true" className="flex h-full min-w-max gap-4">
-          {columns.map((column, columnIndex) => (
+    <div
+      ref={scrollContainerRef}
+      className={`kanban-scrollbar relative flex h-full overflow-x-auto overflow-y-hidden pb-1${isScrolling ? ' is-scrolling' : ''}`}
+    >
+      <div data-kanban-board-track="true" className="flex h-full min-w-max gap-4">
+        {columns.map((column, renderIndex) => {
+          if (!column) {
+            return (
+              <KanbanColumnPlaceholder
+                key={`kanban-column-placeholder-${renderIndex}`}
+                width={dragColumnWidth ?? 280}
+              />
+            );
+          }
+
+          const columnIndex = columnIndexById[column.id] ?? renderIndex;
+
+          return (
             <KanbanColumn
               key={column.id}
               column={column}
@@ -182,7 +202,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onUpdateColumnColor={onUpdateColumnColor}
               onDeleteColumn={onDeleteColumn}
               onCreateTask={onCreateTask}
-              onMovePointerDown={onMovePointerDown}
+              onTaskMovePointerDown={onMovePointerDown}
+              onColumnMovePointerDown={onColumnMovePointerDown}
               onUpdateTask={onUpdateTask}
               onToggleTaskComplete={onToggleTaskComplete}
               isTaskCompleted={isTaskCompleted}
@@ -191,47 +212,59 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onOpenTaskDetails={onOpenTaskDetails}
               placeholderIndex={placeholderColumnId === column.id ? placeholderIndex : null}
               draggedTask={activeDragTask}
-              isTaskDragOrigin={dragSourceColumnId === column.id}
               isTaskDragTargetInvalid={isTaskDragTargetInvalid && dragTargetColumnId === column.id}
             />
-          ))}
+          );
+        })}
 
-          <button
-            type="button"
-            onClick={onCreateColumn}
-            disabled={!canEditColumns}
-            data-kanban-board-end="true"
-            className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)]"
-            style={{
-              borderColor: 'var(--surface-border)',
-              background: 'var(--surface-1)',
-            }}
-          >
-            <Plus size={16} />
-            {canEditColumns ? 'Add Column' : 'Shared Workflow'}
-          </button>
+        <button
+          type="button"
+          onClick={onCreateColumn}
+          disabled={!canEditColumns}
+          data-kanban-board-end="true"
+          className="flex h-full min-h-[120px] w-[280px] min-w-[280px] items-center justify-center gap-2 rounded-[1.5rem] border border-dashed text-sm font-semibold text-[var(--text-primary)]"
+          style={{
+            borderColor: 'var(--surface-border)',
+            background: 'var(--surface-1)',
+          }}
+        >
+          <Plus size={16} />
+          {canEditColumns ? 'Add Column' : 'Shared Workflow'}
+        </button>
 
-          <div
-            aria-hidden="true"
-            className="h-full shrink-0"
-            style={{ width: KANBAN_END_SPACER_WIDTH, minWidth: KANBAN_END_SPACER_WIDTH }}
+        <div
+          aria-hidden="true"
+          className="h-full shrink-0"
+          style={{ width: KANBAN_END_SPACER_WIDTH, minWidth: KANBAN_END_SPACER_WIDTH }}
+        />
+      </div>
+
+      {dragColumnGhostStyle && activeDragColumn ? (
+        <div
+          className="pointer-events-none absolute left-0 top-0 z-[80]"
+          style={dragColumnGhostStyle}
+        >
+          <KanbanColumnDragGhost
+            column={activeDragColumn}
+            width={dragColumnWidth ?? undefined}
           />
         </div>
+      ) : null}
 
-        {dragGhostStyle && activeDragTask ? (
-          <div
-            className="pointer-events-none absolute left-0 top-0 z-[80]"
-            style={dragGhostStyle}
-          >
-            <KanbanTaskDragGhost
-              task={activeDragTask}
-              taskType={activeDragTaskType}
-              isCompleted={isTaskCompleted(activeDragTask)}
-              width={dragCardWidth ?? undefined}
-            />
-          </div>
-        ) : null}
-      </div>
+      {dragGhostStyle && activeDragTask ? (
+        <div
+          className="pointer-events-none absolute left-0 top-0 z-[80]"
+          style={dragGhostStyle}
+        >
+          <KanbanTaskDragGhost
+            task={activeDragTask}
+            taskType={activeDragTaskType}
+            isCompleted={isTaskCompleted(activeDragTask)}
+            width={dragCardWidth ?? undefined}
+          />
+        </div>
+      ) : null}
+
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { height: 5px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 999px; }
@@ -241,6 +274,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           Loading tasks...
         </p>
       ) : null}
-    </DndContext>
+    </div>
   );
 };

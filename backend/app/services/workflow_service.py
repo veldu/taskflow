@@ -177,9 +177,52 @@ async def is_implicit_workflow(session: AsyncSession, workflow_id: str) -> bool:
     return bool(board and board.type == "kanban" and not board.is_archived)
 
 
-async def ensure_reusable_workflow(session: AsyncSession, workflow: Workflow) -> None:
+async def get_implicit_board_widget(session: AsyncSession, workflow_id: str) -> Optional[Widget]:
+    board = await session.get(Widget, workflow_id)
+    if board and board.type == "kanban" and not board.is_archived:
+        return board
+    return None
+
+
+async def ensure_deletable_workflow(session: AsyncSession, workflow: Workflow) -> None:
     if await is_implicit_workflow(session, workflow.id):
-        raise ValueError("Este workflow es implícito de un board kanban y sigue editándose desde el board.")
+        raise ValueError("Este workflow pertenece a un simple board activo. Archiva o elimina el board primero.")
+
+
+async def sync_implicit_board_from_workflow(session: AsyncSession, workflow: Workflow) -> None:
+    board = await get_implicit_board_widget(session, workflow.id)
+    if board is None:
+        return
+
+    states = await list_workflow_states(session, workflow.id)
+    board_config = board.config if isinstance(board.config, dict) else {}
+    preserved_completion_mode = board_config.get("completionMode")
+    preserved_task_type_ids = board_config.get("taskTypeIds")
+    preserved_tag_catalog = board_config.get("tagCatalog")
+
+    board.name = workflow.name
+    board.updated_at = _utcnow()
+    board.config = {
+        "version": 6,
+        "workflowId": None,
+        "completionMode": preserved_completion_mode if preserved_completion_mode in {"manual", "workflow_terminal"} else "manual",
+        "taskTypeIds": [
+            value for value in preserved_task_type_ids
+            if isinstance(value, str) and value.strip()
+        ] if isinstance(preserved_task_type_ids, list) else [],
+        "columnOrder": [state.id for state in states],
+        "columns": {
+            state.id: {
+                "id": state.id,
+                "title": state.name,
+                "color": state.color,
+                "kind": state.category,
+            }
+            for state in states
+        },
+        "tagCatalog": preserved_tag_catalog if isinstance(preserved_tag_catalog, list) else [],
+    }
+    session.add(board)
 
 
 async def workflow_has_references(session: AsyncSession, workflow_id: str) -> bool:
@@ -247,7 +290,16 @@ async def list_workspace_workflows(session: AsyncSession, workspace_id: str) -> 
         .where(Workflow.workspace_id == workspace_id)
         .order_by(Workflow.updated_at.desc(), Workflow.created_at.desc())
     )
-    return list(result.scalars().all())
+    workflows = list(result.scalars().all())
+    visible_workflows = []
+
+    for workflow in workflows:
+        source_board = await session.get(Widget, workflow.id)
+        if source_board and source_board.type == "kanban" and source_board.is_archived:
+            continue
+        visible_workflows.append(workflow)
+
+    return visible_workflows
 
 
 async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str) -> Workflow:
@@ -367,13 +419,13 @@ async def create_reusable_workflow_from_columns(
 
 async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Optional[str] = None) -> Workflow:
     workflow = await get_workflow_or_raise(session, workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     if name is not None:
         workflow.name = _clean_name(name)
 
     workflow.updated_at = _utcnow()
     session.add(workflow)
+    await sync_implicit_board_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -398,7 +450,6 @@ async def create_workflow_state(
     category: str,
 ) -> Workflow:
     workflow = await get_workflow_or_raise(session, workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     if state_id:
         existing_state = await session.get(WorkflowState, state_id)
@@ -422,6 +473,7 @@ async def create_workflow_state(
     await _reindex_states(session, states)
     workflow.updated_at = now
     session.add(workflow)
+    await sync_implicit_board_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -441,7 +493,6 @@ async def update_workflow_state(
         raise ServiceNotFoundError("Estado de workflow no encontrado.")
 
     workflow = await get_workflow_or_raise(session, state.workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     if name is not None:
         state.name = _clean_name(name)
@@ -463,6 +514,7 @@ async def update_workflow_state(
     await _reindex_states(session, states)
     workflow.updated_at = _utcnow()
     session.add(workflow)
+    await sync_implicit_board_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -474,7 +526,6 @@ async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflo
         raise ServiceNotFoundError("Estado de workflow no encontrado.")
 
     workflow = await get_workflow_or_raise(session, state.workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     states = await list_workflow_states(session, workflow.id)
     if len(states) <= 1:
@@ -499,6 +550,7 @@ async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflo
     await _reindex_states(session, remaining_states)
     workflow.updated_at = _utcnow()
     session.add(workflow)
+    await sync_implicit_board_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -519,7 +571,6 @@ async def create_workflow_transition(
     to_state_id: str,
 ) -> Workflow:
     workflow = await get_workflow_or_raise(session, workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     if from_state_id == to_state_id:
         raise ValueError("La transición debe conectar dos estados distintos.")
@@ -565,7 +616,6 @@ async def update_workflow_transition(
         raise ServiceNotFoundError("Transición de workflow no encontrada.")
 
     workflow = await get_workflow_or_raise(session, transition.workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     next_from_state_id = from_state_id or transition.from_state_id
     next_to_state_id = to_state_id or transition.to_state_id
@@ -603,7 +653,6 @@ async def delete_workflow_transition(session: AsyncSession, transition_id: str) 
         raise ServiceNotFoundError("Transición de workflow no encontrada.")
 
     workflow = await get_workflow_or_raise(session, transition.workflow_id)
-    await ensure_reusable_workflow(session, workflow)
 
     await session.delete(transition)
     workflow.updated_at = _utcnow()
@@ -615,7 +664,7 @@ async def delete_workflow_transition(session: AsyncSession, transition_id: str) 
 
 async def delete_workflow(session: AsyncSession, workflow_id: str) -> None:
     workflow = await get_workflow_or_raise(session, workflow_id)
-    await ensure_reusable_workflow(session, workflow)
+    await ensure_deletable_workflow(session, workflow)
 
     if await workflow_has_references(session, workflow_id):
         raise ValueError("No se puede borrar un workflow que ya está asignado a tareas.")

@@ -81,6 +81,8 @@ async def update_widget_name(
     widget.name = name
     touch_widget(widget)
     session.add(widget)
+    if widget.type == "kanban":
+        await kanban_service.sync_board_workflow(session, widget)
     await session.commit()
     await session.refresh(widget)
     return widget
@@ -91,6 +93,8 @@ async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any
     widget.is_archived = False
     touch_widget(widget)
     session.add(widget)
+    if widget.type == "kanban":
+        await kanban_service.sync_board_workflow(session, widget)
     await session.commit()
     await session.refresh(widget)
     return {

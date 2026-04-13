@@ -275,7 +275,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
         {taskTypes.map((taskType) => {
           return (
             <TaskTypeCard
-              key={`${taskType.id}:${taskType.name}:${taskType.updated_at}`}
+              key={taskType.id}
               workspaceId={workspaceId}
               taskType={taskType}
               workflowOptions={workflowOptions}

@@ -256,7 +256,7 @@ const WorkflowStateMatrixRow: React.FC<WorkflowStateMatrixRowProps> = ({
             />
 
             <WorkflowStateNameInput
-              key={`${state.id}:${state.name}:${state.updated_at}`}
+              key={state.id}
               workspaceId={workspaceId}
               state={state}
               updateWorkflowState={updateWorkflowState}
@@ -526,7 +526,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className={sectionTitleClassName}>
-          Reusable workflows
+          Workflows
         </p>
         <button
           type="button"
@@ -541,11 +541,11 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
 
       <div className="space-y-5">
         <DropdownSelect
-          menuTitle="Reusable Workflows"
+          menuTitle="Workflows"
           items={workflowItems}
           selectedId={selectedWorkflow?.id ?? ''}
           onSelect={(workflowId) => onSelectWorkflow(workflowId || null)}
-          emptyLabel="No reusable workflows"
+          emptyLabel="No workflows"
           triggerClassName="rounded-full"
         />
 
@@ -568,7 +568,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <WorkflowNameField
-                    key={`${selectedWorkflow.id}:${selectedWorkflow.name}:${selectedWorkflow.updated_at}`}
+                    key={selectedWorkflow.id}
                     workspaceId={workspaceId}
                     workflow={selectedWorkflow}
                     updateWorkflow={updateWorkflow}
@@ -579,7 +579,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDeleteWorkflow()}
-                  disabled={selectedWorkflow.id === currentBoardWorkflowId}
+                  disabled={selectedWorkflow.id === currentBoardWorkflowId || selectedWorkflow.mode === 'implicit'}
                   className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Delete workflow"
                 >
@@ -647,7 +647,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                     >
                       {orderedStates.map((state, index) => (
                         <WorkflowStateMatrixRow
-                          key={`${state.id}:${state.updated_at}:${state.name}`}
+                          key={state.id}
                           workspaceId={workspaceId}
                           state={state}
                           index={index}
@@ -718,7 +718,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
           </>
         ) : (
           <div className="rounded-[12px] px-3 py-2 text-sm text-[var(--text-secondary)]" style={{ background: 'var(--bg-surface-hover)' }}>
-            No reusable workflows yet. Create one to start defining states and transitions.
+            No workflows yet. Create one to start defining states and transitions.
           </div>
         )}
       </div>

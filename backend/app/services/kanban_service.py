@@ -332,12 +332,25 @@ async def sync_board_workflow(
         (transition.from_state_id, transition.to_state_id): transition
         for transition in transitions_result.scalars().all()
     }
-    desired_pairs = {
-        (from_state_id, to_state_id)
-        for from_state_id in active_state_ids
-        for to_state_id in active_state_ids
-        if from_state_id != to_state_id
-    }
+    new_state_ids = active_state_ids.difference(existing_states.keys())
+    if not existing_transitions:
+        desired_pairs = {
+            (from_state_id, to_state_id)
+            for from_state_id in active_state_ids
+            for to_state_id in active_state_ids
+            if from_state_id != to_state_id
+        }
+    else:
+        desired_pairs = {
+            pair for pair in existing_transitions.keys()
+            if pair[0] in active_state_ids and pair[1] in active_state_ids and pair[0] != pair[1]
+        }
+        for new_state_id in new_state_ids:
+            for target_state_id in active_state_ids:
+                if new_state_id == target_state_id:
+                    continue
+                desired_pairs.add((new_state_id, target_state_id))
+                desired_pairs.add((target_state_id, new_state_id))
 
     for from_state_id, to_state_id in desired_pairs:
         transition = existing_transitions.get((from_state_id, to_state_id))
@@ -354,7 +367,11 @@ async def sync_board_workflow(
         session.add(transition)
 
     for pair, transition in existing_transitions.items():
-        if pair not in desired_pairs:
+        if (
+            pair not in desired_pairs
+            or pair[0] not in active_state_ids
+            or pair[1] not in active_state_ids
+        ):
             await session.delete(transition)
 
     if commit:

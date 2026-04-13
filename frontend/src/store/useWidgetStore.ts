@@ -18,6 +18,7 @@ import {
   updateWidgetConfigWithPersistence,
 } from './workspaceWidgetPersistence';
 import type { Workspace } from '../types/workspace';
+import { useWorkflowStore } from './useWorkflowStore';
 
 type WidgetStore = {
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
@@ -59,6 +60,14 @@ const updateWidgetInDomainStore = (
 
 const reportWorkspaceError = (message: string) => {
   useWorkspaceStore.setState({ error: message });
+};
+
+const syncKanbanWorkflowInStore = async (workspaceId: string | null | undefined, widgetId: string) => {
+  if (!workspaceId) {
+    return;
+  }
+
+  await useWorkflowStore.getState().syncWorkflowInWorkspace(workspaceId, widgetId);
 };
 
 const patchWidgetLayoutOptimistically = async (
@@ -264,6 +273,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       useWorkspaceStore.setState((state) => ({
         workspaces: appendWidgetToWorkspace(state.workspaces, activeWorkspaceId, widget),
       }));
+      if (type === 'kanban') {
+        await syncKanbanWorkflowInStore(activeWorkspaceId, widget.id);
+      }
       return widget;
     } catch (error) {
       console.error(error);
@@ -288,6 +300,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
 
     try {
       await apiRequest(`/widgets/${widgetId}/archive`, { method: 'PATCH' });
+      if (widget?.type === 'kanban') {
+        useWorkflowStore.getState().removeWorkflowFromWorkspace(widget.workspace_id ?? '', widget.id);
+      }
     } catch (error) {
       console.error('Error archivando widget', error);
       useWorkspaceStore.setState({ workspaces: previousState });
@@ -406,11 +421,15 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
 
   updateWidgetConfig: (widgetId, configPatch) => {
     useWorkspaceStore.setState({ error: undefined });
+    const widget = getWidgetById(widgetId);
     updateWidgetConfigWithPersistence(
       widgetId,
       configPatch,
       updateWidgetInDomainStore,
       reportWorkspaceError,
+      widget?.type === 'kanban'
+        ? () => syncKanbanWorkflowInStore(widget.workspace_id, widget.id)
+        : undefined,
     );
   },
 
@@ -437,6 +456,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
         method: 'PATCH',
         body: { name: trimmedName },
       });
+      if (previousWidget.type === 'kanban') {
+        await syncKanbanWorkflowInStore(previousWidget.workspace_id, previousWidget.id);
+      }
     } catch (error) {
       console.error('Error renombrando widget', error);
       useWorkspaceStore.setState({
@@ -456,6 +478,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       useWorkspaceStore.setState((state) => ({
         workspaces: appendWidgetToWorkspace(state.workspaces, widget.workspace_id ?? '', widget),
       }));
+      if (widget.type === 'kanban') {
+        await syncKanbanWorkflowInStore(widget.workspace_id, widget.id);
+      }
     } catch (error) {
       console.error('Error restaurando widget', error);
     }

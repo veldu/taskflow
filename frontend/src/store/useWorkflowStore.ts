@@ -6,11 +6,13 @@ import {
   deleteWorkflowRequest,
   deleteWorkflowStateRequest,
   deleteWorkflowTransitionRequest,
+  fetchWorkflowRequest,
   fetchWorkspaceWorkflows,
   updateWorkflowRequest,
   updateWorkflowStateRequest,
   updateWorkflowTransitionRequest,
 } from '../features/workflows/workflowApi';
+import { APIError } from '../lib/apiClient';
 import type { WorkflowEntity, WorkflowStateCategory } from '../types/workflow';
 
 const upsertWorkflow = (workflows: WorkflowEntity[], nextWorkflow: WorkflowEntity): WorkflowEntity[] => {
@@ -26,6 +28,7 @@ type WorkflowStore = {
   clearWorkflowCache: () => void;
   removeWorkspaceWorkflowCache: (workspaceId: string) => void;
   loadWorkspaceWorkflows: (workspaceId: string, force?: boolean) => Promise<void>;
+  syncWorkflowInWorkspace: (workspaceId: string, workflowId: string) => Promise<void>;
   upsertWorkflowInWorkspace: (workspaceId: string, workflow: WorkflowEntity) => void;
   removeWorkflowFromWorkspace: (workspaceId: string, workflowId: string) => void;
   createWorkflow: (workspaceId: string, name: string) => Promise<WorkflowEntity>;
@@ -74,6 +77,12 @@ type WorkflowStore = {
 
 const requestVersionByWorkspace = new Map<string, number>();
 
+const beginWorkspaceRequest = (workspaceId: string): number => {
+  const requestVersion = (requestVersionByWorkspace.get(workspaceId) ?? 0) + 1;
+  requestVersionByWorkspace.set(workspaceId, requestVersion);
+  return requestVersion;
+};
+
 export const useWorkflowStore = create<WorkflowStore>()((set, get) => ({
   workflowsByWorkspace: {},
   workflowsLoadingByWorkspace: {},
@@ -108,8 +117,7 @@ export const useWorkflowStore = create<WorkflowStore>()((set, get) => ({
       return;
     }
 
-    const requestVersion = (requestVersionByWorkspace.get(workspaceId) ?? 0) + 1;
-    requestVersionByWorkspace.set(workspaceId, requestVersion);
+    const requestVersion = beginWorkspaceRequest(workspaceId);
 
     set((state) => ({
       workflowsLoadingByWorkspace: {
@@ -152,6 +160,39 @@ export const useWorkflowStore = create<WorkflowStore>()((set, get) => ({
     }
   },
 
+  syncWorkflowInWorkspace: async (workspaceId, workflowId) => {
+    const requestVersion = beginWorkspaceRequest(workspaceId);
+
+    try {
+      const workflow = await fetchWorkflowRequest(workflowId);
+      if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
+        return;
+      }
+
+      set((state) => ({
+        workflowsByWorkspace: {
+          ...state.workflowsByWorkspace,
+          [workspaceId]: upsertWorkflow(state.workflowsByWorkspace[workspaceId] ?? [], workflow),
+        },
+        workflowsLoadedByWorkspace: {
+          ...state.workflowsLoadedByWorkspace,
+          [workspaceId]: true,
+        },
+      }));
+    } catch (error) {
+      if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
+        return;
+      }
+
+      if (error instanceof APIError && error.status === 404) {
+        get().removeWorkflowFromWorkspace(workspaceId, workflowId);
+        return;
+      }
+
+      console.error('Error sincronizando workflow del workspace', error);
+    }
+  },
+
   upsertWorkflowInWorkspace: (workspaceId, workflow) => {
     set((state) => ({
       workflowsByWorkspace: {
@@ -166,6 +207,7 @@ export const useWorkflowStore = create<WorkflowStore>()((set, get) => ({
   },
 
   removeWorkflowFromWorkspace: (workspaceId, workflowId) => {
+    beginWorkspaceRequest(workspaceId);
     set((state) => ({
       workflowsByWorkspace: {
         ...state.workflowsByWorkspace,

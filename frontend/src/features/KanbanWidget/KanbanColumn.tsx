@@ -1,9 +1,9 @@
-import React, { Fragment, useState } from 'react';
-import { useDraggable, useDroppable } from '@dnd-kit/core';
+import React, { Fragment, useRef } from 'react';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import type { KanbanColumn as KanbanColumnData, KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
+import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
 import { KanbanTask, KanbanTaskPlaceholder } from './KanbanTask';
 
 const KANBAN_NEW_TASK_BUTTON_CLASS =
@@ -25,9 +25,20 @@ interface KanbanColumnProps {
   onUpdateColumnColor: (columnId: string, color: string) => void;
   onDeleteColumn: (columnId: string) => void;
   onCreateTask: (columnId: string) => void;
-  onMovePointerDown?: (payload: {
+  onTaskMovePointerDown?: (payload: {
     pointerId: number;
     taskId: string;
+    columnId: string;
+    index: number;
+    clientX: number;
+    clientY: number;
+    pointerOffsetX: number;
+    pointerOffsetY: number;
+    cardWidth: number;
+    cardHeight: number;
+  }) => void;
+  onColumnMovePointerDown?: (payload: {
+    pointerId: number;
     columnId: string;
     index: number;
     clientX: number;
@@ -45,7 +56,6 @@ interface KanbanColumnProps {
   onOpenTaskDetails: (task: KanbanTaskEntity) => void;
   placeholderIndex: number | null;
   draggedTask: KanbanTaskEntity | null;
-  isTaskDragOrigin: boolean;
   isTaskDragTargetInvalid: boolean;
 }
 
@@ -59,7 +69,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onUpdateColumnColor,
   onDeleteColumn,
   onCreateTask,
-  onMovePointerDown,
+  onTaskMovePointerDown,
+  onColumnMovePointerDown,
   onUpdateTask,
   onToggleTaskComplete,
   isTaskCompleted,
@@ -68,42 +79,20 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onOpenTaskDetails,
   placeholderIndex,
   draggedTask,
-  isTaskDragOrigin,
   isTaskDragTargetInvalid,
 }) => {
-  const [titleDraft, setTitleDraft] = useState(column.title);
-  const { isOver, setNodeRef: setDroppableNodeRef } = useDroppable({
-    id: `column-${column.id}`,
-    data: {
-      type: 'column',
-      columnId: column.id,
-      columnIndex,
-      taskIndex: tasks.length,
-    },
-  });
-  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
-    id: `drag-column-${column.id}`,
-    data: {
-      type: 'column',
-      columnId: column.id,
-      columnIndex,
-    },
-  });
+  const columnCardRef = useRef<HTMLElement | null>(null);
+  const workspaceScale = useWorkspaceOverlayScale();
 
-  const setNodeRef = (node: HTMLElement | null) => {
-    setDroppableNodeRef(node);
-    setDraggableNodeRef(node);
-  };
-
-  const commitTitle = () => {
-    const nextTitle = titleDraft.trim();
+  const commitTitle = (value: string, input: HTMLInputElement | null) => {
+    const nextTitle = value.trim();
     if (nextTitle && nextTitle !== column.title) {
       onRenameColumn(column.id, nextTitle);
       return;
     }
 
-    if (!nextTitle) {
-      setTitleDraft(column.title);
+    if (!nextTitle && input) {
+      input.value = column.title;
     }
   };
 
@@ -112,26 +101,21 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
   return (
     <section
-      ref={setNodeRef}
+      ref={columnCardRef}
       data-kanban-column-id={column.id}
       style={{
-        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
-        opacity: isDragging ? 0.7 : 1,
-        borderColor: isTaskDragTargetInvalid || isOver
+        borderColor: isTaskDragTargetInvalid
           ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.56)'
           : 'var(--surface-border)',
         background: isTaskDragTargetInvalid
           ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)'
-          : isOver
-            ? 'var(--surface-3)'
-            : 'var(--surface-2)',
+          : 'var(--surface-2)',
         boxShadow: isTaskDragTargetInvalid
           ? '0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08), inset 0 1px 0 rgba(255,255,255,0.16)'
           : undefined,
       }}
       className={[
         'flex h-full min-h-0 w-[280px] min-w-[280px] flex-col rounded-[1.5rem] border p-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition',
-        isTaskDragOrigin ? 'ring-1 ring-white/6' : '',
       ].join(' ')}
     >
       <div className="mb-3 flex items-center gap-2">
@@ -140,8 +124,33 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           className="shrink-0 rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
           onPointerDown={(event) => event.stopPropagation()}
           disabled={!canEditColumn}
-          {...listeners}
-          {...attributes}
+          onPointerDownCapture={(event) => {
+            if (!canEditColumn) {
+              return;
+            }
+
+            const card = columnCardRef.current;
+            if (!(card instanceof HTMLElement)) {
+              return;
+            }
+
+            const rect = card.getBoundingClientRect();
+            const safeWorkspaceScale = workspaceScale > 0 ? workspaceScale : 1;
+
+            onColumnMovePointerDown?.({
+              pointerId: event.pointerId,
+              columnId: column.id,
+              index: columnIndex,
+              clientX: event.clientX,
+              clientY: event.clientY,
+              pointerOffsetX: (event.clientX - rect.left) / safeWorkspaceScale,
+              pointerOffsetY: (event.clientY - rect.top) / safeWorkspaceScale,
+              cardWidth: card.offsetWidth,
+              cardHeight: card.offsetHeight,
+            });
+            event.preventDefault();
+            event.stopPropagation();
+          }}
         >
           <GripVertical size={14} />
         </button>
@@ -160,13 +169,19 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           />
         )}
         <input
-          value={titleDraft}
-          onChange={(event) => setTitleDraft(event.target.value)}
-          onBlur={commitTitle}
+          key={`${column.id}-${column.title}`}
+          defaultValue={column.title}
+          onBlur={(event) => commitTitle(event.currentTarget.value, event.currentTarget)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
               (event.currentTarget as HTMLInputElement).blur();
+            }
+
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.currentTarget.value = column.title;
+              event.currentTarget.blur();
             }
           }}
           disabled={!canEditColumn}
@@ -196,7 +211,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               columnId={column.id}
               index={index}
               taskType={task.task_type_id ? (taskTypesById[task.task_type_id] ?? null) : null}
-              onMovePointerDown={onMovePointerDown}
+              onMovePointerDown={onTaskMovePointerDown}
               onUpdateTask={onUpdateTask}
               onToggleComplete={onToggleTaskComplete}
               onDeleteTask={onDeleteTask}
@@ -228,3 +243,76 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
     </section>
   );
 };
+
+interface KanbanColumnDragGhostProps {
+  column: KanbanColumnData;
+  width?: number;
+}
+
+export const KanbanColumnDragGhost: React.FC<KanbanColumnDragGhostProps> = ({
+  column,
+  width,
+}) => {
+  const kindLabel = column.kind === 'pending'
+    ? 'Pending'
+    : column.kind === 'active'
+      ? 'Active'
+      : column.kind === 'done'
+        ? 'Done'
+        : 'Cancelled';
+
+  return (
+    <div
+      className="overflow-hidden rounded-[1.5rem] border p-3 backdrop-blur-xl shadow-[0_16px_40px_rgba(0,0,0,0.22)]"
+      style={{
+        width: width ?? 280,
+        minWidth: width ?? 280,
+        borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.42)',
+        background: 'var(--surface-1)',
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded-lg p-2 text-[var(--text-secondary)]">
+          <GripVertical size={14} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full border"
+              style={{ backgroundColor: column.color, borderColor: 'rgba(255,255,255,0.55)' }}
+            />
+            <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+              {column.title}
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            {kindLabel}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface KanbanColumnPlaceholderProps {
+  width?: number;
+}
+
+export const KanbanColumnPlaceholder: React.FC<KanbanColumnPlaceholderProps> = ({ width }) => (
+  <div
+    className="flex h-full min-h-[120px] flex-col rounded-[1.5rem] border border-dashed p-3"
+    style={{
+      width: width ?? 280,
+      minWidth: width ?? 280,
+      borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)',
+      background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
+      boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
+    }}
+  >
+    <div className="flex h-full items-center justify-center rounded-[1.25rem] border border-dashed border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.18)]">
+      <span className="px-3 text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+        Drop Here
+      </span>
+    </div>
+  </div>
+);
