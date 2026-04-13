@@ -30,8 +30,8 @@ function resolveDockIconPath() {
 function createWindow() {
   const iconPath = resolveAppBundleIconPath();
   const win = new BrowserWindow({
-    width: 1100,
-    height: 700,
+    width: 1220,
+    height: 800,
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#00000000', // Transparencia total
@@ -58,7 +58,7 @@ app.whenReady().then(() => {
   if (isMac) {
     const icon = nativeImage.createFromPath(resolveDockIconPath());
 
-    if (!icon.isEmpty()) {
+    if (!icon.isEmpty() && app.dock) {
       app.dock.setIcon(icon);
     }
   }
