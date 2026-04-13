@@ -450,7 +450,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     void deleteKanbanTask(taskId, widgetId);
   };
 
-  const handleChangeWorkflowSource = (workflowId: string) => {
+  const handleChangeWorkflowSource = (workflowId: string | null) => {
     if (!workflowId) {
       commitConfig((prevConfig) => ({
         ...prevConfig,

@@ -14,12 +14,29 @@ export interface DropdownSelectItem {
   keywords?: string[];
 }
 
-interface DropdownSelectProps {
+type DropdownSelectSingleProps = {
   label?: string;
   menuTitle?: string;
   items: DropdownSelectItem[];
-  selectedId: string;
-  onSelect: (id: string) => void;
+  selectionMode?: 'single';
+  selectedId?: string | null;
+  onSelect: (id: string | null) => void;
+  selectedIds?: never;
+  onToggle?: never;
+};
+
+type DropdownSelectMultipleProps = {
+  label?: string;
+  menuTitle?: string;
+  items: DropdownSelectItem[];
+  selectionMode: 'multiple';
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  selectedId?: never;
+  onSelect?: never;
+};
+
+type DropdownSelectSharedProps = {
   emptyLabel?: string;
   overlayScale?: number;
   overlayZIndex?: number;
@@ -29,6 +46,7 @@ interface DropdownSelectProps {
   triggerStyle?: React.CSSProperties;
   triggerAriaLabel?: string;
   disabled?: boolean;
+  clearable?: boolean;
   footerAction?: {
     label: string;
     onClick: () => void;
@@ -36,15 +54,21 @@ interface DropdownSelectProps {
   renderTriggerContent?: (args: {
     isOpen: boolean;
     selectedItem: DropdownSelectItem | null;
+    selectedItems: DropdownSelectItem[];
   }) => React.ReactNode;
-}
+};
+
+type DropdownSelectProps = (DropdownSelectSingleProps | DropdownSelectMultipleProps) & DropdownSelectSharedProps;
 
 export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   label,
   menuTitle,
   items,
+  selectionMode = 'single',
   selectedId,
   onSelect,
+  selectedIds,
+  onToggle,
   emptyLabel = 'No options',
   overlayScale,
   overlayZIndex,
@@ -54,9 +78,11 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   triggerStyle,
   triggerAriaLabel,
   disabled = false,
+  clearable = false,
   footerAction,
   renderTriggerContent,
 }) => {
+  const isMultiple = selectionMode === 'multiple';
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -67,14 +93,29 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   const inheritedOverlayZIndex = useWorkspaceOverlayZIndex();
   const effectiveOverlayScale = overlayScale ?? inheritedOverlayScale;
   const effectiveOverlayZIndex = overlayZIndex ?? inheritedOverlayZIndex;
+
   const closeDropdown = () => {
     setIsOpen(false);
     setSearchQuery('');
   };
-  const selectedItem = useMemo(
-    () => items.find((item) => item.id === selectedId) ?? null,
-    [items, selectedId],
+
+  const resolvedSelectedIds = useMemo(
+    () => (isMultiple ? selectedIds ?? [] : []),
+    [isMultiple, selectedIds],
   );
+
+  const selectedItem = useMemo(
+    () => (!isMultiple && selectedId ? items.find((item) => item.id === selectedId) ?? null : null),
+    [isMultiple, items, selectedId],
+  );
+
+  const selectedItems = useMemo(
+    () => (isMultiple
+      ? items.filter((item) => resolvedSelectedIds.includes(item.id))
+      : selectedItem ? [selectedItem] : []),
+    [isMultiple, items, resolvedSelectedIds, selectedItem],
+  );
+
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) {
@@ -90,6 +131,26 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
       return haystack.includes(query);
     });
   }, [items, searchQuery]);
+
+  const triggerSummary = useMemo(() => {
+    if (!isMultiple) {
+      return selectedItem?.label ?? emptyLabel;
+    }
+
+    if (selectedItems.length === 0) {
+      return emptyLabel;
+    }
+
+    if (selectedItems.length === 1) {
+      return selectedItems[0].label;
+    }
+
+    if (selectedItems.length === 2) {
+      return `${selectedItems[0].label}, ${selectedItems[1].label}`;
+    }
+
+    return `${selectedItems.length} selected`;
+  }, [emptyLabel, isMultiple, selectedItem, selectedItems]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -149,11 +210,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
   }, [effectiveOverlayScale, isOpen]);
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (!searchable) {
+    if (!isOpen || !searchable) {
       return;
     }
 
@@ -181,6 +238,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
             closeDropdown();
             return;
           }
+
           setIsOpen(true);
         }}
         className={cn(
@@ -196,7 +254,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
         }}
       >
         {renderTriggerContent ? (
-          renderTriggerContent({ isOpen, selectedItem })
+          renderTriggerContent({ isOpen, selectedItem, selectedItems })
         ) : (
           <>
             <div className="min-w-0 flex-1">
@@ -213,15 +271,20 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                 ) : selectedItem?.color ? (
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selectedItem.color }} />
                 ) : null}
-                <span className="truncate text-[13px] font-medium">
-                  {selectedItem?.label ?? emptyLabel}
-                </span>
+                <span className="truncate text-[13px] font-medium">{triggerSummary}</span>
               </div>
             </div>
-            <ChevronDown
-              size={16}
-              className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              {isMultiple && resolvedSelectedIds.length > 0 ? (
+                <span className="rounded-full bg-[rgba(255,255,255,0.12)] px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]">
+                  {resolvedSelectedIds.length}
+                </span>
+              ) : null}
+              <ChevronDown
+                size={16}
+                className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </div>
           </>
         )}
       </button>
@@ -231,7 +294,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
           <>
             <button
               type="button"
-              aria-label="Close state selector"
+              aria-label="Close dropdown"
               className="fixed inset-0 cursor-default bg-transparent"
               style={{ zIndex: effectiveOverlayZIndex }}
               {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
@@ -300,33 +363,48 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
               >
                 {filteredItems.length > 0 ? (
                   filteredItems.map((item) => {
-                    const isSelected = item.id === selectedId;
+                    const isSelected = isMultiple
+                      ? resolvedSelectedIds.includes(item.id)
+                      : item.id === selectedId;
+
                     return (
                       <button
                         key={item.id}
                         type="button"
-                      onClick={() => {
-                        onSelect(item.id);
-                        closeDropdown();
-                      }}
+                        onClick={() => {
+                          if (isMultiple) {
+                            if (onToggle) {
+                              onToggle(item.id);
+                            }
+                            return;
+                          }
+
+                          if (!onSelect) {
+                            return;
+                          }
+
+                          onSelect(item.id);
+                          closeDropdown();
+                        }}
+                        className={cn(
+                          'flex items-start gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
+                          isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-primary)] opacity-88 hover:bg-[rgba(255,255,255,0.08)]',
+                        )}
                         style={isSelected
                           ? {
-                            backgroundColor: 'rgba(255,255,255,0.14)',
-                            color: 'var(--text-primary)',
-                            border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
-                            boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b)), inset 0 1px 0 rgba(255,255,255,0.12)',
+                            background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.16)',
+                            borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)',
                           }
-                          : {}}
-                        className={cn(
-                          'flex items-start gap-3 rounded-2xl px-3.5 py-3 text-left transition-all',
-                          isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-88 hover:bg-[rgba(255,255,255,0.08)]',
-                        )}
+                          : {
+                            borderColor: 'transparent',
+                          }}
                       >
                         {item.icon ? (
-                          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[var(--text-primary)]"
+                          <span
+                            className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[var(--text-primary)]"
                             style={{
                               borderColor: isSelected
-                                ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.42)'
+                                ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)'
                                 : 'rgba(255,255,255,0.08)',
                               background: isSelected
                                 ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)'
@@ -350,7 +428,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                             </span>
                           ) : null}
                         </span>
-                        {isSelected ? <Check size={14} className="mt-1 shrink-0 text-[var(--text-primary)]" /> : null}
+                        {isSelected ? <Check size={14} className="shrink-0 self-center text-[var(--text-primary)]" /> : null}
                       </button>
                     );
                   })
@@ -360,6 +438,36 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                   </div>
                 )}
               </div>
+
+              {!isMultiple && clearable ? (
+                <div
+                  className="border-t p-2"
+                  style={{
+                    borderColor: 'rgba(255,255,255,0.08)',
+                    background: 'rgba(255,255,255,0.04)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!onSelect) {
+                        return;
+                      }
+
+                      onSelect(null);
+                      closeDropdown();
+                    }}
+                    className="flex w-full items-center justify-center rounded-2xl border px-3 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.08)]"
+                    style={{
+                      borderColor: selectedId ? 'rgba(255,255,255,0.1)' : 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)',
+                      background: selectedId ? 'rgba(255,255,255,0.02)' : 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+                    }}
+                  >
+                    {emptyLabel}
+                    {!selectedId ? <Check size={14} className="ml-2 shrink-0 self-center text-[var(--text-primary)]" /> : null}
+                  </button>
+                </div>
+              ) : null}
 
               {footerAction ? (
                 <div

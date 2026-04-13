@@ -286,17 +286,22 @@ const ProfilePanel = ({
             menuTitle="Select timezone"
             items={timezoneItems}
             selectedId={draft.profile.timezone}
-            onSelect={(value) =>
+            onSelect={(value) => {
+              if (!value) {
+                return;
+              }
+
               onChange((current) => ({
                 ...current,
                 profile: { ...current.profile, timezone: value },
-              }))
-            }
+              }));
+            }}
             emptyLabel="Select timezone"
             searchable
             searchPlaceholder="Search timezone..."
             triggerAriaLabel="Select timezone"
             overlayZIndex={1300}
+            clearable={false}
             triggerClassName="rounded-full px-4 py-2.5 text-[13px]"
             triggerStyle={{
               borderColor: 'var(--border-color)',
@@ -750,18 +755,23 @@ const WorkspacePanel = ({
               menuTitle="Keyboard navigation layout"
               items={workspaceKeyboardPresetItems}
               selectedId={draft.workspace.keyboardNavigationPreset}
-              onSelect={(value) =>
+              onSelect={(value) => {
+                if (!value) {
+                  return;
+                }
+
                 onChange((current) => ({
                   ...current,
                   workspace: {
                     ...current.workspace,
                     keyboardNavigationPreset: value as WorkspaceKeyboardNavigationPreset,
                   },
-                }))
-              }
+                }));
+              }}
               disabled={!draft.workspace.keyboardNavigationEnabled}
               triggerAriaLabel="Select keyboard navigation layout"
               overlayZIndex={1300}
+              clearable={false}
             />
           </SettingField>
         </div>

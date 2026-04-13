@@ -475,10 +475,15 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                             menuTitle="State"
                             items={transitionOptions}
                             selectedId={effectiveStateId}
-                            onSelect={setStateId}
+                            onSelect={(value) => {
+                              if (value) {
+                                setStateId(value);
+                              }
+                            }}
                             emptyLabel="No states available"
                             triggerClassName={INLINE_TRIGGER_CLASS}
                             triggerStyle={INLINE_TRIGGER_STYLE}
+                            clearable={false}
                             renderTriggerContent={({ isOpen: isStateOpen, selectedItem }) => renderInlineSelectContent('State', selectedItem, isStateOpen, 'No state')}
                           />
                         )}
@@ -489,10 +494,15 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           menuTitle="Workflow"
                           items={workflowOptions}
                           selectedId={workflowId}
-                          onSelect={handleWorkflowChange}
+                          onSelect={(value) => {
+                            if (value) {
+                              handleWorkflowChange(value);
+                            }
+                          }}
                           emptyLabel="No workflows available"
                           triggerClassName={INLINE_TRIGGER_CLASS}
                           triggerStyle={INLINE_TRIGGER_STYLE}
+                          clearable={false}
                           renderTriggerContent={({ isOpen: isWorkflowOpen, selectedItem }) => renderInlineSelectContent('Workflow', selectedItem, isWorkflowOpen, 'No workflow')}
                         />
                       </div>
@@ -502,10 +512,13 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           menuTitle="Epic"
                           items={initiativeOptions}
                           selectedId={initiativeId}
-                          onSelect={setInitiativeId}
+                          onSelect={(value) => {
+                            setInitiativeId(value ?? '');
+                          }}
                           emptyLabel="No epic"
                           triggerClassName={INLINE_TRIGGER_CLASS}
                           triggerStyle={INLINE_TRIGGER_STYLE}
+                          clearable
                           footerAction={{
                             label: '+ Create new epic',
                             onClick: onOpenEpicCreate,
@@ -519,10 +532,15 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           menuTitle="Task Type"
                           items={taskTypeOptions}
                           selectedId={taskTypeId}
-                          onSelect={setTaskTypeId}
+                          onSelect={(value) => {
+                            if (value) {
+                              setTaskTypeId(value);
+                            }
+                          }}
                           emptyLabel="No types available"
                           triggerClassName={INLINE_TRIGGER_CLASS}
                           triggerStyle={INLINE_TRIGGER_STYLE}
+                          clearable={false}
                           renderTriggerContent={({ isOpen: isTypeOpen, selectedItem }) => renderInlineSelectContent('Type', selectedItem, isTypeOpen, 'No type')}
                         />
                       </div>

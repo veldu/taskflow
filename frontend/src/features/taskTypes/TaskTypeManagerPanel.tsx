@@ -110,6 +110,9 @@ const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
           items={iconOptions}
           selectedId={taskType.icon}
           onSelect={(icon) => {
+            if (!icon) {
+              return;
+            }
             void handleSelectIcon(icon);
           }}
           searchable
@@ -117,6 +120,7 @@ const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
           emptyLabel="No icon"
           triggerAriaLabel="Select task type icon"
           triggerClassName="h-10 w-12 rounded-[999px] px-2 py-0"
+          clearable={false}
           renderTriggerContent={({ isOpen }) => (
             <span className="flex w-full items-center justify-center gap-1 text-[var(--text-primary)]">
               <TaskTypeIcon iconId={taskType.icon} size={17} />
@@ -152,11 +156,15 @@ const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
           items={workflowOptions}
           selectedId={taskType.default_workflow_id ?? ''}
           onSelect={(workflowId) => {
+            if (workflowId === null) {
+              return;
+            }
             void handleSelectDefaultWorkflow(workflowId);
           }}
           emptyLabel="Select default workflow"
           triggerAriaLabel="Select default workflow"
           triggerClassName="min-h-11 rounded-[999px] px-3 py-2.5"
+          clearable={false}
         />
       </div>
 
