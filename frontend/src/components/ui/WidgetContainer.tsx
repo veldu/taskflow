@@ -82,7 +82,6 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
               aria-label="Minimize widget"
               title="Minimize widget"
             />
-            <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
           </div>
           <div className="flex min-w-0 flex-1 justify-center px-2">
             {isEditingTitle ? (
