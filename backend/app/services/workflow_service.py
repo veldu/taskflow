@@ -5,7 +5,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
 from app.services.service_errors import ServiceNotFoundError
 
 
@@ -180,6 +180,49 @@ async def is_implicit_workflow(session: AsyncSession, workflow_id: str) -> bool:
 async def ensure_reusable_workflow(session: AsyncSession, workflow: Workflow) -> None:
     if await is_implicit_workflow(session, workflow.id):
         raise ValueError("Este workflow es implícito de un board kanban y sigue editándose desde el board.")
+
+
+async def workflow_has_references(session: AsyncSession, workflow_id: str) -> bool:
+    task_result = await session.execute(
+        select(Task).where(Task.workflow_id == workflow_id)
+    )
+    if task_result.scalars().first() is not None:
+        return True
+
+    task_type_result = await session.execute(
+        select(TaskType).where(TaskType.default_workflow_id == workflow_id)
+    )
+    return task_type_result.scalars().first() is not None
+
+
+async def delete_workflow_graph(session: AsyncSession, workflow: Workflow) -> None:
+    transitions = await list_workflow_transitions(session, workflow.id)
+    states = await list_workflow_states(session, workflow.id)
+    for transition in transitions:
+        await session.delete(transition)
+    for state in states:
+        await session.delete(state)
+    await session.delete(workflow)
+
+
+async def cleanup_workflow_for_archived_kanban(session: AsyncSession, board: Widget) -> str:
+    if board.type != "kanban":
+        return "not_kanban"
+
+    board_config = board.config if isinstance(board.config, dict) else {}
+    linked_workflow_id = board_config.get("workflowId")
+    if isinstance(linked_workflow_id, str) and linked_workflow_id.strip() and linked_workflow_id.strip() != str(board.id):
+        return "linked_reusable"
+
+    workflow = await session.get(Workflow, str(board.id))
+    if workflow is None:
+        return "missing"
+
+    if await workflow_has_references(session, workflow.id):
+        return "preserved_reusable"
+
+    await delete_workflow_graph(session, workflow)
+    return "deleted"
 
 
 async def serialize_workflow(session: AsyncSession, workflow: Workflow) -> dict:
@@ -574,17 +617,8 @@ async def delete_workflow(session: AsyncSession, workflow_id: str) -> None:
     workflow = await get_workflow_or_raise(session, workflow_id)
     await ensure_reusable_workflow(session, workflow)
 
-    task_result = await session.execute(
-        select(Task).where(Task.workflow_id == workflow_id)
-    )
-    if task_result.scalars().first() is not None:
+    if await workflow_has_references(session, workflow_id):
         raise ValueError("No se puede borrar un workflow que ya está asignado a tareas.")
 
-    transitions = await list_workflow_transitions(session, workflow_id)
-    states = await list_workflow_states(session, workflow_id)
-    for transition in transitions:
-        await session.delete(transition)
-    for state in states:
-        await session.delete(state)
-    await session.delete(workflow)
+    await delete_workflow_graph(session, workflow)
     await session.commit()

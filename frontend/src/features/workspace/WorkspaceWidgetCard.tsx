@@ -13,6 +13,7 @@ import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/Che
 import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
 import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
+import { normalizeKanbanBoardConfig } from '../KanbanWidget/kanbanContract';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
 import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
@@ -20,6 +21,19 @@ import { WorkflowBuilderWidget } from '../workflows/WorkflowBuilderWidget';
 
 const getWidgetConfigRecord = (config: WidgetInstance['config']): Record<string, unknown> =>
   config && typeof config === 'object' ? { ...config } : {};
+
+const getWidgetDeleteDescription = (widget: WidgetInstance): string => {
+  if (widget.type !== 'kanban') {
+    return `"${widget.name}" will be removed from the workspace.`;
+  }
+
+  const boardConfig = normalizeKanbanBoardConfig(widget.config);
+  if (boardConfig.workflowId) {
+    return `"${widget.name}" will be removed from the workspace. Its linked reusable workflow will stay available for other views and boards.`;
+  }
+
+  return `"${widget.name}" will be removed from the workspace. Its board-only workflow will also be deleted if nothing still depends on it; if tasks or task types still use it, we'll keep that workflow so your task data does not break.`;
+};
 
 interface WorkspaceWidgetCardProps {
   widget: WidgetInstance;
@@ -481,7 +495,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
           await archiveWidget(widget.id);
         }}
         title="Delete widget?"
-        description={`"${widget.name}" will be removed from the workspace.`}
+        description={getWidgetDeleteDescription(widget)}
         confirmLabel="Delete widget"
         variant="danger"
         Icon={Trash2}

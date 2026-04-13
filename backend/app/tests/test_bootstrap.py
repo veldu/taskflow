@@ -184,3 +184,66 @@ async def test_ensure_task_domain_compatibility_ensures_simple_tasks_for_existin
 
     assert ensured_workspace_ids == ["ws-1"]
     assert synced_boards == []
+
+
+@pytest.mark.asyncio
+async def test_ensure_task_domain_compatibility_cleans_archived_kanban_workflows(monkeypatch):
+    cleaned_boards = []
+
+    class _FakeScalarResult:
+        def __init__(self, items):
+            self._items = items
+
+        def all(self):
+            return self._items
+
+    class _FakeExecuteResultCompat:
+        def __init__(self, items):
+            self._scalars = _FakeScalarResult(items)
+
+        def scalars(self):
+            return self._scalars
+
+    class _FakeSessionCompat:
+        def __init__(self):
+            self.commits = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def execute(self, statement):
+            sql = str(statement)
+            if "FROM workspace" in sql:
+                return _FakeExecuteResultCompat([])
+            if "FROM widget" in sql:
+                return _FakeExecuteResultCompat([
+                    type("BoardRow", (), {"id": "board-1", "type": "kanban", "is_archived": True})()
+                ])
+            return _FakeExecuteResultCompat([])
+
+        async def get(self, model, entity_id):
+            return None
+
+        def add(self, instance):
+            return None
+
+        async def commit(self):
+            self.commits += 1
+
+    class _FakeSessionFactory:
+        def __call__(self, *args, **kwargs):
+            return _FakeSessionCompat()
+
+    async def fake_cleanup_workflow_for_archived_kanban(session, board):
+        cleaned_boards.append(board.id)
+        return "deleted"
+
+    monkeypatch.setattr(bootstrap, "sessionmaker", lambda *args, **kwargs: _FakeSessionFactory())
+    monkeypatch.setattr(bootstrap.workflow_service, "cleanup_workflow_for_archived_kanban", fake_cleanup_workflow_for_archived_kanban)
+
+    await bootstrap.ensure_task_domain_compatibility("db")
+
+    assert cleaned_boards == ["board-1"]

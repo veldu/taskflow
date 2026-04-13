@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models import Task, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
 from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 
@@ -27,12 +27,13 @@ class _FakeExecuteResult:
 
 
 class _FakeSession:
-    def __init__(self, *, workflows=None, widgets=None, states=None, transitions=None, tasks=None, execute_results=None):
+    def __init__(self, *, workflows=None, widgets=None, states=None, transitions=None, tasks=None, task_types=None, execute_results=None):
         self.workflows = workflows or {}
         self.widgets = widgets or {}
         self.states = states or {}
         self.transitions = transitions or {}
         self.tasks = tasks or {}
+        self.task_types = task_types or {}
         self.execute_results = list(execute_results or [])
         self.added = []
         self.deleted = []
@@ -50,6 +51,8 @@ class _FakeSession:
             return self.transitions.get(entity_id)
         if model is Task:
             return self.tasks.get(entity_id)
+        if model is TaskType:
+            return self.task_types.get(entity_id)
         return None
 
     async def execute(self, statement):
@@ -205,6 +208,63 @@ async def test_delete_workflow_rejects_when_tasks_still_use_it():
 
     with pytest.raises(ValueError):
         await workflow_service.delete_workflow(session, "wf-1")
+
+
+@pytest.mark.asyncio
+async def test_cleanup_workflow_for_archived_kanban_deletes_unused_implicit_workflow():
+    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        is_archived=True,
+        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+    )
+    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0)
+    transition = WorkflowTransition(id="tr-1", workflow_id="board-1", from_state_id="todo", to_state_id="doing")
+    session = _FakeSession(
+        workflows={"board-1": workflow},
+        widgets={"board-1": board},
+        states={"todo": todo},
+        transitions={"tr-1": transition},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[transition]),
+            _FakeExecuteResult(items=[todo]),
+        ],
+    )
+
+    disposition = await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
+
+    assert disposition == "deleted"
+    assert session.deleted == [transition, todo, workflow]
+
+
+@pytest.mark.asyncio
+async def test_cleanup_workflow_for_archived_kanban_preserves_referenced_implicit_workflow():
+    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        is_archived=True,
+        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+    )
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="board-1", current_state_id="todo")
+    session = _FakeSession(
+        workflows={"board-1": workflow},
+        widgets={"board-1": board},
+        tasks={"task-1": task},
+        execute_results=[_FakeExecuteResult(items=[task])],
+    )
+
+    disposition = await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
+
+    assert disposition == "preserved_reusable"
+    assert session.deleted == []
 
 
 @pytest.mark.asyncio

@@ -74,6 +74,10 @@ Nota práctica de workflows:
   Si tampoco hay tipo con workflow por defecto, backend garantiza un workflow reutilizable de sistema `Simple Tasks` por workspace y usa ese fallback.
 - Los boards kanban simples siguen teniendo workflow implícito propio (`board.id`).
   `TaskList` puede crear tareas ahí explícitamente, pero el fallback global para usuarios sin kanban visible no depende de un widget concreto sino de `Simple Tasks`.
+- Al archivar un kanban simple, no dejar workflows implícitos huérfanos:
+  si nadie los referencia (`Task.workflow_id` / `TaskType.default_workflow_id`), se eliminan junto al board;
+  si todavía hay referencias, se conservan como workflow reutilizable desacoplado para no romper tareas existentes.
+- Si el kanban archivado estaba enlazado a un workflow reutilizable (`config.workflowId`), archivar el board no debe borrar ese workflow.
 - Al editar una tarea existente, backend también es quien decide si un cambio de `TaskType` debe migrar la tarea:
   si el nuevo tipo trae `default_workflow_id` distinto del workflow actual, la tarea se recoloca en el estado inicial del nuevo workflow.
 - La regla de `completed` también debe salir de backend:

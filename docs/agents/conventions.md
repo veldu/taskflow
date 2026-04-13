@@ -24,6 +24,9 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Cuando se modifica un `Widget`, normalmente también se actualiza `updated_at` mediante `touch_widget()` en
   [`backend/app/services/widget_service.py`](../../backend/app/services/widget_service.py).
 - Si un cambio toca kanban, revisar si hay que sincronizar workflow con `kanban_service.sync_board_workflow(...)`.
+- Si se archiva un kanban simple, el workflow implícito no debe quedar huérfano:
+  borrarlo solo cuando no tenga referencias activas (`Task.workflow_id`, `TaskType.default_workflow_id`);
+  si todavía existen referencias, conservarlo como workflow desacoplado y avisarlo en la UX.
 - Si introduces edición de workflows, separar workflows reutilizables editables por CRUD de workflows implícitos de boards, que deben seguir sincronizados por `sync_board_workflow(...)`.
 - No introducir respuestas API ad hoc si ya existe un shape consumido por frontend.
 

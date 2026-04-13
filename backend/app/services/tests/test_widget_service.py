@@ -171,3 +171,30 @@ async def test_get_widget_or_raise_raises_when_missing():
 
     with pytest.raises(ServiceNotFoundError):
         await widget_service.get_widget_or_raise(session, "missing")
+
+
+@pytest.mark.asyncio
+async def test_archive_kanban_widget_reports_workflow_disposition(monkeypatch):
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+        layout={"x": 10},
+    )
+    session = _FakeSession({"widget-1": widget})
+    cleanup_calls = []
+
+    async def fake_cleanup_workflow_for_archived_kanban(_session, board):
+        cleanup_calls.append(board.id)
+        return "deleted"
+
+    monkeypatch.setattr(widget_service.workflow_service, "cleanup_workflow_for_archived_kanban", fake_cleanup_workflow_for_archived_kanban)
+
+    result = await widget_service.archive_widget(session, "widget-1")
+
+    assert cleanup_calls == ["widget-1"]
+    assert result["workflow_disposition"] == "deleted"
+    assert widget.is_archived is True
+    assert session.commits == 1
