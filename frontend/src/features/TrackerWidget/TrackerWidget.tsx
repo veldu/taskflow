@@ -97,15 +97,15 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
     : 0;
   const displayDuration = formatTrackerDuration(runningElapsedMs);
   const trackerSummary = activeTask
-    ? `Total logged: ${formatMinutesAsHoursAndMinutes(activeTask.tracked_minutes)} · Estimate: ${formatMinutesAsHoursAndMinutes(activeTask.estimate_minutes, '--')}`
-    : 'Total logged: -- · Estimate: --';
+    ? `Total logged: ${formatMinutesAsHoursAndMinutes(activeTask.tracked_minutes)} | Estimate: ${formatMinutesAsHoursAndMinutes(activeTask.estimate_minutes, '--')}`
+    : 'Total logged: -- | Estimate: --';
   const focusNote = normalizedConfig.focusNote?.trim() ?? '';
 
   const visibleTaskOptions = useMemo(() => {
     const query = taskQuery.trim().toLowerCase();
     const normalizedTasks = workspaceTasks.map((task) => {
       const workflowState = getWorkflowColumnsForTask(task)[task.current_state_id] ?? null;
-        const searchText = [
+      const searchText = [
         task.title,
         task.description,
         task.initiative_id
@@ -193,8 +193,18 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
     });
   };
 
+  const isRunning = Boolean(activeTimeEntry);
+  const handleTrackerAction = async () => {
+    if (isRunning) {
+      await handlePause();
+      return;
+    }
+
+    await handleStart();
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       <section
         ref={taskPickerRef}
         className="relative rounded-[1.45rem] border p-4 shadow-[0_1px_0_rgba(255,255,255,0.04)]"
@@ -342,7 +352,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
       </section>
 
       <section
-        className="rounded-[1.55rem] border p-5 shadow-[0_1px_0_rgba(255,255,255,0.04)]"
+        className="rounded-[1.55rem] border p-4 shadow-[0_1px_0_rgba(255,255,255,0.04)]"
         style={{
           borderColor: 'var(--surface-border)',
           background: 'var(--surface-1)',
@@ -353,36 +363,26 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
             <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
               Session Timer
             </p>
-            <div className="mt-3 text-[3rem] font-black leading-none tracking-[-0.05em] text-[var(--text-primary)]">
+            <div className="mt-2 text-[2.8rem] font-black leading-none tracking-[-0.08em] text-[var(--text-primary)]">
               {displayDuration}
             </div>
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => void handleStart()}
-            disabled={!activeTask || Boolean(activeTimeEntry)}
-            className="inline-flex items-center justify-center gap-2 rounded-full px-1 py-1.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.06)] disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => void handleTrackerAction()}
+            disabled={!activeTask}
+            className="inline-flex items-center justify-center gap-2 rounded-full px-1 py-1 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.06)] disabled:cursor-not-allowed disabled:opacity-40"
             style={{ background: 'transparent' }}
           >
-            <Play size={16} />
-            {trackerActiveTaskId ? 'Start / Resume' : 'Start'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handlePause()}
-            disabled={!activeTimeEntry}
-            className="inline-flex items-center justify-center gap-2 rounded-full px-1 py-1.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.06)] disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ background: 'transparent' }}
-          >
-            <Pause size={16} />
-            Pause
+            {isRunning ? <Pause size={16} /> : <Play size={16} />}
+            {isRunning ? 'Pause' : 'Start'}
           </button>
         </div>
 
-        <p className="mt-4 text-[12px] text-[var(--text-secondary)]">
+        <p className="mt-2.5 text-[12px] text-[var(--text-secondary)]">
           {trackerSummary}
         </p>
       </section>
