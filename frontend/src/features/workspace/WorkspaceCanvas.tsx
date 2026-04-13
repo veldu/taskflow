@@ -35,6 +35,7 @@ export const WorkspaceCanvas: React.FC<{
 }> = ({ children, onViewportCenterChange }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const containerSizeRef = useRef({ width: 0, height: 0 });
+  const persistViewportTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistZoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keyboardFrameRef = useRef<number | null>(null);
   const lastKeyboardFrameRef = useRef<number | null>(null);
@@ -92,6 +93,36 @@ export const WorkspaceCanvas: React.FC<{
       useWorkspaceUIStore.getState().setWorkspaceZoom(workspaceId, nextScale);
     }, 140);
   }, []);
+
+  const scheduleViewportPersistence = useCallback((workspaceId: string | null) => {
+    if (!workspaceId) {
+      return;
+    }
+
+    if (persistViewportTimeoutRef.current) {
+      clearTimeout(persistViewportTimeoutRef.current);
+    }
+
+    persistViewportTimeoutRef.current = setTimeout(() => {
+      persistViewportTimeoutRef.current = null;
+      const nextViewport = {
+        x: x.get(),
+        y: y.get(),
+        zoom: scale.get(),
+      };
+      const persistedViewport = useWorkspaceUIStore.getState().workspaceViewportById[workspaceId];
+      if (
+        persistedViewport
+        && Math.abs(persistedViewport.x - nextViewport.x) < 0.0001
+        && Math.abs(persistedViewport.y - nextViewport.y) < 0.0001
+        && Math.abs(persistedViewport.zoom - nextViewport.zoom) < 0.0001
+      ) {
+        return;
+      }
+
+      useWorkspaceUIStore.getState().setWorkspaceViewport(workspaceId, nextViewport);
+    }, 140);
+  }, [scale, x, y]);
 
   const getBounds = useCallback((nextScale: number) => {
     const { width, height } = containerSizeRef.current;
@@ -186,15 +217,26 @@ export const WorkspaceCanvas: React.FC<{
   }, [clampPosition, reportCenter, scale, x, y]);
 
   useEffect(() => {
-    const unsubscribeX = x.on("change", (val) => reportCenter(val, y.get()));
-    const unsubscribeY = y.on("change", (val) => reportCenter(x.get(), val));
+    const unsubscribeX = x.on("change", (val) => {
+      reportCenter(val, y.get());
+      scheduleViewportPersistence(activeWorkspaceId);
+    });
+    const unsubscribeY = y.on("change", (val) => {
+      reportCenter(x.get(), val);
+      scheduleViewportPersistence(activeWorkspaceId);
+    });
     return () => {
       unsubscribeX();
       unsubscribeY();
     };
-  }, [reportCenter, x, y]);
+  }, [activeWorkspaceId, reportCenter, scheduleViewportPersistence, x, y]);
 
   useEffect(() => () => {
+    if (persistViewportTimeoutRef.current) {
+      clearTimeout(persistViewportTimeoutRef.current);
+      persistViewportTimeoutRef.current = null;
+    }
+
     persistViewport(activeWorkspaceId);
 
     if (persistZoomTimeoutRef.current) {
@@ -216,6 +258,10 @@ export const WorkspaceCanvas: React.FC<{
 
   useEffect(() => {
     const previousWorkspaceId = previousWorkspaceIdRef.current;
+    if (persistViewportTimeoutRef.current) {
+      clearTimeout(persistViewportTimeoutRef.current);
+      persistViewportTimeoutRef.current = null;
+    }
     if (previousWorkspaceId && previousWorkspaceId !== activeWorkspaceId) {
       persistViewport(previousWorkspaceId);
     }
@@ -362,6 +408,7 @@ export const WorkspaceCanvas: React.FC<{
         y.set(nextPosition.y);
         setConstraints(nextPosition.bounds);
         reportCenter(nextPosition.x, nextPosition.y);
+        scheduleViewportPersistence(activeWorkspaceId);
       }
 
       if (intent.zoom) {
@@ -457,6 +504,7 @@ export const WorkspaceCanvas: React.FC<{
     keyboardNavigationPreset,
     reportCenter,
     scale,
+    scheduleViewportPersistence,
     stopKeyboardNavigation,
     x,
     y,
@@ -496,8 +544,9 @@ export const WorkspaceCanvas: React.FC<{
     y.set(nextPosition.y);
     setConstraints(nextPosition.bounds);
     reportCenter(nextPosition.x, nextPosition.y);
+    scheduleViewportPersistence(activeWorkspaceId);
     setViewportTargetWidgetId(null);
-  }, [activeWorkspaceId, clampPosition, reportCenter, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
+  }, [activeWorkspaceId, clampPosition, reportCenter, scale, scheduleViewportPersistence, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
 
   return (
     <div
@@ -510,6 +559,9 @@ export const WorkspaceCanvas: React.FC<{
         dragListener={false}
         dragConstraints={constraints}
         dragMomentum={false}
+        onDragEnd={() => {
+          persistViewport(activeWorkspaceId);
+        }}
         onPointerDown={(e) => {
           // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)
           if (e.target === e.currentTarget) {
