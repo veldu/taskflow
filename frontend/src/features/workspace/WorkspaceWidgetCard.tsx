@@ -494,14 +494,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
               className="absolute bottom-0 right-0 z-30 flex h-7 w-7 cursor-nwse-resize items-end justify-end p-1.5"
               onPointerDown={startResize('corner')}
               role="presentation"
-            >
-              <div className="grid grid-cols-2 gap-[2px] opacity-55">
-                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
-                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
-                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
-                <span className="h-[3px] w-[3px] rounded-full bg-white/70" />
-              </div>
-            </div>
+            />
           </>
         ) : null}
       </motion.div>
