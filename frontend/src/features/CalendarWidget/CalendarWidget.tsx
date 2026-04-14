@@ -685,7 +685,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
 
               {isViewMenuOpen ? (
                 <div
-                  className="absolute left-0 top-[calc(100%+0.55rem)] z-30 w-[280px] overflow-hidden rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+                  className="absolute left-0 top-[calc(100%+0.55rem)] z-50 w-[280px] overflow-hidden rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
                   style={{
                     borderColor: 'var(--surface-border)',
                     background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
@@ -862,7 +862,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
 
               {isCreateMenuOpen ? (
                 <div
-                  className="absolute right-0 top-[calc(100%+0.55rem)] z-30 w-[220px] overflow-hidden rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+                  className="absolute right-0 top-[calc(100%+0.55rem)] z-50 w-[220px] overflow-hidden rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
                   style={{
                     borderColor: 'var(--surface-border)',
                     background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
