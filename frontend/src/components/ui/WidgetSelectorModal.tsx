@@ -234,6 +234,7 @@ export const WidgetSelectorModal: React.FC<WidgetSelectorModalProps> = ({
               <LiquidContainer
                 className="flex min-h-[44px] h-auto rounded-[40px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
                 contentClassName="w-full h-full px-5 py-[12px] flex items-center gap-3"
+                style={homeSurfaceStyles.panel}
               >
                 <Search size={15} className="shrink-0 text-[var(--text-secondary)]" />
                 <input

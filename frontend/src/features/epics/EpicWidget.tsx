@@ -26,10 +26,10 @@ export const normalizeEpicWidgetConfig = (config: unknown): EpicWidgetConfig => 
     const c = config as Record<string, unknown>;
     return {
       version: 1,
-      showCompleted: typeof c.showCompleted === 'boolean' ? c.showCompleted : false,
+      showCompleted: typeof c.showCompleted === 'boolean' ? c.showCompleted : true,
     };
   }
-  return { version: 1, showCompleted: false };
+  return { version: 1, showCompleted: true };
 };
 
 const formatTargetDate = (dateStr: string): string => {

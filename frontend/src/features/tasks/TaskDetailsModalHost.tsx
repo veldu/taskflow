@@ -28,8 +28,8 @@ export const TaskDetailsModalHost: React.FC = () => {
   const openedTaskId = useWorkspaceUIStore((state) => state.openedTaskId);
   const taskCreationDraft = useWorkspaceUIStore((state) => state.taskCreationDraft);
   const closeTaskDetails = useWorkspaceUIStore((state) => state.closeTaskDetails);
-  const openEpicCreateModal = useWorkspaceUIStore((state) => state.openEpicCreateModal);
-  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
+  const openEpicCreateFromTask = useWorkspaceUIStore((state) => state.openEpicCreateFromTask);
+  const openEpicEditFromTask = useWorkspaceUIStore((state) => state.openEpicEditFromTask);
   const pendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.pendingTaskInitiativeSelection);
   const setPendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.setPendingTaskInitiativeSelection);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
@@ -254,13 +254,13 @@ export const TaskDetailsModalHost: React.FC = () => {
       onClose={closeTaskDetails}
       onConsumePreferredInitiative={() => setPendingTaskInitiativeSelection(null)}
       onOpenEpicCreate={() => {
-        openEpicCreateModal({
+        openEpicCreateFromTask({
           sourceTaskId: task?.id ?? null,
           forTaskDraft: isCreating,
         });
       }}
       onOpenEpicEdit={(initiativeId) => {
-        openEpicEditModal(initiativeId, {
+        openEpicEditFromTask(initiativeId, {
           sourceTaskId: task?.id ?? null,
           forTaskDraft: isCreating,
         });
