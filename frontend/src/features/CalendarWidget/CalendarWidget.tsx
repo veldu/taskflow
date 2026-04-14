@@ -8,6 +8,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
+import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import type { CalendarRangeSnapshot, CalendarView } from '../../types/temporal';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -52,7 +53,6 @@ import type {
   CalendarEditorState,
   CalendarMovePointerDownPayload,
 } from './calendarTypes';
-import { TaskListFilterDropdown } from '../TaskListWidget/TaskListFilterDropdown';
 
 interface CalendarWidgetProps {
   widgetId: string;
@@ -90,9 +90,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const scrollHideTimerRef = useRef<number | null>(null);
   const movePointerDownRef = useRef<CalendarMovePointerDownPayload | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
-  const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
-  const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   const [snapshot, setSnapshot] = useState<CalendarRangeSnapshot>({
     events: [],
@@ -106,7 +104,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollbarCompensation, setScrollbarCompensation] = useState(0);
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
-  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [, setNowMarkerTick] = useState(() => Date.now());
   const sensors = useSensors(
@@ -140,15 +137,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const presentedInitiatives = useMemo(
     () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
     [workspaceInitiatives, workspaceTasks],
-  );
-  const epicFilterOptions = useMemo(
-    () => presentedInitiatives.map((initiative) => ({
-      id: initiative.id,
-      label: initiative.title,
-      color: initiative.color ?? '#38bdf8',
-      description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
-    })),
-    [presentedInitiatives],
   );
   const days = useMemo(
     () => createCalendarDays(calendarConfig.view, calendarConfig.focusDate, calendarConfig.showWeekends),
@@ -208,7 +196,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   }, []);
 
   useEffect(() => {
-    if (!isViewMenuOpen && !isFilterMenuOpen && !isCreateMenuOpen) {
+    if (!isViewMenuOpen && !isCreateMenuOpen) {
       return;
     }
 
@@ -216,20 +204,17 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       const target = event.target as Node | null;
       if (
         viewMenuRef.current?.contains(target)
-        || filterMenuRef.current?.contains(target)
         || createMenuRef.current?.contains(target)
       ) {
         return;
       }
       setIsViewMenuOpen(false);
-      setIsFilterMenuOpen(false);
       setIsCreateMenuOpen(false);
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsViewMenuOpen(false);
-        setIsFilterMenuOpen(false);
         setIsCreateMenuOpen(false);
       }
     };
@@ -241,7 +226,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isCreateMenuOpen, isFilterMenuOpen, isViewMenuOpen]);
+  }, [isCreateMenuOpen, isViewMenuOpen]);
 
   useLayoutEffect(() => {
     if (calendarConfig.view === 'month') {
@@ -672,21 +657,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       trackedVisibleTaskById,
     )
     : [];
-  const openFocusDatePicker = () => {
-    const input = dateInputRef.current;
-    if (!input) {
-      return;
-    }
-
-    const pickerInput = input as HTMLInputElement & { showPicker?: () => void };
-    if (typeof pickerInput.showPicker === 'function') {
-      pickerInput.showPicker();
-      return;
-    }
-
-    input.click();
-  };
-
   if (!activeWorkspaceId) {
     return null;
   }
@@ -700,7 +670,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
               <button
                 type="button"
                 onClick={() => {
-                  setIsFilterMenuOpen(false);
                   setIsCreateMenuOpen(false);
                   setIsViewMenuOpen((current) => !current);
                 }}
@@ -747,7 +716,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                               color: 'var(--text-primary)',
                             }}
                         >
-                          <span className="font-semibold">{option.label}</span>
+                          <span className="font-medium">{option.label}</span>
                           {active ? <Check size={14} /> : null}
                         </button>
                       );
@@ -776,7 +745,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                               color: 'var(--text-primary)',
                             }}
                         >
-                          <span>{LAYER_LABELS[layer]}</span>
+                          <span className="font-medium">{LAYER_LABELS[layer]}</span>
                           {active ? <Check size={14} /> : null}
                         </button>
                       );
@@ -788,74 +757,27 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                   </div>
 
                   <div className="grid gap-1 p-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onConfigChange({ ...calendarConfig, showWeekends: !calendarConfig.showWeekends })}
-                      className="flex w-full items-center justify-between rounded-[1rem] px-3 py-2.5 text-left text-sm transition hover:bg-[var(--surface-2)]"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      <span>Show weekends</span>
-                      {calendarConfig.showWeekends ? <Check size={14} /> : null}
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            <div ref={filterMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsViewMenuOpen(false);
-                  setIsCreateMenuOpen(false);
-                  setIsFilterMenuOpen((current) => !current);
-                }}
-                className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.14em] text-[var(--text-primary)]"
-                style={{
-                  borderColor: 'var(--surface-border)',
-                  background: 'var(--surface-1)',
-                }}
-              >
-                Filters
-                <ChevronDown size={14} className={`transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {isFilterMenuOpen ? (
-                <div
-                  className="absolute left-0 top-[calc(100%+0.55rem)] z-30 w-[320px] overflow-hidden rounded-[1.3rem] border p-4 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
-                  style={{
-                    borderColor: 'var(--surface-border)',
-                    background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
-                  }}
-                >
-                  <div className="space-y-4">
-                    <div>
-                      <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">Epics</p>
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">Filter deadline, planned and tracked layers by linked epic.</p>
-                    </div>
-
-                    <TaskListFilterDropdown
-                      dropdownId={`calendar-epics-${widgetId}`}
-                      menuTitle="Epics"
-                      selectionMode="multiple"
-                      emptyLabel="All epics"
-                      items={epicFilterOptions}
-                      selectedIds={calendarConfig.filters.initiativeIds}
-                      onToggle={(initiativeId) => {
-                        const nextIds = calendarConfig.filters.initiativeIds.includes(initiativeId)
-                          ? calendarConfig.filters.initiativeIds.filter((item) => item !== initiativeId)
-                          : [...calendarConfig.filters.initiativeIds, initiativeId];
-                        onConfigChange({
-                          ...calendarConfig,
-                          filters: {
-                            ...calendarConfig.filters,
-                            initiativeIds: nextIds,
-                          },
-                        });
-                      }}
-                      label=""
-                    />
-
+                    {(() => {
+                      const active = calendarConfig.showWeekends;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ ...calendarConfig, showWeekends: !calendarConfig.showWeekends })}
+                          className="flex w-full items-center justify-between rounded-[1rem] px-3 py-2.5 text-left text-sm transition hover:bg-[var(--surface-2)]"
+                          style={active
+                            ? {
+                              background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+                              color: 'var(--text-primary)',
+                            }
+                            : {
+                              color: 'var(--text-primary)',
+                            }}
+                        >
+                          <span className="font-medium">Show weekends</span>
+                          {active ? <Check size={14} /> : null}
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => onConfigChange({
@@ -865,10 +787,17 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                           includeCompletedTasks: !calendarConfig.filters.includeCompletedTasks,
                         },
                       })}
-                      className="flex w-full items-center justify-between rounded-[1rem] border px-3 py-2.5 text-left text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-2)]"
-                      style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}
+                      className="flex w-full items-center justify-between rounded-[1rem] px-3 py-2.5 text-left text-sm transition hover:bg-[var(--surface-2)]"
+                      style={calendarConfig.filters.includeCompletedTasks
+                        ? {
+                          background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+                          color: 'var(--text-primary)',
+                        }
+                        : {
+                          color: 'var(--text-primary)',
+                        }}
                     >
-                      <span>Include completed tasks</span>
+                      <span className="font-medium">Include completed tasks</span>
                       {calendarConfig.filters.includeCompletedTasks ? <Check size={14} /> : null}
                     </button>
                   </div>
@@ -901,22 +830,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
             >
               <ChevronRight size={16} />
             </button>
-            <button
-              type="button"
-              onClick={openFocusDatePicker}
-              className="rounded-full border px-3 py-2 text-sm font-semibold text-[var(--text-primary)]"
-              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-            >
-              {calendarTitle}
-            </button>
-            <input
-              ref={dateInputRef}
-              type="date"
+            <DatePickerPopover
               value={toDateInput(calendarConfig.focusDate)}
-              onChange={(event) => setFocusDate(event.target.value || null)}
-              tabIndex={-1}
-              aria-hidden="true"
-              className="pointer-events-none absolute h-px w-px opacity-0"
+              onChange={(value) => setFocusDate(value || null)}
+              mode="date"
+              label={calendarTitle}
+              placeholder={calendarTitle}
+              triggerClassName="rounded-full border px-3 py-2 text-sm font-semibold text-[var(--text-primary)]"
+              triggerStyle={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
             />
           </div>
 
@@ -926,7 +847,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                 type="button"
                 onClick={() => {
                   setIsViewMenuOpen(false);
-                  setIsFilterMenuOpen(false);
                   setIsCreateMenuOpen((current) => !current);
                 }}
                 className="inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"

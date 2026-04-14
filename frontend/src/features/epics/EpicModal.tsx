@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ChevronDown, Link2, Trash2, X } from 'lucide-react';
+import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import { AlertModal } from '../../components/ui/AlertModal';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
@@ -247,19 +248,14 @@ export const EpicModal: React.FC<EpicModalProps> = ({
                           />
                         </div>
 
-                        {/* Target date — native input styled as pill */}
+                        {/* Target date */}
                         <div className="flex items-center gap-1.5">
-                          <input
-                            type="date"
+                          <DatePickerPopover
                             value={targetDate}
-                            onChange={(e) => setTargetDate(e.target.value)}
-                            aria-label="Target date"
-                            className="rounded-full border px-3 py-1.5 text-sm font-semibold [color-scheme:dark] cursor-pointer outline-none"
-                            style={{
-                              borderColor: 'var(--border-color)',
-                              background: 'var(--bg-surface)',
-                              color: targetDate ? 'var(--text-primary)' : 'var(--text-secondary)',
-                            }}
+                            onChange={setTargetDate}
+                            mode="date"
+                            placeholder="Target date"
+                            triggerClassName="min-h-[2.4rem] rounded-full border px-3.5 py-1.5 text-sm font-semibold"
                           />
                           {targetDate ? (
                             <button

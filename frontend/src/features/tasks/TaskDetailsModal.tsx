@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CalendarDays, ChevronDown, Play, Plus, Timer, Trash2, X } from 'lucide-react';
+import { ChevronDown, Play, Plus, Timer, Trash2, X } from 'lucide-react';
+import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
@@ -88,22 +89,6 @@ const formatTimelineTimestamp = (value: string): string => {
   });
 };
 
-const formatDueDateLabel = (value: string): string => {
-  if (!value) {
-    return 'No deadline';
-  }
-
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString(undefined, {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-};
 
 const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   isOpen,
@@ -125,7 +110,6 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onTagCreated,
 }) => {
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
-  const dueDateInputRef = useRef<HTMLInputElement | null>(null);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
   const [dueDate, setDueDate] = useState(task.due_date ?? '');
@@ -269,10 +253,6 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     () => formatMinutesAsHoursAndMinutes(task.tracked_minutes),
     [task.tracked_minutes],
   );
-  const dueDateLabel = useMemo(
-    () => formatDueDateLabel(dueDate),
-    [dueDate],
-  );
 
   useEffect(() => {
     if (!preferredInitiativeId) {
@@ -332,20 +312,6 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     setNewTagLabel('');
   };
 
-  const openDueDatePicker = () => {
-    const input = dueDateInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-    if (!input) {
-      return;
-    }
-
-    if (typeof input.showPicker === 'function') {
-      input.showPicker();
-      return;
-    }
-
-    input.focus();
-    input.click();
-  };
 
   const renderInlineSelectContent = (
     label: string,
@@ -604,26 +570,11 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                   <section className="space-y-3">
                     <div className="flex flex-wrap items-center gap-3 text-sm text-[var(--text-primary)]">
                       <div className="flex items-center gap-2.5">
-                        <CalendarDays size={15} className="shrink-0 text-[var(--text-secondary)]" />
-                        <button
-                          type="button"
-                          onClick={openDueDatePicker}
-                          className="rounded-full border border-[rgba(255,255,255,0.1)] px-3 py-1.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.04)]"
-                          style={{
-                            borderColor: 'var(--border-color)',
-                            background: 'var(--bg-surface)',
-                          }}
-                        >
-                          {dueDateLabel}
-                        </button>
-                        <input
-                          ref={dueDateInputRef}
-                          type="date"
+                        <DatePickerPopover
                           value={dueDate}
-                          onChange={(event) => setDueDate(event.target.value)}
-                          aria-label="Deadline"
-                          tabIndex={-1}
-                          className="pointer-events-none absolute h-px w-px opacity-0"
+                          onChange={setDueDate}
+                          mode="date"
+                          placeholder="No deadline"
                         />
                         {dueDate ? (
                           <button

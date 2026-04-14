@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import type {
   EventEntity,
@@ -321,41 +322,39 @@ const CalendarEditorModalContent = ({
           {itemType !== 'time_entry' && draftAllDay ? (
             <label className="space-y-2 sm:col-span-2">
               <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Date</span>
-              <input
-                type="date"
-                id="calendar-editor-date"
+              <DatePickerPopover
                 value={draftDate || toDateInput(startsAt)}
-                onChange={(event) => setDraftDate(event.target.value)}
-                className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                onChange={setDraftDate}
+                mode="date"
+                placeholder="Select date"
+                triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
               />
             </label>
           ) : (
             <>
               <label className="space-y-2">
                 <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Starts</span>
-                <input
-                  type="datetime-local"
-                  id="calendar-editor-start"
+                <DatePickerPopover
                   value={draftStart}
-                  onChange={(event) => {
-                    const nextStart = event.target.value;
+                  onChange={(nextStart) => {
                     setDraftStart(nextStart);
                     setDraftEnd(addOneHourToDateTimeLocal(nextStart));
                   }}
-                  className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                  mode="datetime"
+                  placeholder="Select start"
+                  triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
                 />
               </label>
 
               {itemType !== 'time_entry' || isCreate || editorState.entry?.ended_at ? (
                 <label className="space-y-2">
                   <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Ends</span>
-                  <input
-                    type="datetime-local"
-                    id="calendar-editor-end"
+                  <DatePickerPopover
                     value={ensureEndAfterStart(draftStart, draftEnd)}
-                    min={draftStart}
-                    onChange={(event) => setDraftEnd(ensureEndAfterStart(draftStart, event.target.value))}
-                    className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                    onChange={(nextEnd) => setDraftEnd(ensureEndAfterStart(draftStart, nextEnd))}
+                    mode="datetime"
+                    placeholder="Select end"
+                    triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
                   />
                 </label>
               ) : null}
