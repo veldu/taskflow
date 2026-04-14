@@ -10,6 +10,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useTagStore } from '../../store/useTagStore';
 import { deriveInitiativePresentations } from '../epics/initiativePresentation';
 import { createWorkflowDefinitionsById } from '../workflows/workflowDefinition';
 import { TaskDetailsModal } from './TaskDetailsModal';
@@ -46,6 +47,11 @@ export const TaskDetailsModalHost: React.FC = () => {
   const createTask = useTaskStore((state) => state.createTask);
   const loadRecentTaskTimeline = useCalendarStore((state) => state.loadRecentTaskTimeline);
   const deleteTimeEntry = useCalendarStore((state) => state.deleteTimeEntry);
+  const workspaceStoreTags = useTagStore((state) => activeWorkspaceId ? (state.tagsByWorkspace[activeWorkspaceId] ?? EMPTY_TAGS) : EMPTY_TAGS);
+  const tagsLoaded = useTagStore((state) => activeWorkspaceId ? (state.tagsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
+  const loadWorkspaceTags = useTagStore((state) => state.loadWorkspaceTags);
+  const createTag = useTagStore((state) => state.createTag);
+  const deleteTagFromStore = useTagStore((state) => state.deleteTag);
   const [recentTimeEntries, setRecentTimeEntries] = useState<TaskTimeEntryEntity[]>(EMPTY_TIME_ENTRIES);
   const workflowDefinitionsById = useMemo(
     () => createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets),
@@ -139,21 +145,25 @@ export const TaskDetailsModalHost: React.FC = () => {
   const availableTags = useMemo(
     () => {
       const merged = new Map<string, KanbanTaskTag>();
-      for (const candidate of workspaceTasks.flatMap((item) => item.tags)) {
+      for (const candidate of [...workspaceStoreTags, ...workspaceTasks.flatMap((item) => item.tags)]) {
         const key = candidate.label.trim().toLowerCase();
-        if (!key || merged.has(key)) {
-          continue;
-        }
+        if (!key || merged.has(key)) continue;
         merged.set(key, candidate);
       }
       return [...merged.values()];
     },
-    [workspaceTasks],
+    [workspaceTasks, workspaceStoreTags],
   );
   const presentedInitiatives = useMemo(
     () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
     [workspaceInitiatives, workspaceTasks],
   );
+
+  useEffect(() => {
+    if (activeWorkspaceId && !tagsLoaded) {
+      void loadWorkspaceTags(activeWorkspaceId);
+    }
+  }, [activeWorkspaceId, tagsLoaded, loadWorkspaceTags]);
 
   useEffect(() => {
     if (openedTaskId && !task) {
@@ -218,16 +228,12 @@ export const TaskDetailsModalHost: React.FC = () => {
 
   const handleDeleteAvailableTag = async (tagToDelete: KanbanTaskTag) => {
     const normalizedLabel = tagToDelete.label.trim().toLowerCase();
-    if (!normalizedLabel) {
-      return;
-    }
+    if (!normalizedLabel || !activeWorkspaceId) return;
+
+    await deleteTagFromStore(activeWorkspaceId, tagToDelete.id, tagToDelete.label);
 
     const affectedTasks = workspaceTasks.filter((workspaceTask) =>
       workspaceTask.tags.some((tag) => tag.label.trim().toLowerCase() === normalizedLabel));
-
-    if (affectedTasks.length === 0) {
-      return;
-    }
 
     await Promise.all(affectedTasks.map((workspaceTask) => updateTask(activeWorkspaceId, workspaceTask.id, {
       tags: workspaceTask.tags.filter((tag) => tag.label.trim().toLowerCase() !== normalizedLabel),
@@ -267,6 +273,9 @@ export const TaskDetailsModalHost: React.FC = () => {
       }}
       onDeleteTimeEntry={(entryId) => {
         void handleDeleteTimeEntry(entryId);
+      }}
+      onTagCreated={(tag) => {
+        if (activeWorkspaceId) void createTag(activeWorkspaceId, tag);
       }}
       onDeleteAvailableTag={(tag) => {
         void handleDeleteAvailableTag(tag);

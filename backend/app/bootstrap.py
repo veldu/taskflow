@@ -28,6 +28,7 @@ async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
         "DELETE FROM chathistory WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = chathistory.workspace_id)",
         "DELETE FROM widget WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = widget.workspace_id)",
         "DELETE FROM workspacecreationsession WHERE created_workspace_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacecreationsession.created_workspace_id)",
+        "DELETE FROM workspacetag WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacetag.workspace_id)",
         "DELETE FROM workflowtransition WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowtransition.workflow_id)",
         "DELETE FROM workflowstate WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowstate.workflow_id)",
         "DELETE FROM workflow WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workflow.workspace_id)",

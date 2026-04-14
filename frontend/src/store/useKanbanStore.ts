@@ -69,7 +69,7 @@ export const useKanbanStore = create<KanbanStore>()(() => ({
     try {
       const task = await createKanbanTaskRequest(boardId, {
         column_id: columnId,
-        title: 'Nueva tarea',
+        title: 'Untitled Task',
         description: '',
         task_type_id: taskTypeId,
       });

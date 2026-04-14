@@ -5,7 +5,7 @@ import type { CalendarView, CalendarVisibleLayer } from './temporal';
 import type { EventEntity, TaskTimeEntryEntity } from './temporal';
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -147,6 +147,11 @@ export interface WorkflowBuilderWidgetConfig {
   selectedWorkflowId: string | null;
 }
 
+export interface EpicWidgetConfig {
+  version: 1;
+  showCompleted: boolean;
+}
+
 export type ClockMode = 'current_time' | 'countdown' | 'stopwatch' | 'pomodoro';
 export type PomodoroPhase = 'focus' | 'break';
 
@@ -175,7 +180,8 @@ export type WidgetConfig =
   | TrackerWidgetConfig
   | CalendarWidgetConfig
   | WorkflowBuilderWidgetConfig
-  | ClockWidgetConfig;
+  | ClockWidgetConfig
+  | EpicWidgetConfig;
 
 export type WidgetConfigRecord = Record<string, unknown>;
 export type WidgetConfigUpdate = object;

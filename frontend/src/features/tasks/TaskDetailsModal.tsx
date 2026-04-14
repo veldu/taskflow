@@ -62,6 +62,7 @@ interface TaskDetailsModalProps {
   ) => void;
   onDeleteTimeEntry: (entryId: string) => Promise<void> | void;
   onDeleteAvailableTag: (tag: KanbanTaskTag) => Promise<void> | void;
+  onTagCreated: (tag: KanbanTaskTag) => void;
 }
 
 type TaskDetailsModalContentProps = Omit<TaskDetailsModalProps, 'task'> & {
@@ -121,6 +122,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onSave,
   onDeleteTimeEntry,
   onDeleteAvailableTag,
+  onTagCreated,
 }) => {
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const dueDateInputRef = useRef<HTMLInputElement | null>(null);
@@ -248,19 +250,12 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     [availableTaskTypes, taskTypeId],
   );
   const initiativeOptions = useMemo<DropdownSelectItem[]>(
-    () => [
-      {
-        id: '',
-        label: 'No epic',
-        description: 'Task without an initiative.',
-      },
-      ...availableInitiatives.map((initiative) => ({
-        id: initiative.id,
-        label: initiative.title,
-        color: initiative.color ?? undefined,
-        description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
-      })),
-    ],
+    () => availableInitiatives.map((initiative) => ({
+      id: initiative.id,
+      label: initiative.title,
+      color: initiative.color ?? undefined,
+      description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
+    })),
     [availableInitiatives],
   );
   const showsTaskTypeWorkflowMigrationHint = Boolean(
@@ -329,14 +324,11 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     }
 
     const existingTag = availableTags.find((tag) => tag.label.toLowerCase() === lowered);
-    setTags((currentTags) => [
-      ...currentTags,
-      existingTag ?? {
-        id: crypto.randomUUID(),
-        label,
-        color: newTagColor,
-      },
-    ]);
+    const tagToAdd = existingTag ?? { id: crypto.randomUUID(), label, color: newTagColor };
+    setTags((currentTags) => [...currentTags, tagToAdd]);
+    if (!existingTag) {
+      onTagCreated(tagToAdd);
+    }
     setNewTagLabel('');
   };
 

@@ -28,17 +28,17 @@ const widgetSectionDefinitions = [
   {
     id: 'essential',
     title: 'Essential Tools',
-    widgetTypes: ['notes', 'checklist', 'task_list'],
+    widgetTypes: ['checklist', 'task_list', 'notes'],
   },
   {
     id: 'workspace',
     title: 'Workspace Systems',
-    widgetTypes: ['kanban', 'calendar', 'workflow_builder'],
+    widgetTypes: ['kanban', 'epic_overview', 'workflow_builder'],
   },
   {
     id: 'support',
     title: 'Support Tools',
-    widgetTypes: ['tracker', 'clock'],
+    widgetTypes: ['calendar', 'tracker', 'clock'],
   },
 ] as const;
 

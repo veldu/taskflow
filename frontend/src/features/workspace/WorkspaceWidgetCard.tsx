@@ -10,6 +10,7 @@ import { DEFAULT_WORKSPACE_ZOOM } from './workspaceZoom';
 import type { WidgetConfigUpdate, WidgetInstance, WidgetLayout } from '../../types/widget';
 import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
 import { ChecklistWidget, ChecklistWidgetSettings } from '../ChecklistWidget/ChecklistWidget';
+import { EpicWidget, EpicWidgetSettings } from '../epics/EpicWidget';
 import { CalendarWidget } from '../CalendarWidget/CalendarWidget';
 import { ClockWidget, ClockWidgetSettings } from '../ClockWidget/ClockWidget';
 import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
@@ -162,6 +163,16 @@ const renderWidgetContent = (
     );
   }
 
+  if (widget.type === 'epic_overview') {
+    return (
+      <EpicWidget
+        widgetId={widget.id}
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
   return null;
 };
 
@@ -194,6 +205,15 @@ const renderWidgetSettings = (
   if (widget.type === 'checklist') {
     return (
       <ChecklistWidgetSettings
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'epic_overview') {
+    return (
+      <EpicWidgetSettings
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
       />
@@ -436,7 +456,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         <WidgetContainer
           title={widget.name}
           onTitleChange={(name) => renameWidget(widget.id, name)}
-          hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist'}
+          hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist' || widget.type === 'epic_overview'}
           settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate, getViewportCenter)}
           settingsLabel="Widget settings"
           emptySettingsMessage="No settings available for the current widget mode."

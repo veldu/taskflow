@@ -70,6 +70,13 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
     };
   }
 
+  if (type === 'epic_overview') {
+    return {
+      version: 1,
+      showCompleted: false,
+    };
+  }
+
   return {};
 };
 
@@ -100,6 +107,10 @@ export const getDefaultWidgetName = (type: string): string => {
 
   if (type === 'workflow_builder') {
     return 'Workflow Builder';
+  }
+
+  if (type === 'epic_overview') {
+    return 'Epics';
   }
 
   return 'Nueva Nota';

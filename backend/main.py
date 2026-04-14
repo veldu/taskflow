@@ -22,6 +22,7 @@ from app.api import widgets
 from app.api import workflows
 from app.api import workspaces
 from app.api import temporal
+from app.api import workspace_tags
 from app.features.orchestrator import api as ai_input
 from app.features.settings import api as settings_api
 from app.features.settings.service import get_ai_settings
@@ -54,6 +55,7 @@ app.include_router(tasks.router, prefix="/api/tasks")
 app.include_router(task_types.router, prefix="/api/task-types")
 app.include_router(workflows.router, prefix="/api/workflows")
 app.include_router(workspaces.router, prefix="/api/workspaces")
+app.include_router(workspace_tags.router, prefix="/api/tags")
 app.include_router(ai_input.router, prefix="/api/ai_input")
 app.include_router(workspace_creation.router, prefix="/api/workspace_creation")
 app.include_router(settings_api.router, prefix="/api/settings")

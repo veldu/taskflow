@@ -15,10 +15,14 @@ export const EpicModalHost: React.FC = () => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const epicModalState = useWorkspaceUIStore((state) => state.epicModalState);
   const closeEpicModal = useWorkspaceUIStore((state) => state.closeEpicModal);
-  const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
+  const openTaskDetailsFromEpic = useWorkspaceUIStore((state) => state.openTaskDetailsFromEpic);
+
   const setPendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.setPendingTaskInitiativeSelection);
   const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
+  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
+  const loadWorkspaceTasks = useTaskStore((state) => state.loadWorkspaceTasks);
+  const updateTask = useTaskStore((state) => state.updateTask);
   const createInitiative = useInitiativeStore((state) => state.createInitiative);
   const updateInitiative = useInitiativeStore((state) => state.updateInitiative);
   const deleteInitiative = useInitiativeStore((state) => state.deleteInitiative);
@@ -40,11 +44,21 @@ export const EpicModalHost: React.FC = () => {
     [activeInitiative, workspaceTasks],
   );
 
+  const linkableTasks = useMemo(
+    () => workspaceTasks.filter((task) => task.initiative_id === null && !task.completed),
+    [workspaceTasks],
+  );
+
   useEffect(() => {
     if (epicModalState?.mode === 'edit' && !activeInitiative) {
       closeEpicModal();
     }
   }, [activeInitiative, closeEpicModal, epicModalState]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId || !epicModalState || tasksLoaded) return;
+    void loadWorkspaceTasks(activeWorkspaceId);
+  }, [activeWorkspaceId, epicModalState, tasksLoaded, loadWorkspaceTasks]);
 
   if (!activeWorkspaceId || !epicModalState) {
     return null;
@@ -57,9 +71,25 @@ export const EpicModalHost: React.FC = () => {
       mode={epicModalState.mode}
       initiative={activeInitiative}
       relatedTasks={relatedTasks}
+      linkableTasks={linkableTasks}
+      onLinkTask={(taskId) => {
+        if (!activeWorkspaceId || !activeInitiative) return;
+        void updateTask(activeWorkspaceId, taskId, { initiative_id: activeInitiative.id });
+      }}
+      onUnlinkTask={(taskId) => {
+        if (!activeWorkspaceId) return;
+        void updateTask(activeWorkspaceId, taskId, { initiative_id: null });
+      }}
       onClose={closeEpicModal}
-      onCreate={async (payload) => {
-        const createdInitiative = await createInitiative(activeWorkspaceId, payload);
+      onCreate={async ({ taskIdsToLink, ...epicPayload }) => {
+        const createdInitiative = await createInitiative(activeWorkspaceId, epicPayload);
+        if (taskIdsToLink.length > 0) {
+          await Promise.all(
+            taskIdsToLink.map((taskId) =>
+              updateTask(activeWorkspaceId, taskId, { initiative_id: createdInitiative.id }),
+            ),
+          );
+        }
         if (epicModalState.sourceTaskId || epicModalState.forTaskDraft) {
           setPendingTaskInitiativeSelection({
             initiativeId: createdInitiative.id,
@@ -78,8 +108,7 @@ export const EpicModalHost: React.FC = () => {
         closeEpicModal();
       }}
       onOpenTask={(taskId) => {
-        closeEpicModal();
-        openTaskDetails(taskId);
+        openTaskDetailsFromEpic(taskId);
       }}
     />
   );

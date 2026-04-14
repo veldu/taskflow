@@ -1,4 +1,4 @@
-import { CalendarRange, Clock3, FileText, GitBranch, KanbanSquare, ListChecks, Rows3, Timer } from 'lucide-react';
+import { CalendarRange, Clock3, FileText, GitBranch, KanbanSquare, Layers, ListChecks, Rows3, Timer } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface WidgetDefinition {
@@ -101,5 +101,16 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     minWidth: 1280,
     minHeight: 920,
     resizableAxes: 'none',
-  }
+  },
+  {
+    type: 'epic_overview',
+    title: 'Epics',
+    description: 'Track all epics and their progress at a glance.',
+    icon: Layers,
+    defaultWidth: 480,
+    defaultHeight: 540,
+    minWidth: 380,
+    minHeight: 380,
+    resizableAxes: 'both',
+  },
 ];

@@ -77,6 +77,7 @@ type WorkspaceUIStore = {
   feedbackPill: FeedbackPillState | null;
   openedTaskId: string | null;
   epicModalState: EpicModalState | null;
+  returnEpicModalState: EpicModalState | null;
   pendingTaskInitiativeSelection: PendingTaskInitiativeSelection | null;
   taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
@@ -93,6 +94,7 @@ type WorkspaceUIStore = {
   showFeedbackPill: (message: string) => void;
   clearFeedbackPill: () => void;
   openTaskDetails: (taskId: string) => void;
+  openTaskDetailsFromEpic: (taskId: string) => void;
   openTaskCreationDraft: (draft: TaskCreationDraft) => void;
   openEpicCreateModal: (options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
   openEpicEditModal: (initiativeId: string, options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
@@ -116,6 +118,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       feedbackPill: null,
       openedTaskId: null,
       epicModalState: null,
+      returnEpicModalState: null,
       pendingTaskInitiativeSelection: null,
       taskCreationDraft: null,
       taskSearchQuery: '',
@@ -176,6 +179,12 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       }),
       clearFeedbackPill: () => set({ feedbackPill: null }),
       openTaskDetails: (taskId) => set({ openedTaskId: taskId, taskCreationDraft: null }),
+      openTaskDetailsFromEpic: (taskId) => set((state) => ({
+        openedTaskId: taskId,
+        taskCreationDraft: null,
+        returnEpicModalState: state.epicModalState,
+        epicModalState: null,
+      })),
       openTaskCreationDraft: (draft) => set({ openedTaskId: null, taskCreationDraft: draft }),
       openEpicCreateModal: (options) => set({
         epicModalState: {
@@ -195,7 +204,13 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       }),
       closeEpicModal: () => set({ epicModalState: null }),
       setPendingTaskInitiativeSelection: (selection) => set({ pendingTaskInitiativeSelection: selection }),
-      closeTaskDetails: () => set({ openedTaskId: null, taskCreationDraft: null, pendingTaskInitiativeSelection: null }),
+      closeTaskDetails: () => set((state) => ({
+        openedTaskId: null,
+        taskCreationDraft: null,
+        pendingTaskInitiativeSelection: null,
+        epicModalState: state.returnEpicModalState ?? state.epicModalState,
+        returnEpicModalState: null,
+      })),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
