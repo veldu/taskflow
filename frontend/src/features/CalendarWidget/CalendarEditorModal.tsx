@@ -1,5 +1,9 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CalendarDays, ChevronDown, Clock3, Timer, Trash2, X } from 'lucide-react';
 import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
+import { DropdownSelect } from '../../components/ui/DropdownSelect';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import type {
   EventEntity,
@@ -9,6 +13,8 @@ import type {
 import { getCalendarRange, formatLocalDateKey, formatLocalDateTime } from './calendarUtils';
 import { fromDateTimeLocal, toDateInput, toDateTimeLocal } from './calendarHelpers';
 import type { CalendarEditorState } from './calendarTypes';
+import { EVENT_TYPE_OPTIONS, getEventTypeDropdownOptions, resolveEventTypeId } from './calendarEventPresentation';
+import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
 
 type CalendarEditorModalProps = {
@@ -97,6 +103,19 @@ const getCalendarEditorKey = (editorState: Exclude<CalendarEditorState, null>): 
   return `edit:time_entry:${editorState.entry?.id ?? 'unknown'}`;
 };
 
+const FIELD_LABEL_CLASS = 'text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]';
+const FIELD_SURFACE_STYLE = {
+  borderColor: 'var(--border-color)',
+  background: 'var(--bg-surface)',
+} as const;
+
+const INLINE_TRIGGER_CLASS = 'min-h-[2.4rem] rounded-full border px-3.5 py-1.5 transition-[border-color,background-color,color] hover:brightness-100';
+const INLINE_TRIGGER_STYLE = {
+  background: 'var(--bg-surface)',
+  borderColor: 'var(--border-color)',
+  color: 'var(--text-primary)',
+} as const;
+
 const CalendarEditorModalContent = ({
   activeWorkspaceId,
   calendarConfig,
@@ -177,6 +196,22 @@ const CalendarEditorModalContent = ({
   const [draftDate, setDraftDate] = useState(toAllDayDateInput(startsAt));
   const [draftStart, setDraftStart] = useState(toDateTimeLocal(startsAt));
   const [draftEnd, setDraftEnd] = useState(toDateTimeLocal(endsAt));
+  const [draftEventTypeId, setDraftEventTypeId] = useState(resolveEventTypeId(eventToEdit));
+  const modalTitle = isCreate ? 'Create item' : 'Edit item';
+  const modalDescription = itemType === 'event'
+    ? 'Calendar event'
+    : itemType === 'block'
+      ? 'Planned task block'
+      : 'Tracked work entry';
+  const canSave = itemType === 'event' || Boolean(draftTaskId);
+  const itemMeta = itemType === 'event'
+    ? { label: 'Event', icon: CalendarDays }
+    : itemType === 'block'
+      ? { label: 'Planned', icon: Clock3 }
+      : { label: 'Tracked', icon: Timer };
+  const eventTypeOptions = getEventTypeDropdownOptions();
+  const selectedEventTypeOption = eventTypeOptions.find((option) => option.id === draftEventTypeId) ?? eventTypeOptions[0];
+  const selectedEventTypeConfig = EVENT_TYPE_OPTIONS.find((option) => option.id === draftEventTypeId) ?? EVENT_TYPE_OPTIONS[0];
 
   const refreshCurrentRange = async () => {
     const range = getCalendarRange(calendarConfig.view, calendarConfig.focusDate);
@@ -215,9 +250,9 @@ const CalendarEditorModalContent = ({
           ends_at: endsAtValue,
           all_day: draftAllDay,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-          color: null,
+          color: selectedEventTypeConfig.color,
           location: null,
-          status: 'confirmed',
+          status: selectedEventTypeConfig.status,
         });
       } else if (itemType === 'block') {
         await createScheduleBlock(activeWorkspaceId, {
@@ -243,6 +278,8 @@ const CalendarEditorModalContent = ({
         starts_at: startsAtValue,
         ends_at: endsAtValue,
         all_day: draftAllDay,
+        color: selectedEventTypeConfig.color,
+        status: selectedEventTypeConfig.status,
       });
     } else if (itemType === 'block' && blockToEdit) {
       await updateScheduleBlock(activeWorkspaceId, blockToEdit.id, {
@@ -261,150 +298,270 @@ const CalendarEditorModalContent = ({
     await refreshCurrentRange();
   };
 
-  return (
-    <div
-      className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
-    >
-      <div
-        className="w-full max-w-xl rounded-[1.8rem] border p-5 shadow-[0_30px_90px_rgba(0,0,0,0.45)]"
-        {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-black text-[var(--text-primary)]">
-              {isCreate ? 'Create item' : 'Edit item'}
-            </h3>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              {itemType === 'event' ? 'Calendar event' : itemType === 'block' ? 'Planned task block' : 'Tracked work entry'}
-            </p>
-          </div>
-          <button
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  const ItemMetaIcon = itemMeta.icon;
+
+  return createPortal(
+    <AnimatePresence>
+      <WorkspaceOverlayLayerProvider zIndex={1200}>
+        <div
+          className="fixed inset-0 z-[1100] flex items-center justify-center p-6"
+          role="dialog"
+          aria-modal="true"
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+        >
+          <motion.button
             type="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-black/28 backdrop-blur-[16px]"
+            style={{
+              backdropFilter: 'blur(16px) saturate(1.02)',
+              WebkitBackdropFilter: 'blur(16px) saturate(1.02)',
+            }}
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             onClick={onClose}
-            className="rounded-xl border border-[rgba(255,255,255,0.1)] px-3 py-2 text-sm text-[var(--text-secondary)]"
+          />
+
+          <motion.section
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            className="relative z-10 flex max-h-[calc(100vh-2.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)]"
+            style={{
+              borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
+              background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)',
+            }}
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
           >
-            Close
-          </button>
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {itemType === 'event' ? (
-            <label className="space-y-2 sm:col-span-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Title</span>
-              <input
-                value={draftTitle}
-                onChange={(event) => setDraftTitle(event.target.value)}
-                className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
-              />
-            </label>
-          ) : null}
-
-          {itemType !== 'event' ? (
-            <label className="space-y-2 sm:col-span-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Task</span>
-              <select
-                value={draftTaskId}
-                onChange={(event) => setDraftTaskId(event.target.value)}
-                disabled={!isCreate}
-                className="w-full rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] px-3 py-2 text-sm text-[var(--text-primary)]"
-              >
-                {visibleTasks.map((task) => (
-                  <option key={task.id} value={task.id}>{task.title}</option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          {itemType !== 'time_entry' && draftAllDay ? (
-            <label className="space-y-2 sm:col-span-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Date</span>
-              <DatePickerPopover
-                value={draftDate || toDateInput(startsAt)}
-                onChange={setDraftDate}
-                mode="date"
-                placeholder="Select date"
-                triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
-              />
-            </label>
-          ) : (
-            <>
-              <label className="space-y-2">
-                <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Starts</span>
-                <DatePickerPopover
-                  value={draftStart}
-                  onChange={(nextStart) => {
-                    setDraftStart(nextStart);
-                    setDraftEnd(addOneHourToDateTimeLocal(nextStart));
-                  }}
-                  mode="datetime"
-                  placeholder="Select start"
-                  triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
-                />
-              </label>
-
-              {itemType !== 'time_entry' || isCreate || editorState.entry?.ended_at ? (
-                <label className="space-y-2">
-                  <span className="text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">Ends</span>
-                  <DatePickerPopover
-                    value={ensureEndAfterStart(draftStart, draftEnd)}
-                    onChange={(nextEnd) => setDraftEnd(ensureEndAfterStart(draftStart, nextEnd))}
-                    mode="datetime"
-                    placeholder="Select end"
-                    triggerClassName="w-full min-h-[2.8rem] justify-start rounded-xl border px-3 py-2 text-sm font-medium"
-                  />
-                </label>
-              ) : null}
-            </>
-          )}
-
-          {itemType !== 'time_entry' ? (
-            <label className="flex items-center gap-3 sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={draftAllDay}
-                onChange={(event) => {
-                  const nextAllDay = event.target.checked;
-                  setDraftAllDay(nextAllDay);
-                  if (nextAllDay) {
-                    setDraftDate(toAllDayDateInput(draftStart));
-                    return;
-                  }
-                  const nextStart = `${draftDate || toAllDayDateInput(startsAt)}T09:00`;
-                  setDraftStart(nextStart);
-                  setDraftEnd(addOneHourToDateTimeLocal(nextStart));
-                }}
-                id="calendar-editor-all-day"
-              />
-              <span className="text-sm text-[var(--text-primary)]">All day</span>
-            </label>
-          ) : null}
-        </div>
-
-        <div className="mt-5 flex items-center justify-between gap-3">
-          {!isCreate ? (
             <button
               type="button"
-              onClick={() => void handleDelete()}
-              className="rounded-xl border border-red-500/30 px-4 py-2 text-sm font-bold text-red-300"
+              onClick={onClose}
+              className="absolute right-5 top-5 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-secondary)] transition-[background-color,color] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] sm:right-6 sm:top-6"
+              aria-label="Close"
             >
-              Delete
+              <X size={18} />
             </button>
-          ) : <span />}
 
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            className="rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.72)] px-4 py-2 text-sm font-black text-[var(--text-primary)]"
-          >
-            Save
-          </button>
+            <div className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
+              <div className="mx-auto flex w-full max-w-[860px] flex-col gap-5">
+                <header className="w-full">
+                  <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
+                    {modalTitle}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {itemType === 'event' ? (
+                      <DropdownSelect
+                        menuTitle="Event type"
+                        items={eventTypeOptions}
+                        selectedId={draftEventTypeId}
+                        onSelect={(value) => {
+                          if (value) {
+                            setDraftEventTypeId(value);
+                          }
+                        }}
+                        clearable={false}
+                        triggerClassName={INLINE_TRIGGER_CLASS}
+                        triggerStyle={INLINE_TRIGGER_STYLE}
+                        renderTriggerContent={({ isOpen, selectedItem }) => (
+                          <div className="flex min-w-0 items-center justify-between gap-3 leading-none">
+                            <div className="min-w-0 flex flex-1 items-center justify-center gap-2.5">
+                              {selectedItem?.icon ? (
+                                <span className="inline-flex shrink-0 items-center justify-center text-[var(--text-primary)]">
+                                  {selectedItem.icon}
+                                </span>
+                              ) : (
+                                <CalendarDays size={14} className="text-[var(--text-secondary)]" />
+                              )}
+                              <span className="inline-flex min-w-0 items-center truncate align-middle leading-none">
+                                <span className="text-sm font-medium leading-none text-[var(--text-primary)]">
+                                  {selectedItem?.label ?? selectedEventTypeOption.label}
+                                </span>
+                              </span>
+                            </div>
+                            <ChevronDown
+                              size={14}
+                              className={`shrink-0 text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                            />
+                          </div>
+                        )}
+                      />
+                    ) : (
+                      <div
+                        className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5"
+                        style={FIELD_SURFACE_STYLE}
+                      >
+                        <ItemMetaIcon size={14} className="text-[var(--text-secondary)]" />
+                        <span className="text-sm font-medium text-[var(--text-primary)]">{itemMeta.label}</span>
+                      </div>
+                    )}
+                    {itemType !== 'time_entry' ? (
+                      <label
+                        className="inline-flex min-h-[2.4rem] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium text-[var(--text-primary)]"
+                        style={FIELD_SURFACE_STYLE}
+                        htmlFor="calendar-editor-all-day"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={draftAllDay}
+                          onChange={(event) => {
+                            const nextAllDay = event.target.checked;
+                            setDraftAllDay(nextAllDay);
+                            if (nextAllDay) {
+                              setDraftDate(toAllDayDateInput(draftStart));
+                              return;
+                            }
+                            const nextStart = `${draftDate || toAllDayDateInput(startsAt)}T09:00`;
+                            setDraftStart(nextStart);
+                            setDraftEnd(addOneHourToDateTimeLocal(nextStart));
+                          }}
+                          id="calendar-editor-all-day"
+                          className="h-4 w-4 rounded border-[var(--border-color)] bg-transparent accent-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),1)]"
+                        />
+                        <span>All day</span>
+                      </label>
+                    ) : null}
+                  </div>
+                  <p className="mt-4 text-sm text-[var(--text-secondary)]">
+                    {modalDescription}
+                  </p>
+                </header>
+
+                <section
+                  className="overflow-hidden rounded-[1.35rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                  style={FIELD_SURFACE_STYLE}
+                >
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {itemType === 'event' ? (
+                      <label className="space-y-2 sm:col-span-2">
+                        <span className={FIELD_LABEL_CLASS}>Title</span>
+                        <div
+                          className="rounded-full border px-4 py-3"
+                          style={FIELD_SURFACE_STYLE}
+                        >
+                          <input
+                            value={draftTitle}
+                            onChange={(event) => setDraftTitle(event.target.value)}
+                            className="w-full border-0 bg-transparent p-0 text-sm font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                            placeholder="New event"
+                          />
+                        </div>
+                      </label>
+                    ) : null}
+
+                    {itemType !== 'event' ? (
+                      <label className="space-y-2 sm:col-span-2">
+                        <span className={FIELD_LABEL_CLASS}>Task</span>
+                        <div
+                          className="rounded-full border px-4 py-3"
+                          style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)' }}
+                        >
+                          <select
+                            value={draftTaskId}
+                            onChange={(event) => setDraftTaskId(event.target.value)}
+                            disabled={!isCreate}
+                            className="w-full border-0 bg-transparent p-0 text-sm font-medium text-[var(--text-primary)] outline-none disabled:cursor-not-allowed disabled:opacity-65"
+                          >
+                            {visibleTasks.map((task) => (
+                              <option key={task.id} value={task.id}>{task.title}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </label>
+                    ) : null}
+
+                    {itemType !== 'time_entry' && draftAllDay ? (
+                      <label className="space-y-2 sm:col-span-2">
+                        <span className={FIELD_LABEL_CLASS}>Date</span>
+                        <DatePickerPopover
+                          value={draftDate || toDateInput(startsAt)}
+                          onChange={setDraftDate}
+                          mode="date"
+                          placeholder="Select date"
+                          triggerClassName="w-full min-h-[3rem] justify-start rounded-full border px-4 py-3 text-sm font-medium"
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <label className="space-y-2">
+                          <span className={FIELD_LABEL_CLASS}>Starts</span>
+                          <DatePickerPopover
+                            value={draftStart}
+                            onChange={(nextStart) => {
+                              setDraftStart(nextStart);
+                              setDraftEnd(addOneHourToDateTimeLocal(nextStart));
+                            }}
+                            mode="datetime"
+                            placeholder="Select start"
+                            triggerClassName="w-full min-h-[3rem] justify-start rounded-full border px-4 py-3 text-sm font-medium"
+                          />
+                        </label>
+
+                        {itemType !== 'time_entry' || isCreate || editorState.entry?.ended_at ? (
+                          <label className="space-y-2">
+                            <span className={FIELD_LABEL_CLASS}>Ends</span>
+                            <DatePickerPopover
+                              value={ensureEndAfterStart(draftStart, draftEnd)}
+                              onChange={(nextEnd) => setDraftEnd(ensureEndAfterStart(draftStart, nextEnd))}
+                              mode="datetime"
+                              placeholder="Select end"
+                              triggerClassName="w-full min-h-[3rem] justify-start rounded-full border px-4 py-3 text-sm font-medium"
+                            />
+                          </label>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-[rgba(255,255,255,0.08)] px-5 py-4 sm:px-8">
+              {!isCreate ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDelete()}
+                  className="inline-flex items-center gap-2 rounded-xl border border-red-500/25 px-4 py-2 text-sm font-bold text-red-200 transition hover:bg-red-500/10"
+                >
+                  <Trash2 size={14} />
+                  <span>Delete</span>
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl px-4 py-2 text-sm font-bold text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSave}
+                  onClick={() => void handleSave()}
+                  className="rounded-full border px-4 py-2.5 text-[13px] font-bold text-[var(--text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{
+                    background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.7)',
+                    borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.84)',
+                    boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
+                  }}
+                >
+                  {isCreate ? 'Create item' : 'Save changes'}
+                </button>
+              </div>
+            </div>
+          </motion.section>
         </div>
-      </div>
-    </div>
+      </WorkspaceOverlayLayerProvider>
+    </AnimatePresence>,
+    document.body,
   );
 };
 

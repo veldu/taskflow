@@ -11,6 +11,7 @@ import {
   formatLocalDateTime,
   parseLocalDateKey,
 } from './calendarUtils';
+import { getEventTypeConfig, getEventTypeIcon } from './calendarEventPresentation';
 import type {
   CalendarDragInteractionState,
   TimedItemLayout,
@@ -234,6 +235,15 @@ export const getNowMarker = (day: Date, hourHeight: number): { isToday: boolean;
   };
 };
 
+export const getEventPresentation = (event: EventEntity) => {
+  const type = getEventTypeConfig(event);
+  return {
+    typeId: type.id,
+    typeLabel: type.label,
+    icon: (size = 14) => getEventTypeIcon(event, size),
+  };
+};
+
 export const getTimedItemRange = (
   item: EventEntity | TaskScheduleBlockEntity | TaskTimeEntryEntity,
   kind: TimedRenderableItem['kind'],
@@ -258,13 +268,40 @@ export const getTimedItemRange = (
   };
 };
 
+export const segmentTimedItemForDay = (
+  item: TimedRenderableItem,
+  day: Date,
+): TimedRenderableItem | null => {
+  const originalStart = new Date(item.startsAt);
+  const originalEnd = new Date(item.endsAt);
+  const dayStart = new Date(day);
+  dayStart.setHours(0, 0, 0, 0);
+  const nextDayStart = new Date(dayStart);
+  nextDayStart.setDate(nextDayStart.getDate() + 1);
+
+  if (originalEnd <= dayStart || originalStart >= nextDayStart) {
+    return null;
+  }
+
+  const clippedStart = originalStart > dayStart ? originalStart : dayStart;
+  const clippedEnd = originalEnd < nextDayStart ? originalEnd : nextDayStart;
+
+  return {
+    ...item,
+    startsAt: clippedStart.toISOString(),
+    endsAt: clippedEnd.toISOString(),
+  };
+};
+
 export const buildTimedLayouts = (items: TimedRenderableItem[], hourHeight: number): TimedItemLayout[] => {
   const withPosition = items
     .map((item) => {
       const startsAt = new Date(item.startsAt);
       const endsAt = new Date(item.endsAt);
       const startMinutes = getDateMinutes(startsAt);
-      const endMinutes = Math.max(startMinutes + MIN_ITEM_MINUTES, getDateMinutes(endsAt));
+      const spansMultipleDays = formatLocalDateKey(startsAt) !== formatLocalDateKey(endsAt);
+      const rawEndMinutes = spansMultipleDays ? 24 * 60 : getDateMinutes(endsAt);
+      const endMinutes = Math.max(startMinutes + MIN_ITEM_MINUTES, rawEndMinutes);
       return {
         ...item,
         startMinutes,

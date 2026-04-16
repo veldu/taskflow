@@ -11,9 +11,11 @@ import { formatLocalDateKey, formatLocalDateTime } from './calendarUtils';
 import {
   buildTimedLayouts,
   floorMinutesToStep,
+  getEventPresentation,
   getItemDayKey,
   getNowMarker,
   padHour,
+  segmentTimedItemForDay,
   setDateMinutes,
   type EpicMilestone,
 } from './calendarHelpers';
@@ -71,6 +73,9 @@ const CalendarTimedItemCard = ({
   const isClosedTimeEntry = layout.kind === 'time_entry'
     ? Boolean((layout.item as TaskTimeEntryEntity).ended_at)
     : false;
+  const eventPresentation = layout.kind === 'event'
+    ? getEventPresentation(layout.item as EventEntity)
+    : null;
   const canAdjustRange = layout.kind !== 'time_entry' || isClosedTimeEntry;
   const cardLabel = layout.kind === 'event' ? 'Event' : layout.kind === 'block' ? 'Planned' : 'Tracked';
   const borderStyle = layout.kind === 'block' ? 'dashed' as const : 'solid' as const;
@@ -164,12 +169,19 @@ const CalendarTimedItemCard = ({
           {...attributes}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span
-              className="text-[9px] font-extrabold uppercase tracking-wide"
-              style={{ color: labelColor }}
-            >
-              {cardLabel}
-            </span>
+            <div className="flex items-center gap-1.5">
+              {eventPresentation ? (
+                <span className="inline-flex shrink-0 items-center justify-center" style={{ color: labelColor }}>
+                  {eventPresentation.icon(12)}
+                </span>
+              ) : null}
+              <span
+                className="text-[9px] font-extrabold uppercase tracking-wide"
+                style={{ color: labelColor }}
+              >
+                {cardLabel}
+              </span>
+            </div>
           </div>
           <div className="line-clamp-3 text-[12px] font-bold leading-5 text-[var(--text-primary)]">
             {layout.title}
@@ -573,11 +585,10 @@ export const CalendarTimedView = ({
 
             {days.map((day) => {
               const dayKey = formatLocalDateKey(day);
-              const previewDayKey = dragInteraction ? formatLocalDateKey(new Date(dragInteraction.currentStartsAt)) : null;
-              const dayEvents = visibleEvents.filter((event) => getItemDayKey(event.starts_at) === dayKey && !event.all_day);
-              const dayBlocks = visibleScheduleBlocks.filter((block) => getItemDayKey(block.starts_at) === dayKey && !block.all_day);
-              const dayEntries = visibleTimeEntries.filter((entry) => getItemDayKey(entry.started_at) === dayKey);
               const nowMarker = getNowMarker(day, hourHeight);
+              const dayEvents = visibleEvents.filter((event) => !event.all_day);
+              const dayBlocks = visibleScheduleBlocks.filter((block) => !block.all_day);
+              const dayEntries = visibleTimeEntries;
 
               const timedItems = [
                 ...dayEvents
@@ -590,7 +601,9 @@ export const CalendarTimedView = ({
                     title: event.title,
                     color: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.82)',
                     item: event,
-                  })),
+                  }))
+                  .map((item) => segmentTimedItemForDay(item, day))
+                  .filter((item): item is NonNullable<typeof item> => item !== null),
                 ...dayBlocks
                   .filter((block) => !(dragInteraction && dragInteraction.itemType === 'block' && dragInteraction.itemId === block.id))
                   .map((block) => ({
@@ -601,21 +614,25 @@ export const CalendarTimedView = ({
                     title: block.task_title,
                     color: 'var(--calendar-planned-label)',
                     item: block,
-                  })),
+                  }))
+                  .map((item) => segmentTimedItemForDay(item, day))
+                  .filter((item): item is NonNullable<typeof item> => item !== null),
                 ...dayEntries
                   .filter((entry) => !(dragInteraction && dragInteraction.itemType === 'time_entry' && dragInteraction.itemId === entry.id))
                   .map((entry) => ({
-                  id: entry.id,
-                  kind: 'time_entry' as const,
-                  startsAt: entry.started_at,
-                  endsAt: entry.ended_at ?? formatLocalDateTime(new Date()),
-                  title: entry.task_title,
-                  color: 'var(--calendar-tracked-label)',
-                  item: entry,
-                  })),
+                    id: entry.id,
+                    kind: 'time_entry' as const,
+                    startsAt: entry.started_at,
+                    endsAt: entry.ended_at ?? formatLocalDateTime(new Date()),
+                    title: entry.task_title,
+                    color: 'var(--calendar-tracked-label)',
+                    item: entry,
+                  }))
+                  .map((item) => segmentTimedItemForDay(item, day))
+                  .filter((item): item is NonNullable<typeof item> => item !== null),
               ];
 
-              const previewItem = dragInteraction && previewDayKey === dayKey
+              const previewItemBase = dragInteraction
                 ? {
                   id: `preview-${dragInteraction.itemType}-${dragInteraction.itemId}`,
                   kind: dragInteraction.itemType,
@@ -630,6 +647,7 @@ export const CalendarTimedView = ({
                   item: {} as EventEntity,
                 }
                 : null;
+              const previewItem = previewItemBase ? segmentTimedItemForDay(previewItemBase, day) : null;
 
               const timedLayouts = buildTimedLayouts(
                 previewItem ? [...timedItems, previewItem] : timedItems,

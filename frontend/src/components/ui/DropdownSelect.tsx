@@ -387,7 +387,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                           closeDropdown();
                         }}
                         className={cn(
-                          'flex items-start gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
+                          'flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all',
                           isSelected ? 'text-[var(--text-primary)]' : 'text-[var(--text-primary)] opacity-88 hover:bg-[rgba(255,255,255,0.08)]',
                         )}
                         style={isSelected
@@ -401,7 +401,7 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                       >
                         {item.icon ? (
                           <span
-                            className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[var(--text-primary)]"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[var(--text-primary)]"
                             style={{
                               borderColor: isSelected
                                 ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.34)'
@@ -414,9 +414,9 @@ export const DropdownSelect: React.FC<DropdownSelectProps> = ({
                             {item.icon}
                           </span>
                         ) : item.color ? (
-                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                         ) : (
-                          <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-transparent" />
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-transparent" />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-medium text-[var(--text-primary)]">

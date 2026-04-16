@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type {
   CalendarRangeSnapshot,
   EventEntity,
@@ -5,7 +6,7 @@ import type {
   TaskTimeEntryEntity,
 } from '../../types/temporal';
 import { formatLocalDateKey } from './calendarUtils';
-import { type EpicMilestone, getItemDayKey } from './calendarHelpers';
+import { type EpicMilestone, getEventPresentation, getItemDayKey } from './calendarHelpers';
 
 type CalendarMonthViewProps = {
   days: Date[];
@@ -19,6 +20,17 @@ type CalendarMonthViewProps = {
   visibleTimeEntries: TaskTimeEntryEntity[];
   onOpenDay: (dayKey: string) => void;
   onOpenEpic: (initiativeId: string) => void;
+};
+
+type CalendarMonthDayItem = {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  background: string;
+  borderColor: string;
+  borderStyle: 'solid' | 'dashed';
+  color: string;
+  onClick?: () => void;
 };
 
 export const CalendarMonthView = ({
@@ -44,12 +56,13 @@ export const CalendarMonthView = ({
   >
     {days.map((day) => {
       const dayKey = formatLocalDateKey(day);
-      const dayItems = [
+      const dayItems: CalendarMonthDayItem[] = [
         ...visibleEvents
           .filter((item) => getItemDayKey(item.starts_at) === dayKey)
           .map((item) => ({
             key: `event-${item.id}`,
             label: item.title,
+            icon: getEventPresentation(item).icon(12),
             background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
             borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.28)',
             borderStyle: 'solid' as const,
@@ -146,7 +159,7 @@ export const CalendarMonthView = ({
                   event.stopPropagation();
                   item.onClick();
                 }}
-                className="truncate rounded-lg border px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
+                className="flex items-center gap-1.5 truncate rounded-lg border px-2 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
                 style={{
                   borderColor: item.borderColor,
                   borderStyle: item.borderStyle,
@@ -154,7 +167,12 @@ export const CalendarMonthView = ({
                   color: item.color,
                 }}
               >
-                {item.label}
+                {'icon' in item && item.icon ? (
+                  <span className="inline-flex shrink-0 items-center justify-center">
+                    {item.icon}
+                  </span>
+                ) : null}
+                <span className="truncate">{item.label}</span>
               </button>
             ))}
             {dayItems.length > 4 ? (
