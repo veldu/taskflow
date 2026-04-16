@@ -112,6 +112,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Spotlight ya no debe exponer un schema monolítico con todas las tools a la vez.
   La convención vigente es `global tools` siempre visibles +
   `context tools` solo para el `focused_widget_id` resuelto en backend.
+- Si quieres más riqueza en texto generado por spotlight, no subas la creatividad global del paso de `tool calling`.
+  Usa un segundo paso interno de expansión solo sobre campos ricos editables y con fallback seguro al texto original.
 - Cuando un dominio se comparte entre widgets, preferir tools de dominio antes que duplicar acciones por superficie.
   Regla vigente:
   `ManageTaskTool` y `TransitionTaskTool` para `kanban` + `task_list`,

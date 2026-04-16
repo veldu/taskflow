@@ -118,6 +118,9 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 - Spotlight no debe “editar” widgets existentes mediante `ArchiveWidgetTool + CreateWidgetTool`.
   Si falta contexto seguro para una mutación estructural, backend debe devolver una respuesta útil pidiendo `focus`
   o el nombre exacto del widget, en vez de recrearlo.
+- Spotlight mantiene la selección de `tools` conservadora, pero puede ejecutar un segundo paso interno de enriquecimiento
+  de contenido para texto editable (`notes`, `task.description`) antes de persistir. Ese paso debe fallar con fallback
+  silencioso al contenido original y no alterar la decisión de `tool calling`.
 - El provider MLX actual sigue aislando la inferencia bloqueante con `asyncio.to_thread()`.
 - El runtime IA ya no es implícitamente MLX-only:
   el backend resuelve `execution_mode=local|cloud` desde settings persistidos.

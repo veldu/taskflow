@@ -34,6 +34,7 @@ from app.services import kanban_service
 from app.services.kanban_service import KanbanDomainError
 from app.services.service_errors import ServiceNotFoundError
 from app.features.orchestrator.errors import SemanticValidationError
+from app.features.orchestrator.content_enrichment import RichContentEnricher
 from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
     execute_tool,
@@ -51,6 +52,7 @@ class AIOrchestrator:
     def __init__(self):
         self.max_retries = 1
         self.fuzzy_threshold = 70.0
+        self._content_enricher = RichContentEnricher()
         self._widget_type_labels = {
             "notes": "una nota",
             "checklist": "una checklist",
@@ -488,7 +490,9 @@ class AIOrchestrator:
             ):
                 tool.widget_id = focused_widget_id
                 print(f"[ORCHESTRATOR] Fallback: Inyectado focused_widget_id={focused_widget_id}")
-            
+
+            await self._content_enricher.maybe_expand_tool_content(tool, user_prompt)
+
             # Convertir Markdown crudo de la IA a HTML solo para notas.
             if isinstance(tool, UpdateNoteContentTool) and isinstance(tool.content, str) and tool.content:
                 tool.content = render_markdown_to_html(tool.content) or ""
