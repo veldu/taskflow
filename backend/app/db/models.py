@@ -34,8 +34,9 @@ class ChatHistory(SQLModel, table=True):
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     user_prompt: str
     ai_action: str = Field(description="JSON summary of tool call, e.g. {'tool': 'UpdateNoteTool', 'target': 'Patria'}")
+    assistant_response: Optional[str] = Field(default=None, description="Raw LLM JSON response text, used as assistant turn in multi-turn history")
     created_at: datetime = Field(default_factory=datetime.utcnow)
-    
+
     workspace: Optional[Workspace] = Relationship(back_populates="chat_history")
 
 

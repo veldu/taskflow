@@ -78,6 +78,44 @@ async def test_execute_tool_handles_widget_create():
 
 
 @pytest.mark.asyncio
+async def test_execute_tool_handles_kanban_create_with_initial_columns(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeSession()
+    context = _build_context(session)
+    tool = CreateWidgetTool(
+        tool_name="CreateWidgetTool",
+        widget_type="kanban",
+        widget_name="Sprint Board",
+        initial_columns=["Todo", "Doing", "Done"],
+    )
+
+    async def _fake_sync_board_workflow(_session, widget, *, commit: bool = False):
+        return widget.config
+
+    monkeypatch.setattr("app.features.orchestrator.handlers.kanban_service.sync_board_workflow", _fake_sync_board_workflow)
+
+    mutations = await execute_tool(tool, context)
+
+    assert len(mutations) == 1
+    assert mutations[0]["operation"] == "CREATE"
+    assert session.commits == 1
+    assert len(session.added) == 1
+
+    created_widget = session.added[0]
+    assert created_widget.type == "kanban"
+    assert created_widget.name == "Sprint Board"
+    assert [created_widget.config["columns"][column_id]["title"] for column_id in created_widget.config["columnOrder"]] == [
+        "Todo",
+        "Doing",
+        "Done",
+    ]
+    assert [created_widget.config["columns"][column_id]["kind"] for column_id in created_widget.config["columnOrder"]] == [
+        "pending",
+        "active",
+        "done",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_execute_tool_handles_note_append():
     session = _FakeSession()
     widget = Widget(

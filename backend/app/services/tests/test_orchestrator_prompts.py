@@ -38,3 +38,5 @@ def test_build_system_prompt_includes_temporal_context_rules():
     assert "Europe/Madrid" in prompt
     assert "Interpret temporal expressions" in prompt
     assert "GLOBAL TOOLS ALWAYS AVAILABLE" in prompt
+    assert "multiple independent actions" in prompt
+    assert "CreateWidgetTool" in prompt

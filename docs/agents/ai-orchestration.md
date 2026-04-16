@@ -21,6 +21,7 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
   [`backend/app/engine/prompts.py`](../../backend/app/engine/prompts.py)
 - Tool schemas:
   [`backend/app/schemas/tools.py`](../../backend/app/schemas/tools.py)
+- `CreateWidgetTool` acepta `initial_columns` para `kanban`, de forma que el LLM pueda crear la estructura inicial sin depender de IDs posteriores.
 - Orchestrator:
   [`backend/app/features/orchestrator/service.py`](../../backend/app/features/orchestrator/service.py)
 - Tool handlers:
@@ -113,6 +114,10 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 ## Reglas que ya existen en código
 
 - La interfaz LLM interna ya es asíncrona, devuelve `LLMResult` estructurado y reserva `stream()` para providers cloud.
+- El prompt del spotlight permite múltiples tool calls independientes en una sola respuesta JSON cuando la petición del usuario lo justifica.
+- Spotlight no debe “editar” widgets existentes mediante `ArchiveWidgetTool + CreateWidgetTool`.
+  Si falta contexto seguro para una mutación estructural, backend debe devolver una respuesta útil pidiendo `focus`
+  o el nombre exacto del widget, en vez de recrearlo.
 - El provider MLX actual sigue aislando la inferencia bloqueante con `asyncio.to_thread()`.
 - El runtime IA ya no es implícitamente MLX-only:
   el backend resuelve `execution_mode=local|cloud` desde settings persistidos.

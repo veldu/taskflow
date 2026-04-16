@@ -265,7 +265,11 @@ async def handle_create_widget(
 ) -> List[Dict[str, Any]]:
     session = context.session
     layout = build_widget_layout(tool.widget_type, context.viewport_center)
-    widget_config = build_widget_config(tool.widget_type, tool.initial_content)
+    widget_config = build_widget_config(
+        tool.widget_type,
+        tool.initial_content,
+        getattr(tool, "initial_columns", None),
+    )
     default_name = get_default_widget_name(tool.widget_type)
     new_widget = Widget(
         name=tool.widget_name or default_name,

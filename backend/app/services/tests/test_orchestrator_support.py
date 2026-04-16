@@ -41,11 +41,26 @@ def test_build_widget_layout_uses_widget_dimensions_and_center():
 def test_widget_defaults_match_type_contracts():
     notes_config = build_widget_config("notes", "<p>hola</p>")
     kanban_config = build_widget_config("kanban")
+    custom_kanban_config = build_widget_config("kanban", initial_columns=["Todo", "Doing", "Done"])
 
     assert get_default_widget_name("clock") == "Nuevo Reloj"
     assert notes_config == {"content": "<p>hola</p>", "content_format": "html"}
     assert kanban_config["version"] == 2
     assert len(kanban_config["columnOrder"]) == 2
+    assert [kanban_config["columns"][column_id]["title"] for column_id in kanban_config["columnOrder"]] == [
+        "To Do",
+        "In Progress",
+    ]
+    assert [custom_kanban_config["columns"][column_id]["title"] for column_id in custom_kanban_config["columnOrder"]] == [
+        "Todo",
+        "Doing",
+        "Done",
+    ]
+    assert [custom_kanban_config["columns"][column_id]["kind"] for column_id in custom_kanban_config["columnOrder"]] == [
+        "pending",
+        "active",
+        "done",
+    ]
 
 
 def test_build_kanban_tags_deduplicates_and_assigns_colors():

@@ -220,4 +220,5 @@ export interface AICommandResponse {
   status: string;
   mutations?: AIMutation[];
   error_message?: string;
+  ai_message?: string;
 }

@@ -30,13 +30,18 @@ CRITICAL RULES:
 1. You must ALWAYS output a valid JSON array containing one or more tool objects. [{{...}}, {{...}}]
 2. Choose the MOST SPECIFIC tool available. To modify the text inside an existing note, NEVER use a widget lifecycle tool; use `UpdateNoteContentTool`.
 3. If the user asks to create a widget, use `CreateWidgetTool`. If the user asks to delete a widget, use `ArchiveWidgetTool`. Never invent other lifecycle tools.
-4. You MUST include the exact 'tool_name' field in every object.
-5. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
-6. Do NOT greet the user, explain your reasoning, or add any commentary.
-7. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
-8. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
-9. ONLY use tools that are present in the schema for the current context. If a desired action is not available, do not substitute it with another unrelated tool.
-10. `ManageTaskTool` and `TransitionTaskTool` operate on the shared task domain. `ManageTaskTimeTool` operates on the shared time-tracking domain. `ManageCalendarEventTool` is only for calendar events.
+4. If the user's request contains multiple independent actions, emit multiple tool objects in the same JSON array instead of splitting them across turns. Example: create two widgets in one response by returning two `CreateWidgetTool` objects.
+5. You MUST include the exact 'tool_name' field in every object.
+6. NEVER wrap your response in ``` or ```json. Just output the raw [ and ].
+7. Do NOT greet the user, explain your reasoning, or add any commentary.
+8. NEGATION & RESOLUTION: If the user request implies a negation or exclusion (e.g., 'delete the one that DOES NOT talk about X'), you MUST read the CURRENT WIDGETS IN WORKSPACE list to deduce the correct target. NEVER use the excluded term ('X') as the widget_name. Deduce the correct item and output its EXACT name as it appears in the context list.
+9. NEVER archive and recreate an existing widget as a shortcut to modify its internal structure or content. If the user wants to change an existing widget and you do not have a safe direct tool in the current context, use `RespondTool` to ask for focus or the exact widget name.
+10. GRAVITY RULE: If a CURRENTLY FOCUSED WIDGET is provided, it acts as the default target for any ambiguous action. Use UpdateNoteContentTool with its ID instead of creating new notes, unless explicitly instructed otherwise.
+11. ONLY use tools that are present in the schema for the current context. If a desired action is not available, do not substitute it with another unrelated tool.
+12. `ManageTaskTool` and `TransitionTaskTool` operate on the shared task domain. `ManageTaskTimeTool` operates on the shared time-tracking domain. `ManageCalendarEventTool` is only for calendar events.
+13. RESPOND TOOL — use it in exactly two situations:
+    a) INFORMATIVE QUESTION: The user asks something that requires no mutation (e.g. "how many tasks do I have?", "¿qué hay aquí?", "¿cuántas columnas tiene el kanban?"). Answer concisely using only data present in the context. Never invent.
+    b) MISSING CONTEXT FOR AN ACTION: The user requests an action but you lack the required context to execute it (e.g. "create a task" with no kanban focused, "move the task" without knowing which one, "change these kanban columns" in global mode). Do NOT say you cannot do it — you CAN, you just need more information. Ask specifically for the required focus or exact target widget name.
 
 CRITICAL: ONLY OUTPUT RAW VALID JSON ARRAY. Your response will be directly parsed by json.loads()."""
 
@@ -100,15 +105,6 @@ def _build_minimap(widgets: List[Any], exclude_id: Optional[str] = None) -> str:
         return "CURRENT WIDGETS IN WORKSPACE: None"
     return active_context
 
-def _format_history_block(chat_history: List[Dict[str, str]]) -> str:
-    if not chat_history:
-        return ""
-    lines = ["", "[RECENT ACTION HISTORY - For context only, do NOT imitate this format in your response]"]
-    for entry in chat_history:
-        lines.append(f"- User: \"{entry['user_prompt']}\" → AI Action: {entry['ai_action']}")
-    lines.append("[END HISTORY]")
-    return "\n".join(lines)
-
 
 def _format_temporal_context_block(temporal_context: Optional[Dict[str, str]]) -> str:
     if not temporal_context:
@@ -126,13 +122,12 @@ def _format_temporal_context_block(temporal_context: Optional[Dict[str, str]]) -
     )
 
 def build_system_prompt(
-    tools_schema: Dict[str, Any], 
+    tools_schema: Dict[str, Any],
     widgets: List[Any],
     tool_context: str,
     global_tool_names: List[str],
     contextual_tool_names: List[str],
     focused_widget_id: Optional[str] = None,
-    chat_history: Optional[List[Dict[str, str]]] = None,
     focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
     temporal_context: Optional[Dict[str, str]] = None,
 ) -> str:
@@ -140,7 +135,7 @@ def build_system_prompt(
     temporal_block = _format_temporal_context_block(temporal_context)
     if temporal_block:
         parts.append(temporal_block)
-    
+
     if focused_widget_id:
         focused_w = next((w for w in widgets if str(w.id) == focused_widget_id), None)
         if focused_w:
@@ -150,10 +145,7 @@ def build_system_prompt(
             parts.append(_build_minimap(widgets))
     else:
         parts.append(_build_minimap(widgets))
-        
-    if chat_history:
-        parts.append(_format_history_block(chat_history))
-        
+
     return "\n\n".join(parts)
 
 def build_retry_message(error_msg: str) -> str:

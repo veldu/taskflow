@@ -125,16 +125,107 @@ def get_default_widget_name(widget_type: str) -> str:
     return "Nueva Nota"
 
 
-def create_default_kanban_config() -> Dict[str, Any]:
-    first_column_id = generate_kanban_column_id()
-    second_column_id = generate_kanban_column_id()
+def _normalize_kanban_column_titles(initial_columns: Optional[List[str]]) -> List[str]:
+    if not isinstance(initial_columns, list):
+        return []
+
+    normalized: List[str] = []
+    seen = set()
+    for raw_title in initial_columns:
+        if not isinstance(raw_title, str):
+            continue
+        title = raw_title.strip()
+        if not title:
+            continue
+        lowered = title.lower()
+        if lowered in seen:
+            continue
+        seen.add(lowered)
+        normalized.append(title)
+    return normalized
+
+
+def _infer_kanban_column_kind(title: str) -> str:
+    normalized_title = title.strip().lower()
+    if not normalized_title:
+        return "pending"
+
+    if any(token in normalized_title for token in ("cancel", "abandon", "archive", "drop")):
+        return "cancelled"
+
+    if any(
+        token in normalized_title
+        for token in (
+            "done",
+            "complete",
+            "completed",
+            "hecho",
+            "terminado",
+            "finalizado",
+            "closed",
+            "resolved",
+            "published",
+            "shipped",
+            "delivered",
+        )
+    ):
+        return "done"
+
+    if any(
+        token in normalized_title
+        for token in (
+            "in progress",
+            "progress",
+            "doing",
+            "active",
+            "working",
+            "review",
+            "qa",
+            "testing",
+            "blocked",
+            "draft",
+            "refin",
+            "build",
+            "deploy",
+        )
+    ):
+        return "active"
+
+    return "pending"
+
+
+def _kanban_color_for_kind(kind: str) -> str:
+    if kind == "active":
+        return "#0ea5e9"
+    if kind == "done":
+        return "#22c55e"
+    if kind == "cancelled":
+        return "#ef4444"
+    return "#64748b"
+
+
+def create_default_kanban_config(initial_columns: Optional[List[str]] = None) -> Dict[str, Any]:
+    normalized_titles = _normalize_kanban_column_titles(initial_columns)
+    if not normalized_titles:
+        normalized_titles = ["To Do", "In Progress"]
+
+    column_order: List[str] = []
+    columns: Dict[str, Dict[str, str]] = {}
+    for title in normalized_titles:
+        column_id = generate_kanban_column_id()
+        kind = _infer_kanban_column_kind(title)
+        column_order.append(column_id)
+        columns[column_id] = {
+            "id": column_id,
+            "title": title,
+            "color": _kanban_color_for_kind(kind),
+            "kind": kind,
+        }
+
     return {
         "version": 2,
-        "columnOrder": [first_column_id, second_column_id],
-        "columns": {
-            first_column_id: {"id": first_column_id, "title": "To Do"},
-            second_column_id: {"id": second_column_id, "title": "In Progress"},
-        },
+        "columnOrder": column_order,
+        "columns": columns,
         "tagCatalog": [],
     }
 
@@ -170,7 +261,11 @@ def create_default_clock_config() -> Dict[str, Any]:
     }
 
 
-def build_widget_config(widget_type: str, initial_content: Optional[str] = None) -> Dict[str, Any]:
+def build_widget_config(
+    widget_type: str,
+    initial_content: Optional[str] = None,
+    initial_columns: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     if widget_type == "notes":
         return {"content": initial_content or "", "content_format": "html"}
     if widget_type == "checklist":
@@ -211,7 +306,7 @@ def build_widget_config(widget_type: str, initial_content: Optional[str] = None)
         }
     if widget_type == "workflow_builder":
         return {"version": 1, "selectedWorkflowId": None}
-    return create_default_kanban_config()
+    return create_default_kanban_config(initial_columns)
 
 
 def generate_kanban_column_id() -> str:

@@ -83,6 +83,10 @@ export const useAICommandController = (
         return;
       }
 
+      if (data.status === 'success' && data.ai_message) {
+        return { aiMessage: data.ai_message };
+      }
+
       if (data.status === 'error' || !hasMutations) {
         return { unrecognizedMessage: data.error_message || UNRECOGNIZED_AI_INTENT_MESSAGE };
       }

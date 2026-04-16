@@ -43,6 +43,10 @@ class CreateWidgetTool(BaseToolCall):
         default="",
         description="Solo para `notes`. Contenido inicial en Markdown que backend convertirá a HTML.",
     )
+    initial_columns: Optional[List[str]] = Field(
+        default=None,
+        description="Solo para `kanban`. Lista ordenada de títulos de columna. Si se omite, el tablero se crea con columnas por defecto ('To Do', 'In Progress').",
+    )
 
 
 class ArchiveWidgetTool(BaseToolCall):
@@ -323,11 +327,20 @@ class ConfigureCalendarTool(BaseToolCall):
     show_weekends: Optional[bool] = None
 
 
+class RespondTool(BaseToolCall):
+    """Herramienta para responder preguntas del usuario sin realizar ninguna mutación.
+    Usar cuando el usuario hace una pregunta informativa que no requiere crear, modificar ni borrar nada.
+    """
+    tool_name: Literal["RespondTool"]
+    message: str = Field(description="Respuesta en lenguaje natural a la pregunta del usuario, basada en el contexto del workspace.")
+
+
 GLOBAL_TOOL_MODELS: Tuple[Type[BaseToolCall], ...] = (
     CreateWidgetTool,
     ArchiveWidgetTool,
     RestoreWidgetTool,
     RenameWidgetTool,
+    RespondTool,
 )
 
 TOOL_MODELS_BY_CONTEXT: Dict[str, Tuple[Type[BaseToolCall], ...]] = {
@@ -378,6 +391,7 @@ ToolCallSchema = Annotated[
         ArchiveWidgetTool,
         RestoreWidgetTool,
         RenameWidgetTool,
+        RespondTool,
         UpdateNoteContentTool,
         ManageChecklistItemTool,
         ConfigureChecklistTool,

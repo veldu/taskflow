@@ -89,6 +89,13 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             await conn.execute(text("ALTER TABLE task ADD COLUMN initiative_id TEXT"))
             logger.info("Migración SQLite: añadida columna task.initiative_id.")
 
+        history_result = await conn.execute(text("PRAGMA table_info('chathistory')"))
+        history_columns = {row[1] for row in history_result.fetchall()}
+
+        if "assistant_response" not in history_columns:
+            await conn.execute(text("ALTER TABLE chathistory ADD COLUMN assistant_response TEXT"))
+            logger.info("Migración SQLite: añadida columna chathistory.assistant_response.")
+
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
     async_session = sessionmaker(
@@ -164,6 +171,25 @@ async def purge_archived_widgets(db_engine, retention_days: int = 7) -> int:
         return result.rowcount or 0
 
 
+async def purge_old_chat_history(db_engine, keep_per_workspace: int = 50) -> int:
+    """Mantiene solo los últimos `keep_per_workspace` registros de chat por workspace."""
+    async with db_engine.begin() as conn:
+        result = await conn.execute(
+            text(
+                "DELETE FROM chathistory "
+                "WHERE id IN ("
+                "  SELECT id FROM ("
+                "    SELECT id, ROW_NUMBER() OVER "
+                "      (PARTITION BY workspace_id ORDER BY created_at DESC) as rn"
+                "    FROM chathistory"
+                "  ) WHERE rn > :keep"
+                ")"
+            ),
+            {"keep": keep_per_workspace},
+        )
+        return result.rowcount or 0
+
+
 async def run_startup_tasks(db_engine) -> None:
     logger.info("Iniciando conexión a la base de datos...")
     await ensure_database_ready(db_engine)
@@ -180,3 +206,12 @@ async def run_startup_tasks(db_engine) -> None:
         )
     else:
         logger.info("Auto-purge: no hay widgets obsoletos que purgar.")
+
+    history_purged = await purge_old_chat_history(db_engine)
+    if history_purged > 0:
+        logger.info(
+            "Auto-purge: %s entrada(s) de historial de chat antiguo eliminadas.",
+            history_purged,
+        )
+    else:
+        logger.info("Auto-purge: historial de chat dentro del límite.")

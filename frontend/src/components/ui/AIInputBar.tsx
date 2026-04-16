@@ -11,7 +11,7 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 interface AIInputBarProps {
   isSidebarOpen: boolean;
   isVisible?: boolean;
-  onSubmit?: (text: string) => Promise<{ unrecognizedMessage?: string | null } | void>;
+  onSubmit?: (text: string) => Promise<{ unrecognizedMessage?: string | null; aiMessage?: string } | void>;
 }
 
 const WIDGET_ICON_BY_TYPE = Object.fromEntries(
@@ -50,7 +50,9 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
 
     try {
       const result = await onSubmit(trimmedValue);
-      if (result?.unrecognizedMessage) {
+      if (result?.aiMessage) {
+        showFeedbackPill(result.aiMessage);
+      } else if (result?.unrecognizedMessage) {
         showFeedbackPill(result.unrecognizedMessage);
       }
     } finally {
