@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, PointerEvent as ReactPointerEvent, RefObject, SetStateAction } from 'react';
 import { useDraggable } from '@dnd-kit/core';
+import { createPortal } from 'react-dom';
 import type {
   CalendarRangeSnapshot,
   EventEntity,
@@ -25,6 +26,8 @@ import {
   HOURS,
   TIMELINE_GUTTER_WIDTH,
 } from './calendarConstants';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
+import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
 import type {
   CalendarDragInteractionState,
   CalendarEditorState,
@@ -286,8 +289,22 @@ export const CalendarTimedView = ({
   onDragInteractionChange,
   onMovePointerDown,
 }: CalendarTimedViewProps) => {
+  const BASE_QUICK_CREATE_MENU_WIDTH = 200;
+  const BASE_QUICK_CREATE_MENU_HEIGHT = 132;
+  const overlayScale = useWorkspaceOverlayScale();
+  const quickCreateMenuScale = Math.min(1, Math.max(0.72, overlayScale));
+  const quickCreateMenuWidth = BASE_QUICK_CREATE_MENU_WIDTH * quickCreateMenuScale;
+  const quickCreateMenuHeight = BASE_QUICK_CREATE_MENU_HEIGHT * quickCreateMenuScale;
   const [expandedDeadlineDayKey, setExpandedDeadlineDayKey] = useState<string | null>(null);
+  const [quickCreateMenu, setQuickCreateMenu] = useState<{
+    dayKey: string;
+    clientX: number;
+    clientY: number;
+    startsAt: string;
+    endsAt: string;
+  } | null>(null);
   const expandedDeadlineRef = useRef<HTMLDivElement | null>(null);
+  const quickCreateMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!expandedDeadlineDayKey) {
@@ -304,6 +321,29 @@ export const CalendarTimedView = ({
     window.addEventListener('pointerdown', handlePointerDown);
     return () => window.removeEventListener('pointerdown', handlePointerDown);
   }, [expandedDeadlineDayKey]);
+
+  useEffect(() => {
+    if (!quickCreateMenu) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (quickCreateMenuRef.current?.contains(event.target as Node)) {
+        return;
+      }
+      setQuickCreateMenu(null);
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown);
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [quickCreateMenu]);
+
+  const quickCreateMenuViewportPosition = quickCreateMenu
+    ? {
+      left: Math.max(12, Math.min(window.innerWidth - quickCreateMenuWidth - 12, quickCreateMenu.clientX - (quickCreateMenuWidth / 2))),
+      top: Math.max(12, Math.min(window.innerHeight - quickCreateMenuHeight - 12, quickCreateMenu.clientY - (16 * quickCreateMenuScale))),
+    }
+    : null;
 
   return (
     <>
@@ -462,7 +502,7 @@ export const CalendarTimedView = ({
                   {allDayItems.length === 0 ? (
                     <button
                       type="button"
-                      onClick={() => onOpenCreateEditor('block', `${dayKey}T00:00:00.000Z`, `${dayKey}T23:59:00.000Z`, true)}
+                      onClick={() => onOpenCreateEditor('block', `${dayKey}T00:00:00`, `${dayKey}T23:59:00`, true)}
                       aria-label={`Add all-day item for ${dayKey}`}
                       className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-black text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                       style={{
@@ -670,13 +710,7 @@ export const CalendarTimedView = ({
                     background: nowMarker.isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.05)' : 'transparent',
                   }}
                   onDoubleClick={(event) => {
-                    const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect();
-                    const offsetY = event.clientY - rect.top;
-                    const minutes = floorMinutesToStep((offsetY / hourHeight) * 60);
-                    const startsAt = setDateMinutes(day, minutes);
-                    const endsAt = new Date(startsAt);
-                    endsAt.setMinutes(endsAt.getMinutes() + 60);
-                    onOpenCreateEditor('event', formatLocalDateTime(startsAt), formatLocalDateTime(endsAt), false);
+                    event.preventDefault();
                   }}
                 >
                   {HOURS.map((hour) => (
@@ -714,6 +748,28 @@ export const CalendarTimedView = ({
                       />
                     </div>
                   ) : null}
+
+                  <button
+                    type="button"
+                    aria-label={`Create item around ${dayKey}`}
+                    className="absolute inset-0 z-10 cursor-default bg-transparent"
+                    onClick={(event) => {
+                      const rect = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+                      const offsetY = event.clientY - rect.top;
+                      const renderedHourHeight = rect.height / HOURS.length;
+                      const minutes = floorMinutesToStep((offsetY / renderedHourHeight) * 60);
+                      const startsAt = setDateMinutes(day, minutes);
+                      const endsAt = new Date(startsAt);
+                      endsAt.setMinutes(endsAt.getMinutes() + 60);
+                      setQuickCreateMenu({
+                        dayKey,
+                        clientX: event.clientX,
+                        clientY: event.clientY,
+                        startsAt: formatLocalDateTime(startsAt),
+                        endsAt: formatLocalDateTime(endsAt),
+                      });
+                    }}
+                  />
 
                   {dragPreviewLayout ? (
                     <div
@@ -843,6 +899,50 @@ export const CalendarTimedView = ({
           </div>
         </div>
       </div>
+      {quickCreateMenu && quickCreateMenuViewportPosition && typeof document !== 'undefined'
+        ? createPortal(
+          <div
+            ref={quickCreateMenuRef}
+            className="fixed z-[1300] overflow-hidden rounded-[1.1rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+            style={{
+              top: quickCreateMenuViewportPosition.top,
+              left: quickCreateMenuViewportPosition.left,
+              width: quickCreateMenuWidth,
+              borderColor: 'var(--surface-border)',
+              background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
+            }}
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+          >
+            {[
+              { id: 'event', label: 'New event' },
+              { id: 'block', label: 'Plan task' },
+              { id: 'time_entry', label: 'Log time' },
+            ].map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                onClick={() => {
+                  onOpenCreateEditor(
+                    action.id as 'event' | 'block' | 'time_entry',
+                    quickCreateMenu.startsAt,
+                    quickCreateMenu.endsAt,
+                    false,
+                  );
+                  setQuickCreateMenu(null);
+                }}
+                className="flex w-full items-center rounded-[1rem] text-left font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-2)]"
+                style={{
+                  padding: `${10 * quickCreateMenuScale}px ${12 * quickCreateMenuScale}px`,
+                  fontSize: `${14 * quickCreateMenuScale}px`,
+                }}
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )
+        : null}
     </>
   );
 };
