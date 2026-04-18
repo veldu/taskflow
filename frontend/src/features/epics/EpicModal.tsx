@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ChevronDown, Link2, Trash2, X } from 'lucide-react';
 import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import { AlertModal } from '../../components/ui/AlertModal';
-import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { RichTextEditor } from '../../components/editor/RichTextEditor';
 import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
@@ -214,15 +213,6 @@ export const EpicModal: React.FC<EpicModalProps> = ({
 
                       {/* Inline metadata pills */}
                       <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                        {/* Color */}
-                        <div
-                          className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5"
-                          style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
-                        >
-                          <ColorPickerPopover color={color} onChange={setColor} size="sm" />
-                          <span className="text-sm font-medium text-[var(--text-secondary)]">Color</span>
-                        </div>
-
                         {/* Status */}
                         <div className="relative z-20">
                           <DropdownSelect

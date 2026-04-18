@@ -85,9 +85,18 @@ export type StateCategoryMeta = {
 };
 
 export const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
-  version: 5,
+  version: 6,
   filters: createDefaultTaskFilters(),
   sort: 'due_date_asc',
+  display: {
+    showCompleteButton: true,
+    showState: true,
+    showWorkflow: true,
+    showTaskType: true,
+    showDueDate: true,
+    showEpic: true,
+    showTags: true,
+  },
 });
 
 export const DEFAULT_TASK_LIST_CONFIG = createDefaultTaskListConfig();
@@ -151,7 +160,7 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
     : null;
 
   return {
-    version: 5,
+    version: 6,
     filters: {
       workflowIds: Array.isArray(rawFilters?.workflowIds)
         ? rawFilters.workflowIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
@@ -187,6 +196,33 @@ export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfi
       || config.sort === 'due_date_asc'
       ? config.sort
       : (config.sort === 'updated_desc' ? 'created_desc' : 'due_date_asc'),
+    display: normalizeTaskListDisplay(config.display),
+  };
+};
+
+const normalizeTaskListDisplay = (raw: unknown): TaskListWidgetConfig['display'] => {
+  const bool = (val: unknown, fallback: boolean): boolean =>
+    typeof val === 'boolean' ? val : fallback;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const d = raw as Record<string, unknown>;
+    return {
+      showCompleteButton: bool(d.showCompleteButton, true),
+      showState: bool(d.showState, true),
+      showWorkflow: bool(d.showWorkflow, true),
+      showTaskType: bool(d.showTaskType, true),
+      showDueDate: bool(d.showDueDate, true),
+      showEpic: bool(d.showEpic, true),
+      showTags: bool(d.showTags, true),
+    };
+  }
+  return {
+    showCompleteButton: true,
+    showState: true,
+    showWorkflow: true,
+    showTaskType: true,
+    showDueDate: true,
+    showEpic: true,
+    showTags: true,
   };
 };
 
@@ -273,7 +309,13 @@ export const countActiveTaskFilters = (filters: TaskListWidgetConfig['filters'])
   + (filters.completion !== DEFAULT_TASK_FILTERS.completion ? 1 : 0)
   + (filters.date !== DEFAULT_TASK_FILTERS.date ? 1 : 0);
 
-export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
+const NEUTRAL_DATE_STYLE = {
+  color: 'var(--text-secondary)',
+  borderColor: 'rgba(255,255,255,0.14)',
+  backgroundColor: 'rgba(255,255,255,0.06)',
+} as const;
+
+export const getDueDateMeta = (dueDate: string | null, completed = false): DueDateMeta | null => {
   if (!dueDate) {
     return null;
   }
@@ -291,13 +333,8 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
     month: 'short',
     day: 'numeric',
   });
-  const weekdayDate = targetDate.toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
 
-  if (daysUntilDue < 0) {
+  if (!completed && daysUntilDue < 0) {
     return {
       color: 'rgb(248, 113, 113)',
       borderColor: 'rgba(239,68,68,0.3)',
@@ -306,7 +343,7 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
     };
   }
 
-  if (daysUntilDue === 0) {
+  if (!completed && daysUntilDue === 0) {
     return {
       color: 'rgb(248, 113, 113)',
       borderColor: 'rgba(239,68,68,0.3)',
@@ -315,20 +352,9 @@ export const getDueDateMeta = (dueDate: string | null): DueDateMeta | null => {
     };
   }
 
-  if (daysUntilDue <= 6) {
-    return {
-      color: 'rgb(251, 191, 36)',
-      borderColor: 'rgba(245,158,11,0.28)',
-      backgroundColor: 'rgba(245,158,11,0.12)',
-      label: daysUntilDue === 1 ? 'Due tomorrow' : `Due ${weekdayDate}`,
-    };
-  }
-
   return {
-    color: 'var(--text-secondary)',
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    label: `Due ${shortDate}`,
+    ...NEUTRAL_DATE_STYLE,
+    label: daysUntilDue === 1 ? 'Due tomorrow' : `Due ${shortDate}`,
   };
 };
 

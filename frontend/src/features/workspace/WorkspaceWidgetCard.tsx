@@ -17,6 +17,7 @@ import { KanbanWidget } from '../KanbanWidget/KanbanWidget';
 import { normalizeKanbanBoardConfig } from '../KanbanWidget/kanbanContract';
 import { NotesWidget } from '../NotesWidget/NotesWidget';
 import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
+import { TaskListWidgetSettings } from '../TaskListWidget/TaskListWidgetSettings';
 import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
 import { WorkflowBuilderWidget } from '../workflows/WorkflowBuilderWidget';
 
@@ -214,6 +215,15 @@ const renderWidgetSettings = (
   if (widget.type === 'epic_overview') {
     return (
       <EpicWidgetSettings
+        config={widget.config}
+        onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
+      />
+    );
+  }
+
+  if (widget.type === 'task_list') {
+    return (
+      <TaskListWidgetSettings
         config={widget.config}
         onConfigChange={(config) => onWidgetConfigUpdate?.(widget.id, config)}
       />
@@ -456,7 +466,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         <WidgetContainer
           title={widget.name}
           onTitleChange={(name) => renameWidget(widget.id, name)}
-          hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist' || widget.type === 'epic_overview'}
+          hasSettings={widget.type === 'kanban' || widget.type === 'clock' || widget.type === 'checklist' || widget.type === 'epic_overview' || widget.type === 'task_list'}
           settingsContent={renderWidgetSettings(widget, onWidgetConfigUpdate, getViewportCenter)}
           settingsLabel="Widget settings"
           emptySettingsMessage="No settings available for the current widget mode."

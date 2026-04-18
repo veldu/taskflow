@@ -7,6 +7,7 @@ import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
+import { getDueDateMeta } from '../TaskListWidget/taskListUtils';
 
 const KANBAN_TASK_CARD_CLASS =
   'group rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -16,34 +17,6 @@ const KANBAN_TASK_CARD_IDLE_CLASS =
 
 const KANBAN_TASK_CARD_ACTIVE_CLASS =
   'shadow-[inset_0_1px_0_rgba(255,255,255,0.24)]';
-
-const getDueDateMeta = (dueDate: string | null) => {
-  if (!dueDate) {
-    return null;
-  }
-
-  const today = new Date();
-  const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const [year, month, day] = dueDate.split('-').map(Number);
-  if (!year || !month || !day) {
-    return null;
-  }
-
-  const targetDate = new Date(year, month - 1, day);
-  const daysUntilDue = Math.floor((targetDate.getTime() - todayDate.getTime()) / 86_400_000);
-
-  if (daysUntilDue <= 0) {
-    return {
-      color: 'rgb(var(--accent-r), var(--accent-g), var(--accent-b))',
-      label: targetDate.toLocaleDateString(),
-    };
-  }
-
-  return {
-    color: 'var(--text-secondary)',
-    label: targetDate.toLocaleDateString(),
-  };
-};
 
 const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
 
@@ -56,17 +29,20 @@ interface KanbanTaskMetaProps {
 const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDateMeta }) => (
   <>
     {(taskType || task.tags.length > 0 || task.initiative_id) ? (
-      <div className="mt-2 flex flex-wrap gap-1">
+      <div className="mt-2 flex flex-wrap items-center gap-1">
         {taskType ? (
-          <span
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]"
-            style={{ background: 'var(--bg-surface-hover)' }}
-          >
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)]">
             <TaskTypeIcon iconId={taskType.icon} size={11} />
             <span>{taskType.name}</span>
           </span>
         ) : null}
+        {taskType && task.initiative_id ? (
+          <span className="text-[11px] text-[var(--surface-border)]">|</span>
+        ) : null}
         <KanbanTaskEpicBadge task={task} />
+        {(taskType || task.initiative_id) && task.tags.length > 0 ? (
+          <span className="text-[11px] text-[var(--surface-border)]">|</span>
+        ) : null}
         {task.tags.map((tag) => (
           <span
             key={tag.id}
@@ -120,13 +96,8 @@ const KanbanTaskEpicBadge: React.FC<{ task: KanbanTaskEntity }> = ({ task }) => 
         event.stopPropagation();
         openEpicEditModal(initiative.id);
       }}
-      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] transition hover:brightness-110"
-      style={{
-        backgroundColor: `${initiative.color ?? '#38bdf8'}22`,
-        color: initiative.color ?? '#38bdf8',
-      }}
+      className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
     >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: initiative.color ?? '#38bdf8' }} />
       {initiative.title}
     </button>
   );
@@ -167,7 +138,7 @@ export const KanbanTaskDragGhost: React.FC<KanbanTaskDragGhostProps> = ({
   isCompleted,
   width,
 }) => {
-  const dueDateMeta = getDueDateMeta(task.due_date);
+  const dueDateMeta = getDueDateMeta(task.due_date, isCompleted);
 
   return (
     <div
@@ -276,7 +247,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
     titleTextareaRef.current?.setSelectionRange(draft.length, draft.length);
   }, [draft.length, isEditingTitle]);
 
-  const dueDateMeta = getDueDateMeta(task.due_date);
+  const dueDateMeta = getDueDateMeta(task.due_date, isCompleted);
 
   return (
     <div
@@ -334,7 +305,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
           }}
           onPointerDown={(event) => event.stopPropagation()}
           disabled={!canToggleComplete}
-          className="shrink-0 self-start rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="shrink-0 self-start rounded-full p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           title={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
           aria-label={isCompleted ? 'Mark task as not completed' : 'Mark task as completed'}
         >

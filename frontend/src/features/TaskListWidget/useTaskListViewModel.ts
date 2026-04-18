@@ -186,6 +186,11 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     () => new Map(taskTypeOptions.map((taskType) => [taskType.id, taskType.label])),
     [taskTypeOptions],
   );
+  const initiativeById = useMemo(
+    () => new Map(workspaceInitiatives.map((i) => [i.id, i])),
+    [workspaceInitiatives],
+  );
+
   const presentedInitiatives = useMemo(
     () => deriveInitiativePresentations(workspaceInitiatives, workspaceTasks),
     [workspaceInitiatives, workspaceTasks],
@@ -543,6 +548,7 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     taskSearchQuery,
     taskTypeById,
     taskTypeOptions,
+    initiativeById,
     initiativeOptions,
     initiativeLabelById,
     updateConfig,

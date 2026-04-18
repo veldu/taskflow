@@ -64,31 +64,29 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
         background: isOver ? 'var(--accent-color-transparent)' : 'transparent',
       }}
     >
-      <button
-        type="button"
-        className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)]"
-        onPointerDown={(event) => event.stopPropagation()}
-        aria-label="Reorder item"
-        {...listeners}
-        {...attributes}
-      >
-        <GripVertical size={14} />
-      </button>
+      <div className="flex h-7 shrink-0 items-center">
+        <button
+          type="button"
+          className="rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)]"
+          onPointerDown={(event) => event.stopPropagation()}
+          aria-label="Reorder item"
+          {...listeners}
+          {...attributes}
+        >
+          <GripVertical size={14} />
+        </button>
+      </div>
 
-      <button
-        type="button"
-        onClick={() => onToggle(item.id)}
-        className={[
-          'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] hover:text-[var(--text-primary)]',
-        ].join(' ')}
-        style={{
-          borderColor: item.completed ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.1)',
-          background: item.completed ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.03)',
-        }}
-        aria-label={item.completed ? 'Mark as pending' : 'Mark as complete'}
-      >
-        {item.completed ? <Check size={14} strokeWidth={2.5} /> : <Circle size={17} />}
-      </button>
+      <div className="flex h-7 shrink-0 items-center">
+        <button
+          type="button"
+          onClick={() => onToggle(item.id)}
+          className="rounded-full p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)]"
+          aria-label={item.completed ? 'Mark as pending' : 'Mark as complete'}
+        >
+          {item.completed ? <Check size={15} /> : <Circle size={15} />}
+        </button>
+      </div>
 
       <textarea
         ref={textareaRef}
@@ -108,14 +106,16 @@ export const ChecklistItemRow: React.FC<ChecklistItemRowProps> = ({
         ].join(' ')}
       />
 
-      <button
-        type="button"
-        onClick={() => onDelete(item.id)}
-        className="mt-0.5 rounded-full p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)] group-hover:opacity-100"
-        aria-label="Delete item"
-      >
-        <Trash2 size={13} />
-      </button>
+      <div className="flex h-7 shrink-0 items-center">
+        <button
+          type="button"
+          onClick={() => onDelete(item.id)}
+          className="rounded-full p-1 text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--accent-color-transparent)] hover:text-[var(--accent-color)] group-hover:opacity-100"
+          aria-label="Delete item"
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
     </div>
   );
 };

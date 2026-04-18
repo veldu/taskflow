@@ -63,10 +63,10 @@ export const WIDGET_CATALOG: WidgetDefinition[] = [
     title: 'Task List',
     description: 'Browse the same tasks in a compact list with quick state changes.',
     icon: Rows3,
-    defaultWidth: 620,
+    defaultWidth: 465,
     defaultHeight: 820,
-    minWidth: 620,
-    minHeight: 820,
+    minWidth: 465,
+    minHeight: 410,
     resizableAxes: 'both',
   },
   {

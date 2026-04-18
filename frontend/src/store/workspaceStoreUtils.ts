@@ -73,7 +73,7 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
   if (type === 'epic_overview') {
     return {
       version: 1,
-      showCompleted: false,
+      showCompleted: true,
     };
   }
 

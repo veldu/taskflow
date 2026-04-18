@@ -97,7 +97,7 @@ const EpicRow: React.FC<EpicRowProps> = ({ epic, onOpen, onDelete }) => {
       {/* Line 2: progress bar + count + date */}
       <div className="mt-2.5 flex items-center gap-2.5">
         <div
-          className="relative h-[3px] flex-1 overflow-hidden rounded-full"
+          className="relative h-[5px] flex-1 overflow-hidden rounded-full"
           style={{ background: 'rgba(255,255,255,0.06)' }}
         >
           <div

@@ -21,6 +21,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
     filteredTasks,
     handleOpenCreateTask,
     handleToggleTaskComplete,
+    initiativeById,
     initiativeOptions,
     isWorkspaceDataLoading,
     openTaskDetails,
@@ -108,11 +109,13 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
           filteredTasks.map((task) => (
             <TaskListRow
               key={task.id}
+              display={taskListConfig.display}
               onOpenTaskDetails={openTaskDetails}
               onSetTaskFocusFilter={setTaskFocusFilter}
               onToggleTaskComplete={handleToggleTaskComplete}
               task={task}
               taskType={task.task_type_id ? taskTypeById.get(task.task_type_id) ?? null : null}
+              initiative={task.initiative_id ? initiativeById.get(task.initiative_id) ?? null : null}
               workflowDefinitionsById={workflowDefinitionsById}
               workflowLabel={workflowLabelById.get(task.workflow_id) ?? 'Workflow'}
             />

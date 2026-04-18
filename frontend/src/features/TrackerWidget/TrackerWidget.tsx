@@ -234,20 +234,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
                 </span>
               </button>
 
-              {activeTaskInitiative ? (
-                <button
-                  type="button"
-                  onClick={() => openEpicEditModal(activeTaskInitiative.id)}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition hover:brightness-110"
-                  style={{
-                    borderColor: `${activeTaskInitiative.color ?? '#38bdf8'}4d`,
-                    background: `${activeTaskInitiative.color ?? '#38bdf8'}14`,
-                  }}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeTaskInitiative.color ?? '#38bdf8' }} />
-                  {activeTaskInitiative.title}
-                </button>
-              ) : null}
 
               <button
                 type="button"

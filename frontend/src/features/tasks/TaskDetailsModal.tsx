@@ -237,7 +237,6 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     () => availableInitiatives.map((initiative) => ({
       id: initiative.id,
       label: initiative.title,
-      color: initiative.color ?? undefined,
       description: `${initiative.completed_task_count}/${initiative.total_task_count} tasks complete`,
     })),
     [availableInitiatives],

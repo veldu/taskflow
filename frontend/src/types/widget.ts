@@ -116,10 +116,21 @@ export interface TaskFilterConfig {
   date: TaskDateFilter;
 }
 
+export interface TaskListDisplayConfig {
+  showCompleteButton: boolean;
+  showState: boolean;
+  showWorkflow: boolean;
+  showTaskType: boolean;
+  showDueDate: boolean;
+  showEpic: boolean;
+  showTags: boolean;
+}
+
 export interface TaskListWidgetConfig {
-  version: 5;
+  version: 6;
   filters: TaskFilterConfig;
   sort: TaskSortMode;
+  display: TaskListDisplayConfig;
 }
 
 export interface TrackerWidgetConfig {

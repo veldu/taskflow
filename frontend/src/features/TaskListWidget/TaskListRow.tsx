@@ -1,14 +1,17 @@
 import React from 'react';
-import { CalendarClock, Check, Circle } from 'lucide-react';
+import { CalendarDays, Check, Circle } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
-import type { KanbanTaskEntity } from '../../types/widget';
+import type { KanbanTaskEntity, TaskListDisplayConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
+import type { InitiativeEntity } from '../../types/temporal';
 import type { WorkspaceTaskFocusFilter } from '../../store/useWorkspaceUIStore';
 import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
 import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
 import { getDueDateMeta, getStateColor, getStateLabel } from './taskListUtils';
 
 interface TaskListRowProps {
+  display: TaskListDisplayConfig;
+  initiative: InitiativeEntity | null;
   onOpenTaskDetails: (taskId: string) => void;
   onSetTaskFocusFilter: (filter: WorkspaceTaskFocusFilter) => void;
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
@@ -19,6 +22,8 @@ interface TaskListRowProps {
 }
 
 export const TaskListRow: React.FC<TaskListRowProps> = ({
+  display,
+  initiative,
   onOpenTaskDetails,
   onSetTaskFocusFilter,
   onToggleTaskComplete,
@@ -30,36 +35,40 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
   const workflowSources = { workflowDefinitionsById };
   const stateLabel = getStateLabel(task, workflowSources);
   const stateColor = getStateColor(task, workflowSources);
-  const dueDateMeta = getDueDateMeta(task.due_date);
   const completed = isTaskCompletedWithSources(task, workflowSources);
   const canToggleCompleted = canToggleTaskCompletionWithSources(task, workflowSources);
+  const dueDateMeta = getDueDateMeta(task.due_date, completed);
+
+  const showDueDate = display.showDueDate && !!dueDateMeta;
+  const showTaskType = display.showTaskType && !!taskType;
+  const showEpic = display.showEpic && !!initiative;
+  const showTags = display.showTags && task.tags.length > 0;
+  const hasBottomRow = showDueDate || showTaskType || showEpic || showTags;
 
   return (
     <div
       className="rounded-[1.45rem] border px-4 py-3.5 transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(255,255,255,0.05)]"
       style={{
         borderColor: 'var(--surface-border)',
-        background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02))',
+        background: 'var(--surface-1)',
       }}
     >
       <div className="flex items-start gap-3.5">
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleTaskComplete(task);
-          }}
-          disabled={!canToggleCompleted}
-          className="mt-0.5 shrink-0 rounded-full border p-1.5 text-[var(--text-secondary)] transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-          style={{
-            borderColor: completed ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.1)',
-            background: completed ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.03)',
-          }}
-          title={completed ? 'Mark task as not completed' : 'Mark task as completed'}
-          aria-label={completed ? 'Mark task as not completed' : 'Mark task as completed'}
-        >
-          {completed ? <Check size={17} /> : <Circle size={17} />}
-        </button>
+        {display.showCompleteButton ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleTaskComplete(task);
+            }}
+            disabled={!canToggleCompleted}
+            className="mt-0.5 shrink-0 rounded-full p-1 text-[var(--text-secondary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            title={completed ? 'Mark task as not completed' : 'Mark task as completed'}
+            aria-label={completed ? 'Mark task as not completed' : 'Mark task as completed'}
+          >
+            {completed ? <Check size={15} /> : <Circle size={15} />}
+          </button>
+        ) : null}
 
         <div className="min-w-0 flex-1">
           <div className="min-w-0">
@@ -80,94 +89,100 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                   </h3>
                 </button>
 
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onSetTaskFocusFilter({
-                        type: 'state',
-                        value: task.current_state_id,
-                        label: stateLabel,
-                      });
-                    }}
-                    className="rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] transition hover:brightness-110"
-                    style={{
-                      color: stateColor,
-                      borderColor: `${stateColor}4d`,
-                      background: `${stateColor}14`,
-                    }}
-                  >
-                    {stateLabel}
-                  </button>
+                {(display.showWorkflow || display.showState) ? (
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    {display.showWorkflow ? (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onSetTaskFocusFilter({
+                            type: 'workflow',
+                            value: task.workflow_id,
+                            label: workflowLabel,
+                          });
+                        }}
+                        className="truncate text-[12px] font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+                      >
+                        {workflowLabel}
+                      </button>
+                    ) : null}
 
-                  {taskType ? (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
-                      style={{
-                        color: taskType.color,
-                        borderColor: `${taskType.color}4d`,
-                        background: `${taskType.color}14`,
-                      }}
-                    >
-                      <TaskTypeIcon iconId={taskType.icon} size={11} />
-                      {taskType.name}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onSetTaskFocusFilter({
-                      type: 'workflow',
-                      value: task.workflow_id,
-                      label: workflowLabel,
-                    });
-                  }}
-                  className="truncate rounded-md px-1 py-0.5 font-medium transition hover:text-[var(--text-primary)]"
-                >
-                  {workflowLabel}
-                </button>
-
-                {dueDateMeta ? (
-                  <>
-                    <span className="text-[var(--surface-border)]">|</span>
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
-                      style={{
-                        color: dueDateMeta.color,
-                        borderColor: dueDateMeta.borderColor,
-                        backgroundColor: dueDateMeta.backgroundColor,
-                      }}
-                    >
-                      <CalendarClock size={12} />
-                      {dueDateMeta.label}
-                    </span>
-                  </>
-                ) : null}
-
-                {task.tags.length > 0 ? (
-                  <>
-                    <span className="text-[var(--surface-border)]">|</span>
-                    {task.tags.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
+                    {display.showState ? (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onSetTaskFocusFilter({
+                            type: 'state',
+                            value: task.current_state_id,
+                            label: stateLabel,
+                          });
+                        }}
+                        className="rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] transition hover:brightness-110"
                         style={{
-                          color: tag.color,
-                          background: `${tag.color}18`,
+                          color: stateColor,
+                          borderColor: `${stateColor}4d`,
+                          background: `${stateColor}14`,
                         }}
                       >
-                        {tag.label}
-                      </span>
-                    ))}
-                  </>
+                        {stateLabel}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
+
+              {hasBottomRow ? (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                  {showDueDate ? (
+                    <span
+                      className="inline-flex items-center gap-1 text-[12px] font-medium"
+                      style={{ color: dueDateMeta!.color }}
+                    >
+                      <CalendarDays size={12} />
+                      {dueDateMeta!.label}
+                    </span>
+                  ) : null}
+
+                  {showTaskType ? (
+                    <>
+                      {showDueDate ? <span className="text-[var(--surface-border)]">|</span> : null}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em]">
+                        <TaskTypeIcon iconId={taskType!.icon} size={11} />
+                        {taskType!.name}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {showEpic ? (
+                    <>
+                      {(showDueDate || showTaskType) ? <span className="text-[var(--surface-border)]">|</span> : null}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em]">
+                        {initiative!.title}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {showTags ? (
+                    <>
+                      <span className="text-[var(--surface-border)]">|</span>
+                      {task.tags.map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.08em]"
+                          style={{
+                            color: tag.color,
+                            background: `${tag.color}18`,
+                          }}
+                        >
+                          {tag.label}
+                        </span>
+                      ))}
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
         </div>

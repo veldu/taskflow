@@ -499,20 +499,6 @@ export const CalendarTimedView = ({
                       {item.label}
                     </button>
                   )) : null}
-                  {allDayItems.length === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCreateEditor('block', `${dayKey}T00:00:00`, `${dayKey}T23:59:00`, true)}
-                      aria-label={`Add all-day item for ${dayKey}`}
-                      className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-black text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                      style={{
-                        borderColor: 'var(--surface-border)',
-                        background: 'var(--surface-1)',
-                      }}
-                    >
-                      +
-                    </button>
-                  ) : null}
                   {hiddenItemCount > 0 ? (
                     <button
                       type="button"
