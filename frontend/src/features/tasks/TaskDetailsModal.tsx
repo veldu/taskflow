@@ -32,10 +32,13 @@ interface TaskDetailsModalProps {
   activeTimeEntry: TaskTimeEntryEntity | null;
   availableTags: KanbanTaskTag[];
   preferredInitiativeId?: string | null;
+  preferredTaskTypeId?: string | null;
   onClose: () => void;
   onConsumePreferredInitiative?: () => void;
+  onConsumePreferredTaskType?: () => void;
   onOpenEpicCreate: () => void;
   onOpenEpicEdit: (initiativeId: string) => void;
+  onOpenTaskTypeManage: () => void;
   onStartTimeTracking: (taskId: string) => Promise<void> | void;
   onPauseTimeTracking: (entryId: string) => Promise<void> | void;
   onCreate: (
@@ -131,9 +134,12 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   activeTimeEntry,
   availableTags,
   preferredInitiativeId,
+  preferredTaskTypeId,
   onClose,
   onConsumePreferredInitiative,
+  onConsumePreferredTaskType,
   onOpenEpicCreate,
+  onOpenTaskTypeManage,
   onCreate,
   onSave,
   onStartTimeTracking,
@@ -342,6 +348,20 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     setInitiativeId(preferredInitiative.id);
     onConsumePreferredInitiative?.();
   }, [availableInitiatives, onConsumePreferredInitiative, preferredInitiativeId]);
+
+  useEffect(() => {
+    if (!preferredTaskTypeId) {
+      return;
+    }
+
+    const preferredType = availableTaskTypes.find((item) => item.id === preferredTaskTypeId);
+    if (!preferredType) {
+      return;
+    }
+
+    setTaskTypeId(preferredType.id);
+    onConsumePreferredTaskType?.();
+  }, [availableTaskTypes, onConsumePreferredTaskType, preferredTaskTypeId]);
 
   useEffect(() => {
     const element = titleRef.current;
@@ -574,6 +594,10 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           triggerClassName={INLINE_TRIGGER_CLASS}
                           triggerStyle={INLINE_TRIGGER_STYLE}
                           clearable={false}
+                          footerAction={{
+                            label: '+ Manage task types',
+                            onClick: onOpenTaskTypeManage,
+                          }}
                           renderTriggerContent={({ isOpen: isTypeOpen, selectedItem }) => renderInlineSelectContent('Type', selectedItem, isTypeOpen, 'No type')}
                         />
                       </div>

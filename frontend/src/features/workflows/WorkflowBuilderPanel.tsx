@@ -307,7 +307,7 @@ const WorkflowStateMatrixRow: React.FC<WorkflowStateMatrixRowProps> = ({
                 onClick={() => onToggleTransition(state.id, toState.id)}
                 aria-pressed={active}
                 aria-label={`Toggle transition from ${state.name} to ${toState.name}`}
-                className="flex h-full min-h-[100px] w-full items-center justify-center rounded-[14px] border px-2 text-center text-[11px] font-bold uppercase tracking-[0.12em] transition-all hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)]"
+                className="flex h-full min-h-[100px] w-full items-center justify-center rounded-[14px] border px-2 text-center text-[11px] font-bold uppercase tracking-[0.12em] transition-all hover:-translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] break-words leading-tight line-clamp-2"
                 style={{
                   borderColor: active ? toState.color : `${toState.color}55`,
                   background: active ? toState.color : 'transparent',
@@ -624,7 +624,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                       <div key={`header:${toState.id}`} className="px-3 py-3" style={{ background: 'var(--bg-surface)' }}>
                         <div className="flex items-center gap-2">
                           <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: toState.color }} />
-                          <p className="min-w-0 truncate text-[15px] font-bold text-[var(--text-primary)]">
+                          <p className="min-w-0 break-words text-[15px] font-bold leading-tight text-[var(--text-primary)] line-clamp-2">
                             {toState.name}
                           </p>
                         </div>

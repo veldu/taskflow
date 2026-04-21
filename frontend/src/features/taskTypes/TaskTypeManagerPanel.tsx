@@ -12,6 +12,7 @@ interface TaskTypeManagerPanelProps {
   workspaceId: string;
   taskTypes: TaskTypeEntity[];
   workflows: WorkflowEntity[];
+  onCreated?: (taskTypeId: string) => void;
 }
 
 type TaskTypeCardProps = {
@@ -150,7 +151,7 @@ const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
         placeholder="Task type name"
       />
 
-      <div className="min-w-[13.5rem] flex-none">
+      <div className="min-w-[10rem] flex-none">
         <DropdownSelect
           menuTitle="Select default workflow"
           items={workflowOptions}
@@ -184,6 +185,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
   workspaceId,
   taskTypes,
   workflows,
+  onCreated,
 }) => {
   const createTaskType = useTaskTypeStore((state) => state.createTaskType);
   const updateTaskType = useTaskTypeStore((state) => state.updateTaskType);
@@ -220,11 +222,12 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
   const handleCreateTaskType = async () => {
     try {
       setErrorMessage(null);
-      await createTaskType(workspaceId, {
+      const created = await createTaskType(workspaceId, {
         name: 'New Type',
         icon: 'square',
         color: '#64748b',
       });
+      onCreated?.(created.id);
     } catch (error) {
       console.error('Error creating task type', error);
       setErrorMessage('The task type could not be created.');

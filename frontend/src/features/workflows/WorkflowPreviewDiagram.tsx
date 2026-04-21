@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Ban, Check, CircleDot } from 'lucide-react';
+import { AlertTriangle, Ban, Check, CircleDot, EyeOff } from 'lucide-react';
 import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import type { WorkflowEntity, WorkflowStateCategory } from '../../types/workflow';
 import type { WorkflowPreviewEdgeLayout, WorkflowPreviewNodeLayout } from './workflowPreviewLayout';
@@ -153,10 +153,6 @@ const getNodeAuxiliaryBadge = (node: WorkflowPreviewNodeLayout): string | null =
 };
 
 const getNodeCaption = (node: WorkflowPreviewNodeLayout): string => {
-  if (node.isUnreachable) {
-    return 'Excluded from the start path';
-  }
-
   if (node.state.category === 'done') {
     return 'Terminal completion';
   }
@@ -417,66 +413,80 @@ export const WorkflowPreviewDiagram: React.FC<WorkflowPreviewDiagramProps> = ({ 
                       aria-label={`${node.state.name}, ${CATEGORY_COPY[node.state.category]}, ${node.incomingCount} incoming, ${node.outgoingCount} outgoing${auxiliaryBadge ? `, ${auxiliaryBadge}` : ''}`}
                       aria-pressed={isFocused}
                     >
-                      <div className="flex min-w-0 flex-1 flex-col justify-between">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full border border-white/30"
-                                style={{ backgroundColor: isFocused ? getTagTextColor(node.state.color) : node.state.color }}
-                              />
-                              <p className="truncate text-[13px] font-black leading-none">
-                                {node.state.name}
+                      {node.isUnreachable ? (
+                        <div className="flex min-w-0 flex-1 flex-col gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30"
+                              style={{ backgroundColor: node.state.color }}
+                            />
+                            <p className="min-w-0 truncate text-[13px] font-black leading-none">
+                              {node.state.name}
+                            </p>
+                            <EyeOff size={12} className="ml-auto shrink-0 opacity-50" style={{ color: '#fbbf24' }} />
+                          </div>
+                          <p className="text-[10px] font-semibold leading-snug opacity-60" style={{ color: '#fbbf24' }}>
+                            No incoming path
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex min-w-0 flex-1 flex-col justify-between">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="h-2.5 w-2.5 rounded-full border border-white/30"
+                                  style={{ backgroundColor: isFocused ? getTagTextColor(node.state.color) : node.state.color }}
+                                />
+                                <p className="truncate text-[13px] font-black leading-none">
+                                  {node.state.name}
+                                </p>
+                              </div>
+                              <p className="mt-2 text-[11px] font-semibold opacity-75">
+                                {getNodeCaption(node)}
                               </p>
                             </div>
-                            <p className="mt-2 text-[11px] font-semibold opacity-75">
-                              {getNodeCaption(node)}
-                            </p>
-                          </div>
 
-                          {auxiliaryBadge ? (
-                            <span
-                              className="shrink-0 rounded-full border px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em]"
-                              style={{
-                                borderColor: isFocused ? 'rgba(255,255,255,0.3)' : auxiliaryBadge === 'Unreachable'
-                                  ? 'rgba(245,158,11,0.28)'
-                                  : auxiliaryBadge === 'Dead end' || auxiliaryBadge === 'Bottleneck'
+                            {auxiliaryBadge ? (
+                              <span
+                                className="shrink-0 rounded-full border px-2 py-1 text-[9px] font-black uppercase tracking-[0.12em]"
+                                style={{
+                                  borderColor: isFocused ? 'rgba(255,255,255,0.3)' : auxiliaryBadge === 'Dead end' || auxiliaryBadge === 'Bottleneck'
                                     ? 'rgba(245,158,11,0.24)'
                                     : 'rgba(148,163,184,0.24)',
-                                background: isFocused ? 'rgba(255,255,255,0.16)' : auxiliaryBadge === 'Unreachable'
-                                  ? 'rgba(245,158,11,0.12)'
-                                  : auxiliaryBadge === 'Dead end' || auxiliaryBadge === 'Bottleneck'
+                                  background: isFocused ? 'rgba(255,255,255,0.16)' : auxiliaryBadge === 'Dead end' || auxiliaryBadge === 'Bottleneck'
                                     ? 'rgba(245,158,11,0.1)'
                                     : 'rgba(148,163,184,0.1)',
-                                color: isFocused ? getTagTextColor(node.state.color) : 'var(--text-primary)',
+                                  color: isFocused ? getTagTextColor(node.state.color) : 'var(--text-primary)',
+                                }}
+                              >
+                                {auxiliaryBadge}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2">
+                            <span
+                                className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
+                                style={{
+                                borderColor: isFocused ? 'rgba(255,255,255,0.34)' : accent.border,
+                                background: isFocused ? 'rgba(255,255,255,0.18)' : accent.label,
+                                color: isFocused ? getTagTextColor(node.state.color) : badgeTextColor,
                               }}
                             >
-                              {auxiliaryBadge}
+                              {getCategoryIcon(node.state.category)}
+                              {CATEGORY_COPY[node.state.category]}
                             </span>
-                          ) : null}
-                        </div>
 
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <span
-                              className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em]"
-                              style={{
-                              borderColor: isFocused ? 'rgba(255,255,255,0.34)' : accent.border,
-                              background: isFocused ? 'rgba(255,255,255,0.18)' : accent.label,
-                              color: isFocused ? getTagTextColor(node.state.color) : badgeTextColor,
-                            }}
-                          >
-                            {getCategoryIcon(node.state.category)}
-                            {CATEGORY_COPY[node.state.category]}
-                          </span>
-
-                          {node.isDeadEnd && !node.isTerminal ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.12em]" style={{ color: isFocused ? getTagTextColor(node.state.color) : '#fbbf24' }}>
-                              <AlertTriangle size={11} />
-                              No exits
-                            </span>
-                          ) : null}
+                            {node.isDeadEnd && !node.isTerminal ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.12em]" style={{ color: isFocused ? getTagTextColor(node.state.color) : '#fbbf24' }}>
+                                <AlertTriangle size={11} />
+                                No exits
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })}

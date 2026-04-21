@@ -1,11 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
 import type { WorkflowBuilderWidgetConfig } from '../../types/widget';
-import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
-import { useTaskTypeStore } from '../../store/useTaskTypeStore';
 import { useWorkflowStore } from '../../store/useWorkflowStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import { TaskTypeManagerPanel } from '../taskTypes/TaskTypeManagerPanel';
 import { WorkflowBuilderPanel } from './WorkflowBuilderPanel';
 
 interface WorkflowBuilderWidgetProps {
@@ -18,7 +15,6 @@ const DEFAULT_CONFIG: WorkflowBuilderWidgetConfig = {
   version: 1,
   selectedWorkflowId: null,
 };
-const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
 
 const normalizeWorkflowBuilderConfig = (rawConfig: unknown): WorkflowBuilderWidgetConfig => {
@@ -46,23 +42,13 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
   const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const loadWorkspaceTaskTypes = useTaskTypeStore((state) => state.loadWorkspaceTaskTypes);
-  const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
-  const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
-  const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowBuilderConfig = useMemo(() => normalizeWorkflowBuilderConfig(config), [config]);
   const visibleWorkflows = useMemo(
     () => workspaceWorkflows,
     [workspaceWorkflows],
   );
   const isWorkspaceDataLoading = Boolean(
-    activeWorkspaceId
-    && (
-      workflowsLoading
-      || taskTypesLoading
-      || !workflowsLoaded
-      || !taskTypesLoaded
-    ),
+    activeWorkspaceId && (workflowsLoading || !workflowsLoaded),
   );
   const selectedWorkflowId = useMemo(() => {
     if (workflowBuilderConfig.selectedWorkflowId && visibleWorkflows.some((workflow) => workflow.id === workflowBuilderConfig.selectedWorkflowId)) {
@@ -77,8 +63,7 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
     }
 
     void loadWorkspaceWorkflows(activeWorkspaceId);
-    void loadWorkspaceTaskTypes(activeWorkspaceId);
-  }, [activeWorkspaceId, loadWorkspaceTaskTypes, loadWorkspaceWorkflows]);
+  }, [activeWorkspaceId, loadWorkspaceWorkflows]);
 
   useEffect(() => {
     if (selectedWorkflowId === workflowBuilderConfig.selectedWorkflowId) {
@@ -119,12 +104,6 @@ export const WorkflowBuilderWidget: React.FC<WorkflowBuilderWidgetProps> = ({
                 selectedWorkflowId: workflowId,
               });
             }}
-          />
-
-          <TaskTypeManagerPanel
-            workspaceId={activeWorkspaceId}
-            taskTypes={workspaceTaskTypes}
-            workflows={workspaceWorkflows}
           />
         </div>
       </div>

@@ -30,8 +30,11 @@ export const TaskDetailsModalHost: React.FC = () => {
   const closeTaskDetails = useWorkspaceUIStore((state) => state.closeTaskDetails);
   const openEpicCreateFromTask = useWorkspaceUIStore((state) => state.openEpicCreateFromTask);
   const openEpicEditFromTask = useWorkspaceUIStore((state) => state.openEpicEditFromTask);
+  const openTaskTypeModal = useWorkspaceUIStore((state) => state.openTaskTypeModal);
   const pendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.pendingTaskInitiativeSelection);
   const setPendingTaskInitiativeSelection = useWorkspaceUIStore((state) => state.setPendingTaskInitiativeSelection);
+  const pendingTaskTypeSelection = useWorkspaceUIStore((state) => state.pendingTaskTypeSelection);
+  const setPendingTaskTypeSelection = useWorkspaceUIStore((state) => state.setPendingTaskTypeSelection);
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const workspaceTaskTypes = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesByWorkspace[activeWorkspaceId] ?? EMPTY_TASK_TYPES) : EMPTY_TASK_TYPES);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
@@ -227,6 +230,22 @@ export const TaskDetailsModalHost: React.FC = () => {
     return null;
   }, [isCreating, pendingTaskInitiativeSelection, task]);
 
+  const preferredTaskTypeId = useMemo(() => {
+    if (!pendingTaskTypeSelection) {
+      return null;
+    }
+
+    if (isCreating && pendingTaskTypeSelection.forTaskDraft) {
+      return pendingTaskTypeSelection.taskTypeId;
+    }
+
+    if (!isCreating && task && pendingTaskTypeSelection.taskId === task.id) {
+      return pendingTaskTypeSelection.taskTypeId;
+    }
+
+    return null;
+  }, [isCreating, pendingTaskTypeSelection, task]);
+
   if (!activeWorkspaceId) {
     return null;
   }
@@ -293,8 +312,10 @@ export const TaskDetailsModalHost: React.FC = () => {
       activeTimeEntry={activeTimeEntry}
       availableTags={availableTags.length > 0 ? availableTags : EMPTY_TAGS}
       preferredInitiativeId={preferredInitiativeId}
+      preferredTaskTypeId={preferredTaskTypeId}
       onClose={closeTaskDetails}
       onConsumePreferredInitiative={() => setPendingTaskInitiativeSelection(null)}
+      onConsumePreferredTaskType={() => setPendingTaskTypeSelection(null)}
       onOpenEpicCreate={() => {
         openEpicCreateFromTask({
           sourceTaskId: task?.id ?? null,
@@ -303,6 +324,12 @@ export const TaskDetailsModalHost: React.FC = () => {
       }}
       onOpenEpicEdit={(initiativeId) => {
         openEpicEditFromTask(initiativeId, {
+          sourceTaskId: task?.id ?? null,
+          forTaskDraft: isCreating,
+        });
+      }}
+      onOpenTaskTypeManage={() => {
+        openTaskTypeModal({
           sourceTaskId: task?.id ?? null,
           forTaskDraft: isCreating,
         });

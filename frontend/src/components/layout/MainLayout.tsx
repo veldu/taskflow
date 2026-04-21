@@ -12,6 +12,7 @@ import { CreateWithAIView } from '../../features/workspaceCreation/CreateWithAIV
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost';
 import { EpicModalHost } from '../../features/epics/EpicModalHost';
+import { TaskTypeModalHost } from '../../features/taskTypes/TaskTypeModalHost';
 import { AlertModal } from '../ui/AlertModal';
 import { CreateWorkspaceModal, type WorkspaceCreationMode } from '../ui/CreateWorkspaceModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
@@ -392,6 +393,7 @@ export const MainLayout = () => {
 
       <TaskDetailsModalHost />
       <EpicModalHost />
+      <TaskTypeModalHost />
 
       <AnimatePresence>
         {undoToast && appView === 'workspace' && (
