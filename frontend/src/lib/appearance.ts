@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { HSVAColor } from '../types/settings';
 
-export type WorkspacePatternId = 'dots' | 'grid' | 'crosshatch' | 'none';
+export type WorkspacePatternId = 'dots' | 'grid' | 'dashed-grid' | 'none';
 
 export type ThemePreset = {
   id: string;
@@ -12,8 +12,8 @@ export type ThemePreset = {
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: 'light',
-    label: 'Ligth',
-    color: { h: 206, s: 2, v: 90, a: 1 },
+    label: 'Light',
+    color: { h: 206, s: 1, v: 96, a: 1 },
   },
   {
     id: 'mint-fog',
@@ -44,7 +44,7 @@ export const WORKSPACE_PATTERNS: Array<{
 }> = [
     { id: 'dots', label: 'Dots', description: 'Soft radial points' },
     { id: 'grid', label: 'Grid', description: 'Balanced line grid' },
-    { id: 'crosshatch', label: 'Crosshatch', description: 'Layered diagonal texture' },
+    { id: 'dashed-grid', label: 'Dashed grid', description: 'Segmented guide lines' },
     { id: 'none', label: 'None', description: 'Clean canvas' },
   ];
 
@@ -64,26 +64,26 @@ export const getWorkspacePatternStyle = (
         `,
         backgroundSize: '40px 40px',
       };
-    case 'crosshatch':
+    case 'dashed-grid': {
+      const gridOpacity = patternAlpha(intensity, 0.95);
+      const dashedGridTile = encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+          <path
+            d="M0 0H40M0 0V40"
+            fill="none"
+            stroke="black"
+            stroke-width="1"
+            stroke-dasharray="4 6"
+            opacity="${gridOpacity}"
+          />
+        </svg>
+      `);
+
       return {
-        backgroundImage: `
-          repeating-linear-gradient(
-            45deg,
-            rgba(0, 0, 0, ${patternAlpha(intensity, 0.85)}) 0,
-            rgba(0, 0, 0, ${patternAlpha(intensity, 0.85)}) 1px,
-            transparent 1px,
-            transparent 20px
-          ),
-          repeating-linear-gradient(
-            -45deg,
-            rgba(0, 0, 0, ${patternAlpha(intensity, 0.55)}) 0,
-            rgba(0, 0, 0, ${patternAlpha(intensity, 0.55)}) 1px,
-            transparent 1px,
-            transparent 20px
-          )
-        `,
-        backgroundSize: '28px 28px',
+        backgroundImage: `url("data:image/svg+xml,${dashedGridTile}")`,
+        backgroundSize: '40px 40px',
       };
+    }
     case 'none':
       return {
         backgroundImage: 'none',
