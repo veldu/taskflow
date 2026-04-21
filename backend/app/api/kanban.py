@@ -56,6 +56,7 @@ async def to_kanban_task_read(session: AsyncSession, task, workflow_cache: Optio
             "title": task.title,
             "description": task.description,
             "completed": resolve_task_completed_value(task, workflow),
+            "completed_at": task.completed_at,
             "due_date": task.due_date,
             "tags": task.tags,
             "estimate_minutes": task.estimate_minutes,

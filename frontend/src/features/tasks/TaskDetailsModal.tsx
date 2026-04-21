@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Pause, Play, Plus, Timer, Trash2, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Pause, Play, Plus, Timer, Trash2, X } from 'lucide-react';
 import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
@@ -107,6 +107,18 @@ const parseBackendDateTime = (value: string): number => {
   return Date.parse(trimmedValue);
 };
 
+const formatCompletedTimestamp = (value: string): string | null => {
+  const timestamp = parseBackendDateTime(value);
+  if (!Number.isFinite(timestamp)) {
+    return null;
+  }
+
+  return new Date(timestamp).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+};
 
 const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   isOpen,
@@ -277,6 +289,9 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   const activeElapsedMinutes = Math.floor(activeElapsedMs / 60000);
   const displayTrackedMinutes = task.tracked_minutes + activeElapsedMinutes;
   const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
+  const completedOnLabel = !isCreating && task.completed && task.completed_at
+    ? formatCompletedTimestamp(task.completed_at)
+    : null;
   const trackedSummary = useMemo(
     () => (isTrackingThisTask
       ? `${formatMinutesAsHoursAndMinutes(task.tracked_minutes)} + ${formatMillisecondsAsClockDuration(activeElapsedMs)}`
@@ -646,6 +661,17 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                           </button>
                         ) : null}
                       </div>
+
+                      {completedOnLabel ? (
+                        <>
+                          <span className="text-[var(--text-secondary)]">|</span>
+                          <div className="flex items-center gap-2.5 text-sm text-[var(--text-primary)]">
+                            <CheckCircle2 size={15} className="shrink-0 text-green-300" />
+                            <span className="text-sm text-[var(--text-secondary)]">Completed on:</span>
+                            <span className="text-sm font-semibold text-[var(--text-primary)]">{completedOnLabel}</span>
+                          </div>
+                        </>
+                      ) : null}
 
                       <span className="text-[var(--text-secondary)]">|</span>
 

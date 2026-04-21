@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Check, Circle } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, Circle } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity, TaskListDisplayConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
@@ -7,7 +7,7 @@ import type { InitiativeEntity } from '../../types/temporal';
 import type { WorkspaceTaskFocusFilter } from '../../store/useWorkspaceUIStore';
 import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
 import { canToggleTaskCompletionWithSources, isTaskCompletedWithSources } from '../tasks/taskWorkflowUtils';
-import { getDueDateMeta, getStateColor, getStateLabel } from './taskListUtils';
+import { getCompletedDateMeta, getDueDateMeta, getStateColor, getStateLabel } from './taskListUtils';
 
 interface TaskListRowProps {
   display: TaskListDisplayConfig;
@@ -38,12 +38,14 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
   const completed = isTaskCompletedWithSources(task, workflowSources);
   const canToggleCompleted = canToggleTaskCompletionWithSources(task, workflowSources);
   const dueDateMeta = getDueDateMeta(task.due_date, completed);
+  const completedDateMeta = getCompletedDateMeta(task.completed_at, completed);
 
   const showDueDate = display.showDueDate && !!dueDateMeta;
+  const showCompletedDate = !!completedDateMeta;
   const showTaskType = display.showTaskType && !!taskType;
   const showEpic = display.showEpic && !!initiative;
   const showTags = display.showTags && task.tags.length > 0;
-  const hasBottomRow = showDueDate || showTaskType || showEpic || showTags;
+  const hasBottomRow = showDueDate || showCompletedDate || showTaskType || showEpic || showTags;
 
   return (
     <div
@@ -145,9 +147,22 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                     </span>
                   ) : null}
 
-                  {showTaskType ? (
+                  {showCompletedDate ? (
                     <>
                       {showDueDate ? <span className="text-[var(--surface-border)]">|</span> : null}
+                      <span
+                        className="inline-flex items-center gap-1 text-[12px] font-medium"
+                        style={{ color: completedDateMeta!.color }}
+                      >
+                        <CheckCircle2 size={12} />
+                        {completedDateMeta!.label}
+                      </span>
+                    </>
+                  ) : null}
+
+                  {showTaskType ? (
+                    <>
+                      {(showDueDate || showCompletedDate) ? <span className="text-[var(--surface-border)]">|</span> : null}
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em]">
                         <TaskTypeIcon iconId={taskType!.icon} size={11} />
                         {taskType!.name}
@@ -157,7 +172,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
 
                   {showEpic ? (
                     <>
-                      {(showDueDate || showTaskType) ? <span className="text-[var(--surface-border)]">|</span> : null}
+                      {(showDueDate || showCompletedDate || showTaskType) ? <span className="text-[var(--surface-border)]">|</span> : null}
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-[0.06em]">
                         {initiative!.title}
                       </span>
@@ -166,7 +181,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
 
                   {showTags ? (
                     <>
-                      <span className="text-[var(--surface-border)]">|</span>
+                      {(showDueDate || showCompletedDate || showTaskType || showEpic) ? <span className="text-[var(--surface-border)]">|</span> : null}
                       {task.tags.map((tag) => (
                         <span
                           key={tag.id}

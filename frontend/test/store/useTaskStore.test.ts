@@ -27,6 +27,7 @@ describe('useTaskStore', () => {
     expect(task?.board_widget_id).toBe('board-1');
     expect(task?.column_id).toBe('todo');
     expect(task?.allowed_transition_state_ids).toEqual([]);
+    expect(task?.completed_at).toBeNull();
     expect(task?.workflow.id).toBe('board-1');
     expect(task?.workflow.column_order).toEqual(['todo']);
     expect(task?.workflow.columns.todo).toEqual({

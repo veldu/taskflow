@@ -36,6 +36,7 @@ class TaskRead(BaseModel):
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
     completed: bool = False
+    completed_at: Optional[datetime] = None
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
     estimate_minutes: Optional[int] = None

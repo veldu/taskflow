@@ -77,6 +77,11 @@ export type DueDateMeta = {
   label: string;
 };
 
+export type CompletedDateMeta = {
+  color: string;
+  label: string;
+};
+
 export type StateCategoryMeta = {
   backgroundColor: string;
   borderColor: string;
@@ -315,6 +320,20 @@ const NEUTRAL_DATE_STYLE = {
   backgroundColor: 'rgba(255,255,255,0.06)',
 } as const;
 
+const parseBackendDateTime = (value: string): number => {
+  const trimmedValue = value.trim();
+  const normalizedValue = /([zZ]|[+-]\d{2}:\d{2})$/.test(trimmedValue)
+    ? trimmedValue
+    : `${trimmedValue.replace(' ', 'T')}Z`;
+  const parsedTimestamp = Date.parse(normalizedValue);
+
+  if (Number.isFinite(parsedTimestamp)) {
+    return parsedTimestamp;
+  }
+
+  return Date.parse(trimmedValue);
+};
+
 export const getDueDateMeta = (dueDate: string | null, completed = false): DueDateMeta | null => {
   if (!dueDate) {
     return null;
@@ -355,6 +374,28 @@ export const getDueDateMeta = (dueDate: string | null, completed = false): DueDa
   return {
     ...NEUTRAL_DATE_STYLE,
     label: daysUntilDue === 1 ? 'Due tomorrow' : `Due ${shortDate}`,
+  };
+};
+
+export const getCompletedDateMeta = (completedAt: string | null, completed = false): CompletedDateMeta | null => {
+  if (!completed || !completedAt) {
+    return null;
+  }
+
+  const timestamp = parseBackendDateTime(completedAt);
+  if (!Number.isFinite(timestamp)) {
+    return null;
+  }
+
+  const completedDate = new Date(timestamp);
+  const shortDate = completedDate.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+
+  return {
+    color: 'rgb(74, 222, 128)',
+    label: `Done ${shortDate}`,
   };
 };
 

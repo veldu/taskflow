@@ -34,6 +34,7 @@ export const normalizeTaskEntity = (task: TaskEntityLike): TaskEntity => {
     initiative_id: task.initiative_id ?? null,
     allowed_transition_state_ids: task.allowed_transition_state_ids ?? [],
     completed: task.completed ?? false,
+    completed_at: task.completed_at ?? null,
     due_date: task.due_date ?? null,
     tags: task.tags ?? [],
     estimate_minutes: task.estimate_minutes ?? null,

@@ -58,6 +58,7 @@ export interface TaskEntity {
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
   description: RichTextHtml;
   completed: boolean;
+  completed_at: string | null;
   due_date: string | null;
   tags: KanbanTaskTag[];
   estimate_minutes: number | null;

@@ -154,6 +154,15 @@ def resolve_task_completed_value(task: Task, workflow: Optional[Dict[str, Any]] 
     return current_state.get("kind") == "done"
 
 
+def sync_task_completed_at(task: Task, was_completed: bool, now: datetime) -> None:
+    if task.completed and not was_completed:
+        task.completed_at = now
+    elif not task.completed and was_completed:
+        task.completed_at = None
+    elif not task.completed:
+        task.completed_at = None
+
+
 async def get_workflow_completion_mode(
     session: AsyncSession,
     workspace_id: str,
@@ -178,7 +187,7 @@ async def get_workflow_completion_mode(
     return "manual"
 
 
-async def sync_task_completed_field(
+async def resolve_task_completed_state(
     session: AsyncSession,
     task: Task,
     *,
@@ -197,7 +206,22 @@ async def sync_task_completed_field(
     if state is None or state.workflow_id != task.workflow_id:
         return task.completed
 
-    task.completed = state.category == "done"
+    return state.category == "done"
+
+
+async def sync_task_completed_field(
+    session: AsyncSession,
+    task: Task,
+    *,
+    workflow: Optional[Dict[str, Any]] = None,
+    completion_mode: Optional[str] = None,
+) -> bool:
+    task.completed = await resolve_task_completed_state(
+        session,
+        task,
+        workflow=workflow,
+        completion_mode=completion_mode,
+    )
     return task.completed
 
 
@@ -660,6 +684,8 @@ async def create_task(
         task,
         completion_mode=get_completion_mode_from_config(board_config),
     )
+    if task.completed:
+        task.completed_at = now
     board.updated_at = now
     session.add(task)
     session.add(board)
@@ -681,6 +707,7 @@ async def update_task(
     task_type_id_provided: bool = False,
 ) -> Task:
     task = await get_task(session, task_id)
+    was_completed = task.completed
 
     if title is not None:
         clean_title = title.strip()
@@ -706,6 +733,7 @@ async def update_task(
 
     now = _utcnow()
     await sync_task_completed_field(session, task)
+    sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
     session.add(task)
     await session.commit()
@@ -720,6 +748,7 @@ async def move_task(
     target_index: int,
 ) -> Task:
     task = await get_task(session, task_id)
+    was_completed = task.completed
     workflow_presentation = await get_workflow_presentation(
         session,
         task.workspace_id,
@@ -754,6 +783,7 @@ async def move_task(
         workflow=workflow_presentation,
         completion_mode=workflow_presentation.get("completion_mode"),
     )
+    sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
     session.add(task)
     await session.commit()

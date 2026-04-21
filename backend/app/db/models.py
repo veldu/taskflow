@@ -141,6 +141,7 @@ class Task(SQLModel, table=True):
     title: str = Field(default="Nueva tarea")
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)
+    completed_at: Optional[datetime] = Field(default=None)
     due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     estimate_minutes: Optional[int] = Field(default=None)

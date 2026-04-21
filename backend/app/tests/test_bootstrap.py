@@ -58,6 +58,9 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
             _FakeResult(),
             _FakeResult(),
             _FakeResult(),
+            _FakeResult(),
+            _FakeResult(),
+            _FakeResult(),
         ]
     )
 
@@ -68,10 +71,11 @@ async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
     assert executed_sql[1] == "ALTER TABLE kanbantask ADD COLUMN due_date DATE"
     assert executed_sql[2] == "PRAGMA table_info('task')"
     assert executed_sql[3] == "ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0"
-    assert executed_sql[4] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
-    assert executed_sql[5] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
-    assert executed_sql[6] == "ALTER TABLE task ADD COLUMN task_type_id TEXT"
-    assert executed_sql[7] == "ALTER TABLE task ADD COLUMN initiative_id TEXT"
+    assert executed_sql[4] == "ALTER TABLE task ADD COLUMN completed_at DATETIME"
+    assert executed_sql[5] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
+    assert executed_sql[6] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
+    assert executed_sql[7] == "ALTER TABLE task ADD COLUMN task_type_id TEXT"
+    assert executed_sql[8] == "ALTER TABLE task ADD COLUMN initiative_id TEXT"
 
 
 @pytest.mark.asyncio
@@ -98,6 +102,10 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
         calls.append(("purge", db_engine, retention_days))
         return 2
 
+    async def fake_purge_old_chat_history(db_engine, keep_per_workspace=50):
+        calls.append(("purge_history", db_engine, keep_per_workspace))
+        return 0
+
     async def fake_ensure_task_domain_compatibility(db_engine):
         calls.append(("task_domain", db_engine))
 
@@ -109,6 +117,7 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     monkeypatch.setattr(bootstrap, "cleanup_orphan_workspace_domain_rows", fake_cleanup_orphan_workspace_domain_rows)
     monkeypatch.setattr(bootstrap, "ensure_task_domain_compatibility", fake_ensure_task_domain_compatibility)
     monkeypatch.setattr(bootstrap, "purge_archived_widgets", fake_purge_archived_widgets)
+    monkeypatch.setattr(bootstrap, "purge_old_chat_history", fake_purge_old_chat_history)
 
     await bootstrap.run_startup_tasks("db")
 
@@ -118,17 +127,18 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
         ("cleanup_orphans", "db"),
         ("task_domain", "db"),
         ("purge", "db", 7),
+        ("purge_history", "db", 50),
     ]
 
 
 @pytest.mark.asyncio
 async def test_cleanup_orphan_workspace_domain_rows_runs_all_cleanup_statements():
-    connection = _FakeConnection([_FakeResult(rowcount=0) for _ in range(13)])
+    connection = _FakeConnection([_FakeResult(rowcount=0) for _ in range(14)])
 
     await bootstrap.cleanup_orphan_workspace_domain_rows(_FakeEngine(connection))
 
     executed_sql = [sql for sql, _ in connection.executed]
-    assert len(executed_sql) == 13
+    assert len(executed_sql) == 14
     assert executed_sql[0].startswith("DELETE FROM tasktimeentry")
     assert executed_sql[-1].startswith("DELETE FROM workflow ")
 

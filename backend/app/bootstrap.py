@@ -71,6 +71,10 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             )
             logger.info("Migración SQLite: añadida columna task.completed.")
 
+        if "completed_at" not in task_columns:
+            await conn.execute(text("ALTER TABLE task ADD COLUMN completed_at DATETIME"))
+            logger.info("Migración SQLite: añadida columna task.completed_at.")
+
         if "estimate_minutes" not in task_columns:
             await conn.execute(text("ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"))
             logger.info("Migración SQLite: añadida columna task.estimate_minutes.")

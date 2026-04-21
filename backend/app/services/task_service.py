@@ -160,6 +160,8 @@ async def create_task(
         updated_at=now,
     )
     await kanban_service.sync_task_completed_field(session, task)
+    if task.completed:
+        task.completed_at = now
     session.add(task)
     await session.commit()
     await session.refresh(task)
@@ -187,6 +189,7 @@ async def update_task(
     tracked_minutes: Optional[int] = None,
 ) -> Task:
     task = await get_task_or_raise(session, task_id)
+    was_completed = task.completed
     workflow_migrated = False
 
     if title is not None:
@@ -261,7 +264,9 @@ async def update_task(
         task.current_state_id = current_state_id
 
     await kanban_service.sync_task_completed_field(session, task)
-    task.updated_at = _utcnow()
+    now = _utcnow()
+    kanban_service.sync_task_completed_at(task, was_completed, now)
+    task.updated_at = now
     session.add(task)
     await session.commit()
     await session.refresh(task)

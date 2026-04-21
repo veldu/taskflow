@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.services import kanban_service
 import pytest
 from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState
@@ -359,6 +361,7 @@ async def test_create_task_marks_completed_when_terminal_board_creates_in_done_c
     )
 
     assert task.completed is True
+    assert task.completed_at == task.created_at
     assert session.commits == 1
 
 
@@ -409,6 +412,60 @@ async def test_move_task_syncs_completed_for_workflow_terminal():
 
     assert result.current_state_id == "done"
     assert result.completed is True
+    assert result.completed_at is not None
+    assert session.commits == 2
+
+
+@pytest.mark.asyncio
+async def test_move_task_clears_completed_at_when_leaving_terminal_done_state():
+    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
+    done = WorkflowState(id="done", workflow_id="board-1", name="Done", position=1, category="done")
+    completed_at = datetime(2026, 3, 21, 9, 30, 0)
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="board-1",
+        current_state_id="done",
+        completed=True,
+        completed_at=completed_at,
+        position=1000,
+    )
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "completionMode": "workflow_terminal",
+            "columnOrder": ["todo", "done"],
+            "columns": {
+                "todo": {"title": "Todo"},
+                "done": {"title": "Done", "kind": "done"},
+            },
+        },
+    )
+    session = _FakeSession(
+        task=task,
+        widgets={"board-1": board},
+        states={"todo": todo, "done": done},
+        execute_results=[
+            _FakeExecuteResult(items=[todo, done]),
+            _FakeExecuteResult(items=[object()]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    result = await kanban_service.move_task(
+        session,
+        task_id="task-1",
+        target_column_id="todo",
+        target_index=0,
+    )
+
+    assert result.current_state_id == "todo"
+    assert result.completed is False
+    assert result.completed_at is None
     assert session.commits == 2
 
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, Circle, GripVertical, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, Circle, GripVertical, Trash2 } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
@@ -7,7 +7,7 @@ import { useInitiativeStore } from '../../store/useInitiativeStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWorkspaceOverlayScale } from '../workspace/useWorkspaceOverlay';
-import { getDueDateMeta } from '../TaskListWidget/taskListUtils';
+import { getCompletedDateMeta, getDueDateMeta } from '../TaskListWidget/taskListUtils';
 
 const KANBAN_TASK_CARD_CLASS =
   'group rounded-2xl border p-3 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition';
@@ -23,10 +23,11 @@ const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiat
 interface KanbanTaskMetaProps {
   task: KanbanTaskEntity;
   taskType: TaskTypeEntity | null;
+  completedDateMeta: ReturnType<typeof getCompletedDateMeta>;
   dueDateMeta: ReturnType<typeof getDueDateMeta>;
 }
 
-const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDateMeta }) => (
+const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, completedDateMeta, dueDateMeta }) => (
   <>
     {(taskType || task.tags.length > 0 || task.initiative_id) ? (
       <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -58,14 +59,23 @@ const KanbanTaskMeta: React.FC<KanbanTaskMetaProps> = ({ task, taskType, dueDate
       </div>
     ) : null}
 
-    <div className="mt-3 flex items-center justify-end">
+    <div className="mt-3 flex items-center justify-between gap-2">
+      {completedDateMeta ? (
+        <div
+          className="inline-flex min-w-0 items-center gap-1 text-[12px] font-medium"
+          style={{ color: completedDateMeta.color }}
+        >
+          <CheckCircle2 size={12} className="shrink-0" />
+          <span className="truncate">{completedDateMeta.label}</span>
+        </div>
+      ) : <span />}
       {dueDateMeta ? (
         <div
-          className="inline-flex items-center gap-1 text-[12px] font-medium"
+          className="inline-flex min-w-0 items-center gap-1 text-[12px] font-medium"
           style={{ color: dueDateMeta.color }}
         >
-          <CalendarDays size={12} />
-          <span>{dueDateMeta.label}</span>
+          <CalendarDays size={12} className="shrink-0" />
+          <span className="truncate">{dueDateMeta.label}</span>
         </div>
       ) : null}
     </div>
@@ -111,7 +121,7 @@ export const KanbanTaskPlaceholder: React.FC<KanbanTaskPlaceholderProps> = ({ ta
   <div
     className="rounded-2xl border border-dashed px-3 py-4"
     style={{
-      minHeight: task && (task.tags.length > 0 || task.due_date || task.task_type_id || task.initiative_id) ? 112 : 92,
+      minHeight: task && (task.tags.length > 0 || task.due_date || task.completed_at || task.task_type_id || task.initiative_id) ? 112 : 92,
       borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)',
       background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
       boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.08)',
@@ -138,6 +148,7 @@ export const KanbanTaskDragGhost: React.FC<KanbanTaskDragGhostProps> = ({
   isCompleted,
   width,
 }) => {
+  const completedDateMeta = getCompletedDateMeta(task.completed_at, isCompleted);
   const dueDateMeta = getDueDateMeta(task.due_date, isCompleted);
 
   return (
@@ -179,7 +190,12 @@ export const KanbanTaskDragGhost: React.FC<KanbanTaskDragGhostProps> = ({
         </div>
       </div>
 
-      <KanbanTaskMeta task={task} taskType={taskType} dueDateMeta={dueDateMeta} />
+      <KanbanTaskMeta
+        task={task}
+        taskType={taskType}
+        completedDateMeta={completedDateMeta}
+        dueDateMeta={dueDateMeta}
+      />
     </div>
   );
 };
@@ -248,6 +264,7 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
   }, [draft.length, isEditingTitle]);
 
   const dueDateMeta = getDueDateMeta(task.due_date, isCompleted);
+  const completedDateMeta = getCompletedDateMeta(task.completed_at, isCompleted);
 
   return (
     <div
@@ -370,7 +387,12 @@ export const KanbanTask: React.FC<KanbanTaskProps> = ({
         </button>
       </div>
 
-      <KanbanTaskMeta task={task} taskType={taskType} dueDateMeta={dueDateMeta} />
+      <KanbanTaskMeta
+        task={task}
+        taskType={taskType}
+        completedDateMeta={completedDateMeta}
+        dueDateMeta={dueDateMeta}
+      />
     </div>
   );
 };

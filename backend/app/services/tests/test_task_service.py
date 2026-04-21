@@ -145,7 +145,51 @@ async def test_update_task_can_mark_completed():
     result = await task_service.update_task(session, "task-1", completed=True)
 
     assert result.completed is True
+    assert result.completed_at is not None
     assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_clears_completed_at_when_reopened():
+    completed_at = datetime(2026, 3, 21, 9, 30, 0)
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        completed=True,
+        completed_at=completed_at,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    session = _FakeSession(tasks={"task-1": task})
+
+    result = await task_service.update_task(session, "task-1", completed=False)
+
+    assert result.completed is False
+    assert result.completed_at is None
+    assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_task_preserves_completed_at_when_completed_task_is_edited():
+    completed_at = datetime(2026, 3, 21, 9, 30, 0)
+    task = Task(
+        id="task-1",
+        workspace_id="ws-1",
+        workflow_id="wf-1",
+        current_state_id="todo",
+        title="Old",
+        completed=True,
+        completed_at=completed_at,
+        updated_at=datetime(2026, 3, 20, 10, 0, 0),
+    )
+    session = _FakeSession(tasks={"task-1": task})
+
+    result = await task_service.update_task(session, "task-1", title="New")
+
+    assert result.title == "New"
+    assert result.completed is True
+    assert result.completed_at == completed_at
 
 
 @pytest.mark.asyncio
@@ -169,6 +213,7 @@ async def test_update_task_ignores_manual_completed_patch_for_workflow_terminal(
     result = await task_service.update_task(session, "task-1", completed=True)
 
     assert result.completed is False
+    assert result.completed_at is None
     assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
 
 
@@ -201,6 +246,7 @@ async def test_update_task_syncs_completed_when_workflow_terminal_state_changes(
 
     assert result.current_state_id == "done"
     assert result.completed is True
+    assert result.completed_at is not None
     assert result.updated_at > datetime(2026, 3, 20, 10, 0, 0)
 
 
@@ -485,6 +531,7 @@ async def test_create_task_uses_task_type_default_workflow():
     assert result.current_state_id == "todo"
     assert result.task_type_id == "type-1"
     assert result.position == 1000
+    assert result.completed_at is None
     assert session.commits == 1
 
 
@@ -518,6 +565,7 @@ async def test_create_task_sets_completed_for_terminal_initial_state():
 
     assert result.current_state_id == "done"
     assert result.completed is True
+    assert result.completed_at == result.created_at
     assert session.commits == 1
 
 

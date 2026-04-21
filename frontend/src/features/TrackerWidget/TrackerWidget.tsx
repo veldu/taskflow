@@ -41,7 +41,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
   const tasksLoading = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false));
   const tasksLoaded = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false));
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
-  const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
   const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
@@ -89,9 +88,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
     [selectedTaskId, workspaceTasks],
   );
   const activeTaskState = activeTask ? getWorkflowColumnsForTask(activeTask)[activeTask.current_state_id] ?? null : null;
-  const activeTaskInitiative = activeTask?.initiative_id
-    ? (workspaceInitiatives.find((initiative) => initiative.id === activeTask.initiative_id) ?? null)
-    : null;
   const runningElapsedMs = activeTimeEntry
     ? Math.max(0, nowMs - parseBackendDateTime(activeTimeEntry.started_at))
     : 0;

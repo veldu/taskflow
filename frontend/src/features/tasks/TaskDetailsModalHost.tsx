@@ -125,6 +125,7 @@ export const TaskDetailsModalHost: React.FC = () => {
       title: taskCreationDraft.title ?? '',
       description: taskCreationDraft.description ?? '',
       completed: false,
+      completed_at: null,
       due_date: taskCreationDraft.due_date ?? null,
       tags: taskCreationDraft.tags ?? [],
       estimate_minutes: taskCreationDraft.estimate_minutes ?? null,

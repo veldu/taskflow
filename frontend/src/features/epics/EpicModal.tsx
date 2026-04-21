@@ -68,7 +68,7 @@ export const EpicModal: React.FC<EpicModalProps> = ({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const [title, setTitle] = useState(() => initiative?.title ?? '');
   const [description, setDescription] = useState(() => initiative?.description ?? '');
-  const [color, setColor] = useState(() => getEpicColor(initiative?.color));
+  const [color] = useState(() => getEpicColor(initiative?.color));
   const [status, setStatus] = useState<InitiativeEntity['status']>(() => initiative?.status ?? 'active');
   const [targetDate, setTargetDate] = useState(() => initiative?.target_date ?? '');
   const [pendingTaskIds, setPendingTaskIds] = useState<string[]>([]);
