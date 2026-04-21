@@ -156,24 +156,6 @@ def _infer_kanban_column_kind(title: str) -> str:
     if any(
         token in normalized_title
         for token in (
-            "done",
-            "complete",
-            "completed",
-            "hecho",
-            "terminado",
-            "finalizado",
-            "closed",
-            "resolved",
-            "published",
-            "shipped",
-            "delivered",
-        )
-    ):
-        return "done"
-
-    if any(
-        token in normalized_title
-        for token in (
             "in progress",
             "progress",
             "doing",

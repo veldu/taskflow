@@ -149,7 +149,7 @@ async def test_create_widget_links_ai_kanban_to_reusable_workflow(monkeypatch: p
     assert [column["title"] for column in captured["columns"]] == ["Ready", "In Progress", "Done"]
     assert captured["transition_mode"] == "strict"
     assert widget.config["workflowId"] == "wf-ai-1"
-    assert widget.config["completionMode"] == "manual"
+    assert widget.config["completionMode"] == "workflow_terminal"
     assert captured["sync_commit"] is False
 
 

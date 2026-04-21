@@ -138,10 +138,13 @@ async def _create_widget(
             columns=list(column_map.values()),
             transition_mode=module.payload.transition_mode,
         )
+        completion_mode = "workflow_terminal" if any(
+            column["kind"] == "done" for column in column_map.values()
+        ) else "manual"
         config = {
             "version": 6,
             "workflowId": str(workflow.id),
-            "completionMode": "manual",
+            "completionMode": completion_mode,
             "taskTypeIds": [],
             "columnOrder": column_order,
             "columns": column_map,

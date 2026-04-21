@@ -59,7 +59,7 @@ def test_widget_defaults_match_type_contracts():
     assert [custom_kanban_config["columns"][column_id]["kind"] for column_id in custom_kanban_config["columnOrder"]] == [
         "pending",
         "active",
-        "done",
+        "pending",
     ]
 
 

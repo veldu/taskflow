@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { BellRing, Briefcase, Coffee, MapPinned } from 'lucide-react';
 import type { EventEntity } from '../../types/temporal';
 import type { DropdownSelectItem } from '../../components/ui/DropdownSelect';
@@ -28,12 +28,11 @@ export const getEventTypeDropdownOptions = (): DropdownSelectItem[] => (
     id: option.id,
     label: option.label,
     color: option.color,
-    icon: <option.icon size={14} />,
+    icon: createElement(option.icon, { size: 14 }),
   }))
 );
 
 export const getEventTypeIcon = (event: EventEntity | null, size = 14): ReactNode => {
   const config = getEventTypeConfig(event);
-  const Icon = config.icon;
-  return <Icon size={size} />;
+  return createElement(config.icon, { size });
 };

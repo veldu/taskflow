@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpDown, Filter, Plus, Search } from 'lucide-react';
+import { ArrowUpDown, Check, Filter, Plus, Search } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { TaskListWidgetConfig } from '../../types/widget';
 
@@ -44,6 +44,10 @@ const ACTION_BUTTON_ACTIVE_STYLE = {
 const ACTION_BUTTON_INACTIVE_STYLE = {
   borderColor: 'var(--surface-border)',
   background: 'rgba(255,255,255,0.04)',
+} as const;
+const MENU_PANEL_STYLE = {
+  borderColor: 'var(--surface-border)',
+  background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 84%, var(--text-primary) 16%)',
 } as const;
 
 export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
@@ -133,45 +137,43 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
 
         {isSortOpen ? (
           <div
-            className="absolute right-0 top-[calc(100%+0.45rem)] z-30 w-[240px] overflow-hidden rounded-[1.25rem] border shadow-[0_16px_40px_rgba(0,0,0,0.18)]"
-            style={{
-              borderColor: 'var(--surface-border)',
-              background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 82%, var(--text-primary) 18%)',
-            }}
+            className="absolute right-0 top-[calc(100%+0.55rem)] z-50 w-[280px] overflow-hidden rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+            style={MENU_PANEL_STYLE}
           >
-            {SORT_OPTIONS.map((option) => {
-              const active = option.id === sort;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => {
-                    onSortChange(option.id);
-                    setIsSortOpen(false);
-                  }}
-                  className={cn(
-                    'flex w-full items-start gap-3 border-b border-transparent px-4 py-3 text-left transition last:border-b-0',
-                    active ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]' : 'hover:bg-[var(--surface-2)]',
-                  )}
-                  style={active
-                    ? {
-                      background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 74%, var(--text-primary) 14%, rgb(var(--accent-r),var(--accent-g),var(--accent-b)) 12%)',
-                      border: '1px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)',
-                    }
-                    : {
-                      borderColor: 'transparent',
+            <div className="border-b px-3 py-2" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">Sort</p>
+            </div>
+
+            <div className="p-1.5">
+              {SORT_OPTIONS.map((option) => {
+                const active = option.id === sort;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => {
+                      onSortChange(option.id);
+                      setIsSortOpen(false);
                     }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[var(--text-primary)]">{option.label}</span>
-                    <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">{option.description}</span>
-                  </div>
-                  {active ? (
-                    <span className="mt-0.5 h-2.5 w-2.5 rounded-full bg-[rgb(var(--accent-r),var(--accent-g),var(--accent-b))]" />
-                  ) : null}
-                </button>
-              );
-            })}
+                    className="flex w-full items-center justify-between rounded-[1rem] px-3 py-2.5 text-left text-sm transition hover:bg-[var(--surface-2)]"
+                    style={active
+                      ? {
+                        background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
+                        color: 'var(--text-primary)',
+                      }
+                      : {
+                        color: 'var(--text-primary)',
+                      }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{option.label}</span>
+                      <span className="mt-0.5 block truncate text-xs text-[var(--text-secondary)]">{option.description}</span>
+                    </span>
+                    {active ? <Check size={14} className="ml-3 shrink-0" /> : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
       </div>
@@ -180,7 +182,10 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
         <div className="relative">
           <button
             type="button"
-            onClick={onToggleFilters}
+            onClick={() => {
+              setIsSortOpen(false);
+              onToggleFilters();
+            }}
             aria-label="Open task filters"
             title="Filters"
             className={cn(
@@ -220,17 +225,12 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
 
       {isFilterPanelOpen && filterPanel ? (
         <div
-          className="absolute right-0 top-full z-50 mt-2 w-[320px] max-h-[min(34rem,calc(100vh-9rem))] overflow-y-auto rounded-[1.65rem] border p-4 shadow-[0_24px_80px_rgba(0,0,0,0.34)]"
-          style={{
-            borderColor: 'rgba(255,255,255,0.10)',
-            background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 90%, var(--text-primary) 10%)',
-            backdropFilter: 'blur(26px) saturate(1.12)',
-            WebkitBackdropFilter: 'blur(26px) saturate(1.12)',
-          }}
+          className="absolute right-0 top-full z-50 mt-2 w-[320px] max-h-[min(34rem,calc(100vh-9rem))] overflow-y-auto rounded-[1.3rem] border p-1.5 shadow-[0_18px_42px_rgba(0,0,0,0.22)]"
+          style={MENU_PANEL_STYLE}
         >
-          <div className="mb-3 flex items-center justify-between gap-3 border-b border-[rgba(255,255,255,0.08)] pb-3">
+          <div className="flex items-center justify-between gap-3 border-b px-3 py-2" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
                 Filters
               </p>
             </div>
@@ -242,7 +242,9 @@ export const TaskListToolbar: React.FC<TaskListToolbarProps> = ({
               Clear all
             </button>
           </div>
-          {filterPanel}
+          <div className="p-2">
+            {filterPanel}
+          </div>
         </div>
       ) : null}
     </div>

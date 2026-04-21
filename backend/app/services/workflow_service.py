@@ -196,16 +196,16 @@ async def sync_implicit_board_from_workflow(session: AsyncSession, workflow: Wor
 
     states = await list_workflow_states(session, workflow.id)
     board_config = board.config if isinstance(board.config, dict) else {}
-    preserved_completion_mode = board_config.get("completionMode")
     preserved_task_type_ids = board_config.get("taskTypeIds")
     preserved_tag_catalog = board_config.get("tagCatalog")
+    completion_mode = "workflow_terminal" if any(state.category == "done" for state in states) else "manual"
 
     board.name = workflow.name
     board.updated_at = _utcnow()
     board.config = {
         "version": 6,
         "workflowId": None,
-        "completionMode": preserved_completion_mode if preserved_completion_mode in {"manual", "workflow_terminal"} else "manual",
+        "completionMode": completion_mode,
         "taskTypeIds": [
             value for value in preserved_task_type_ids
             if isinstance(value, str) and value.strip()

@@ -174,6 +174,8 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
   `task_list` -> task domain + config de filtros
   `calendar` -> eventos + config de calendario + time tracking
   `tracker` -> time tracking
+- En el dominio de tareas, `ManageTaskTool(action="update", completed=true|false)` permite finalizar o reabrir tareas manuales.
+  Si el workflow deriva completion desde estados terminales, debe usarse `TransitionTaskTool` hacia un estado/columna `done`.
 - Si una tool no pertenece al contexto actual, la validación Pydantic falla antes de ejecutar handlers.
 
 ## Fuzzy match actual

@@ -30,7 +30,7 @@ from app.schemas.tools import (
 from app.db.models import Widget
 from app.engine import prompts
 from app.llm import LLMModelRole, llm_service
-from app.services import kanban_service
+from app.services import kanban_service, task_service
 from app.services.kanban_service import KanbanDomainError
 from app.services.service_errors import ServiceNotFoundError
 from app.features.orchestrator.errors import SemanticValidationError
@@ -225,16 +225,23 @@ class AIOrchestrator:
             return None
 
         widget = await session.get(Widget, focused_widget_id)
-        if not widget or widget.type != "kanban" or widget.is_archived:
+        if not widget or widget.type not in {"kanban", "task_list"} or widget.is_archived:
             return None
 
-        tasks = await kanban_service.list_tasks(session, focused_widget_id)
+        if widget.type == "kanban":
+            tasks = await kanban_service.list_tasks(session, focused_widget_id)
+        else:
+            tasks = await task_service.list_workspace_tasks(session, widget.workspace_id)
+
         return [
             {
                 "task_id": task.id,
-                "column_id": task.column_id,
+                "column_id": getattr(task, "column_id", None),
+                "workflow_id": getattr(task, "workflow_id", None),
+                "current_state_id": getattr(task, "current_state_id", None),
                 "title": task.title,
                 "description": task.description,
+                "completed": task.completed,
                 "due_date": task.due_date.isoformat() if task.due_date else None,
                 "tags": task.tags,
             }

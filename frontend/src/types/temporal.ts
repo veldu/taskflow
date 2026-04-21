@@ -73,6 +73,8 @@ export interface InitiativeEntity {
   progress: number;
   total_task_count: number;
   completed_task_count: number;
+  total_estimate_minutes: number;
+  total_tracked_minutes: number;
   created_at: string;
   updated_at: string;
 }

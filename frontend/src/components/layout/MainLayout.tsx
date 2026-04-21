@@ -29,6 +29,7 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
+import type { Workspace } from '../../types/workspace';
 
 export const MainLayout = () => {
   const [appView, setAppView] = useState<'home' | 'create_with_ai' | 'workspace'>('home');
@@ -56,6 +57,7 @@ export const MainLayout = () => {
   const feedbackPill = useWorkspaceUIStore((state) => state.feedbackPill);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
+  const hydrateWorkspace = useWorkspaceStore((state) => state.hydrateWorkspace);
   const loadAISettings = useAISettingsStore((state) => state.loadSettings);
   const aiSettings = useAISettingsStore((state) => state.settings);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
@@ -189,12 +191,11 @@ export const MainLayout = () => {
     setAppView('home');
   }, [createWithAISourceView, createWithAISourceWorkspaceId, setActiveWorkspace]);
 
-  const handleWorkspaceCreatedFromAI = useCallback(async (workspaceId: string) => {
-    await loadWorkspaces();
-    setActiveWorkspace(workspaceId);
+  const handleWorkspaceCreatedFromAI = useCallback(async (workspace: Workspace) => {
+    await hydrateWorkspace(workspace);
     setCreateWithAISourceWorkspaceId(null);
     setAppView('workspace');
-  }, [loadWorkspaces, setActiveWorkspace]);
+  }, [hydrateWorkspace]);
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
     const remainingWorkspaces = workspaces.filter((workspace) => workspace.id !== workspaceId);

@@ -55,6 +55,8 @@ def _build_focus_context(focused_w: Any, focused_kanban_tasks: Optional[List[Dic
 - Use `ManageKanbanColumnTool`, `ManageTaskTool`, and `TransitionTaskTool` to manipulate the board.
 - ALWAYS use the exact `task_id` and `column_id` provided in the JSON structure below.
 - If asked to create a task without specifying a column, place it in the first available column.
+- If asked to finish/complete a task, use `ManageTaskTool` with action `update` and `completed: true`; when the board has a done column/state, prefer `TransitionTaskTool` to move the task there.
+- If asked to reopen a completed task, use `ManageTaskTool` with action `update` and `completed: false` unless the user asks for a specific column/state.
 - If the user specifies where a new column should go, use `ManageKanbanColumnTool.position` to insert it there instead of appending.
 """
         board_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
@@ -64,6 +66,27 @@ def _build_focus_context(focused_w: Any, focused_kanban_tasks: Optional[List[Dic
 [ BOARD JSON START ]
 {board_json}
 [ BOARD JSON END ]
+[ TASKS JSON START ]
+{tasks_json}
+[ TASKS JSON END ]"""
+
+    if focused_widget_type == "task_list":
+        dynamic_focus_rules = """
+🎯 TARGET: FOCUS MODE ACTIVE ON A 'TASK_LIST' WIDGET.
+[!] TASK MANAGER LICENSE: You are actively managing this task list.
+- Use `ManageTaskTool` to create, update, delete, finish, or reopen tasks.
+- ALWAYS use the exact `task_id` provided in the JSON structure below for update/delete actions.
+- If asked to finish/complete a task, use `ManageTaskTool` with action `update` and `completed: true`.
+- If asked to reopen a completed task, use `ManageTaskTool` with action `update` and `completed: false`.
+- Use `TransitionTaskTool` only when the user asks to move a task to a specific known state.
+"""
+        task_list_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
+        tasks_json = json.dumps(focused_kanban_tasks or [], indent=2, ensure_ascii=False)
+        return f"""🎯 CURRENTLY FOCUSED WIDGET: "{focused_w.name}" (ID: {focused_w.id}, Type: task_list)
+{dynamic_focus_rules}
+[ TASK LIST CONFIG JSON START ]
+{task_list_json}
+[ TASK LIST CONFIG JSON END ]
 [ TASKS JSON START ]
 {tasks_json}
 [ TASKS JSON END ]"""

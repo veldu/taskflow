@@ -160,13 +160,22 @@ async def test_create_reusable_workflow_from_columns_supports_strict_transitions
 
 
 @pytest.mark.asyncio
-async def test_update_workflow_rejects_implicit_board_workflow():
+async def test_update_workflow_syncs_implicit_board_name():
     workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
     board = Widget(id="board-1", workspace_id="ws-1", type="kanban", name="Board")
-    session = _FakeSession(workflows={"board-1": workflow}, widgets={"board-1": board})
+    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
+    session = _FakeSession(
+        workflows={"board-1": workflow},
+        widgets={"board-1": board},
+        states={"todo": todo},
+        execute_results=[_FakeExecuteResult(items=[todo])],
+    )
 
-    with pytest.raises(ValueError):
-        await workflow_service.update_workflow(session, "board-1", name="Renamed")
+    await workflow_service.update_workflow(session, "board-1", name="Renamed")
+
+    assert workflow.name == "Renamed"
+    assert board.name == "Renamed"
+    assert board.config["completionMode"] == "manual"
 
 
 @pytest.mark.asyncio
@@ -240,6 +249,38 @@ async def test_cleanup_workflow_for_archived_kanban_deletes_unused_implicit_work
 
     assert disposition == "deleted"
     assert session.deleted == [transition, todo, workflow]
+
+
+@pytest.mark.asyncio
+async def test_sync_implicit_board_from_workflow_derives_terminal_completion_from_done_states():
+    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "completionMode": "manual",
+            "columnOrder": ["todo", "done"],
+            "columns": {
+                "todo": {"id": "todo", "title": "Todo", "kind": "pending"},
+                "done": {"id": "done", "title": "Done", "kind": "pending"},
+            },
+        },
+    )
+    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
+    done = WorkflowState(id="done", workflow_id="board-1", name="Done", position=1, category="done")
+    session = _FakeSession(
+        workflows={"board-1": workflow},
+        widgets={"board-1": board},
+        states={"todo": todo, "done": done},
+        execute_results=[_FakeExecuteResult(items=[todo, done])],
+    )
+
+    await workflow_service.sync_implicit_board_from_workflow(session, workflow)
+
+    assert board.config["completionMode"] == "workflow_terminal"
+    assert board.config["columns"]["done"]["kind"] == "done"
 
 
 @pytest.mark.asyncio

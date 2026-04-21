@@ -214,6 +214,8 @@ async def _serialize_initiative(session: AsyncSession, initiative: Initiative) -
     tasks = list(result.scalars().all())
     total_task_count = len(tasks)
     completed_task_count = len([task for task in tasks if task.completed])
+    total_estimate_minutes = sum(task.estimate_minutes or 0 for task in tasks)
+    total_tracked_minutes = sum(task.tracked_minutes or 0 for task in tasks)
     progress = (completed_task_count / total_task_count) if total_task_count > 0 else 0
     next_status = initiative.status
     if total_task_count > 0 and completed_task_count == total_task_count and initiative.status == "active":
@@ -229,6 +231,8 @@ async def _serialize_initiative(session: AsyncSession, initiative: Initiative) -
         "progress": progress,
         "total_task_count": total_task_count,
         "completed_task_count": completed_task_count,
+        "total_estimate_minutes": total_estimate_minutes,
+        "total_tracked_minutes": total_tracked_minutes,
         "created_at": initiative.created_at,
         "updated_at": initiative.updated_at,
     }

@@ -51,6 +51,7 @@ export const WorkspaceCanvas: React.FC<{
   const targetViewportAnimationRef = useRef<Array<{ stop: () => void }>>([]);
   const keyboardFrameRef = useRef<number | null>(null);
   const lastKeyboardFrameRef = useRef<number | null>(null);
+  const keyboardNavigationActiveRef = useRef(false);
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const [constraints, setConstraints] = useState({ left: 0, right: 0, top: 0, bottom: 0 });
   const initialX = -(CANVAS_SIZE / 2) + 500;
@@ -186,6 +187,7 @@ export const WorkspaceCanvas: React.FC<{
 
   const stopKeyboardNavigation = useCallback(() => {
     pressedKeysRef.current.clear();
+    keyboardNavigationActiveRef.current = false;
     lastKeyboardFrameRef.current = null;
 
     if (keyboardFrameRef.current !== null) {
@@ -265,10 +267,16 @@ export const WorkspaceCanvas: React.FC<{
   useEffect(() => {
     const unsubscribeX = x.on("change", (val) => {
       reportCenter(val, y.get());
+      if (keyboardNavigationActiveRef.current) {
+        return;
+      }
       scheduleViewportPersistence(activeWorkspaceId);
     });
     const unsubscribeY = y.on("change", (val) => {
       reportCenter(x.get(), val);
+      if (keyboardNavigationActiveRef.current) {
+        return;
+      }
       scheduleViewportPersistence(activeWorkspaceId);
     });
     return () => {
@@ -361,8 +369,56 @@ export const WorkspaceCanvas: React.FC<{
     scheduleZoomPersistence(activeWorkspaceId, nextScale);
   }, [activeWorkspaceId, clampPosition, scale, scheduleZoomPersistence, stopTargetViewportAnimation, x, y]);
 
+  const applyKeyboardZoom = useCallback((targetScale: number) => {
+    stopTargetViewportAnimation();
+    if (!activeWorkspaceId) {
+      return;
+    }
+
+    const nextScale = clampWorkspaceZoom(targetScale);
+    const prevScale = scale.get();
+    if (Math.abs(nextScale - prevScale) < 0.0001) {
+      return;
+    }
+
+    const { width, height } = containerSizeRef.current;
+    if (!width || !height) {
+      return;
+    }
+
+    const pointX = width / 2;
+    const pointY = height / 2;
+    const worldX = (pointX - x.get()) / prevScale;
+    const worldY = (pointY - y.get()) / prevScale;
+    const nextPosition = clampPosition(
+      pointX - worldX * nextScale,
+      pointY - worldY * nextScale,
+      nextScale,
+    );
+
+    scale.set(nextScale);
+    setConstraints(nextPosition.bounds);
+    x.set(nextPosition.x);
+    y.set(nextPosition.y);
+    reportCenter(nextPosition.x, nextPosition.y);
+    scheduleViewportPersistence(activeWorkspaceId);
+  }, [
+    activeWorkspaceId,
+    clampPosition,
+    reportCenter,
+    scale,
+    scheduleViewportPersistence,
+    stopTargetViewportAnimation,
+    x,
+    y,
+  ]);
+
   useEffect(() => {
     const nextScale = currentWorkspaceZoom;
+    if (keyboardNavigationActiveRef.current) {
+      return;
+    }
+
     if (Math.abs(nextScale - scale.get()) < 0.0001) {
       return;
     }
@@ -424,18 +480,13 @@ export const WorkspaceCanvas: React.FC<{
 
       const intent = getWorkspaceKeyboardIntent(pressedKeysRef.current, keyboardNavigationPreset);
       if (!intent.horizontal && !intent.vertical && !intent.zoom) {
+        keyboardNavigationActiveRef.current = false;
         keyboardFrameRef.current = null;
         lastKeyboardFrameRef.current = null;
         return;
       }
 
       stopTargetViewportAnimation();
-
-      const container = containerRef.current;
-      if (!container) {
-        stopKeyboardNavigation();
-        return;
-      }
 
       const previousFrame = lastKeyboardFrameRef.current ?? frameTime;
       const deltaMs = Math.min(frameTime - previousFrame, 48);
@@ -462,12 +513,7 @@ export const WorkspaceCanvas: React.FC<{
       }
 
       if (intent.zoom) {
-        const rect = container.getBoundingClientRect();
-        applyZoom(
-          scale.get() + frameDelta.zoomDelta,
-          rect.left + (rect.width / 2),
-          rect.top + (rect.height / 2),
-        );
+        applyKeyboardZoom(scale.get() * frameDelta.zoomFactor);
       }
 
       keyboardFrameRef.current = window.requestAnimationFrame(stepKeyboardNavigation);
@@ -478,6 +524,7 @@ export const WorkspaceCanvas: React.FC<{
         return;
       }
 
+      keyboardNavigationActiveRef.current = true;
       lastKeyboardFrameRef.current = null;
       keyboardFrameRef.current = window.requestAnimationFrame(stepKeyboardNavigation);
     };
@@ -548,7 +595,7 @@ export const WorkspaceCanvas: React.FC<{
     };
   }, [
     activeWorkspaceId,
-    applyZoom,
+    applyKeyboardZoom,
     clampPosition,
     keyboardNavigationEnabled,
     keyboardNavigationPreset,

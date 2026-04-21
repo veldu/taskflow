@@ -10,6 +10,7 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { deriveInitiativePresentations } from './initiativePresentation';
 import { getEpicColor } from './epicUtils';
 import { AlertModal } from '../../components/ui/AlertModal';
+import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
 
 const EMPTY_INITIATIVES: InitiativeEntity[] = [];
 const EMPTY_TASKS: TaskEntity[] = [];
@@ -21,7 +22,7 @@ const STATUS_ORDER: Record<InitiativeEntity['status'], number> = {
   cancelled: 3,
 };
 
-export const normalizeEpicWidgetConfig = (config: unknown): EpicWidgetConfig => {
+const normalizeEpicWidgetConfig = (config: unknown): EpicWidgetConfig => {
   if (config && typeof config === 'object') {
     const c = config as Record<string, unknown>;
     return {
@@ -59,6 +60,8 @@ const EpicRow: React.FC<EpicRowProps> = ({ epic, onOpen, onDelete }) => {
   const color = getEpicColor(epic.color);
   const progress = Math.round((epic.progress ?? 0) * 100);
   const isDimmed = epic.status === 'completed' || epic.status === 'cancelled';
+  const trackedLabel = formatMinutesAsHoursAndMinutes(epic.total_tracked_minutes);
+  const estimateLabel = formatMinutesAsHoursAndMinutes(epic.total_estimate_minutes, '--');
 
   return (
     <div
@@ -81,7 +84,7 @@ const EpicRow: React.FC<EpicRowProps> = ({ epic, onOpen, onDelete }) => {
           className="h-2 w-2 shrink-0 rounded-full"
           style={{ background: color }}
         />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--text-primary)]">
+        <span className="min-w-0 flex-1 truncate text-[14px] font-bold leading-5 text-[var(--text-primary)]">
           {epic.title}
         </span>
         <button
@@ -113,6 +116,12 @@ const EpicRow: React.FC<EpicRowProps> = ({ epic, onOpen, onDelete }) => {
             · {formatTargetDate(epic.target_date)}
           </span>
         ) : null}
+      </div>
+
+      <div className="mt-2 flex items-center gap-2 text-[11px] font-medium text-[var(--text-secondary)]">
+        <span className="truncate">Tracked {trackedLabel}</span>
+        <span aria-hidden="true">·</span>
+        <span className="truncate">Estimate {estimateLabel}</span>
       </div>
     </div>
   );

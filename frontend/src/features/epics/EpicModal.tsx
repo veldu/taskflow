@@ -12,6 +12,7 @@ import type { InitiativeEntity } from '../../types/temporal';
 import type { TaskEntity } from '../../types/widget';
 import { getWorkflowStateForTask, isTaskCompleted } from '../tasks/taskWorkflowUtils';
 import { EPIC_STATUS_OPTIONS, getEpicColor, getEpicProgress } from './epicUtils';
+import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
 
 interface EpicModalProps {
   isOpen: boolean;
@@ -123,6 +124,14 @@ export const EpicModal: React.FC<EpicModalProps> = ({
     [relatedTasks],
   );
   const totalTaskCount = relatedTasks.length;
+  const totalTrackedMinutes = useMemo(
+    () => relatedTasks.reduce((total, task) => total + (task.tracked_minutes ?? 0), 0),
+    [relatedTasks],
+  );
+  const totalEstimateMinutes = useMemo(
+    () => relatedTasks.reduce((total, task) => total + (task.estimate_minutes ?? 0), 0),
+    [relatedTasks],
+  );
   const progress = getEpicProgress(completedTaskCount, totalTaskCount);
   const canSubmit = Boolean(title.trim());
 
@@ -296,6 +305,11 @@ export const EpicModal: React.FC<EpicModalProps> = ({
                                 style={{ width: `${progress}%`, background: color }}
                               />
                             </div>
+                            <p className="mt-3 truncate text-[12px] font-semibold text-[var(--text-secondary)]">
+                              Tracked {formatMinutesAsHoursAndMinutes(totalTrackedMinutes)}
+                              <span className="px-2 text-[var(--text-secondary)]/70">|</span>
+                              Estimate {formatMinutesAsHoursAndMinutes(totalEstimateMinutes, '--')}
+                            </p>
                           </div>
                         ) : null}
 

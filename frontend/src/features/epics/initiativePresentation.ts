@@ -5,6 +5,8 @@ import { isTaskCompleted } from '../tasks/taskWorkflowUtils';
 type InitiativeCounts = {
   completedTaskCount: number;
   totalTaskCount: number;
+  totalEstimateMinutes: number;
+  totalTrackedMinutes: number;
 };
 
 const buildInitiativeCounts = (tasks: TaskEntity[]): Map<string, InitiativeCounts> => {
@@ -18,9 +20,13 @@ const buildInitiativeCounts = (tasks: TaskEntity[]): Map<string, InitiativeCount
     const current = counts.get(task.initiative_id) ?? {
       completedTaskCount: 0,
       totalTaskCount: 0,
+      totalEstimateMinutes: 0,
+      totalTrackedMinutes: 0,
     };
 
     current.totalTaskCount += 1;
+    current.totalEstimateMinutes += task.estimate_minutes ?? 0;
+    current.totalTrackedMinutes += task.tracked_minutes ?? 0;
     if (isTaskCompleted(task)) {
       current.completedTaskCount += 1;
     }
@@ -41,6 +47,8 @@ export const deriveInitiativePresentations = (
     const counts = countsByInitiativeId.get(initiative.id) ?? {
       completedTaskCount: 0,
       totalTaskCount: 0,
+      totalEstimateMinutes: 0,
+      totalTrackedMinutes: 0,
     };
     const progress = counts.totalTaskCount > 0
       ? counts.completedTaskCount / counts.totalTaskCount
@@ -57,6 +65,8 @@ export const deriveInitiativePresentations = (
       progress,
       total_task_count: counts.totalTaskCount,
       completed_task_count: counts.completedTaskCount,
+      total_estimate_minutes: counts.totalEstimateMinutes,
+      total_tracked_minutes: counts.totalTrackedMinutes,
     };
   });
 };

@@ -18,8 +18,9 @@ export type WorkspaceStore = {
   isLoading: boolean;
   error?: string;
   clearError: () => void;
-  loadWorkspaces: () => Promise<void>;
+  loadWorkspaces: (preferredWorkspaceId?: string | null) => Promise<void>;
   setActiveWorkspace: (id: string | null) => void;
+  hydrateWorkspace: (workspace: Workspace) => Promise<void>;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
@@ -44,14 +45,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     error: undefined,
     clearError: () => set({ error: undefined }),
 
-    loadWorkspaces: async () => {
+    loadWorkspaces: async (preferredWorkspaceId = null) => {
       set({ isLoading: true, error: undefined });
       await flushPendingWidgetSaves();
       try {
         const workspaces = await apiRequest<Workspace[]>('/workspaces/');
         const previousActiveWorkspaceId = get().activeWorkspaceId;
         const lastActiveWorkspaceId = useWorkspaceUIStore.getState().lastActiveWorkspaceId;
-        const preferredActiveWorkspaceId = previousActiveWorkspaceId ?? lastActiveWorkspaceId;
+        const preferredActiveWorkspaceId = preferredWorkspaceId ?? previousActiveWorkspaceId ?? lastActiveWorkspaceId;
         const activeWorkspaceId = workspaces.some((ws) => ws.id === preferredActiveWorkspaceId)
           ? (preferredActiveWorkspaceId ?? null)
           : (workspaces[0]?.id ?? null);
@@ -102,6 +103,29 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         await flushPendingWidgetSaves();
         await preloadWorkspaceResources(id);
       })();
+    },
+
+    hydrateWorkspace: async (workspace) => {
+      useWorkspaceUIStore.getState().setFocusedWidgetId(null);
+      useWorkspaceUIStore.getState().closeTaskDetails();
+      useWorkspaceUIStore.getState().closeEpicModal();
+      await preloadWorkspaceResources(workspace.id);
+
+      set((state) => {
+        const existingWorkspace = state.workspaces.find((item) => item.id === workspace.id);
+        const nextWorkspaces = existingWorkspace
+          ? state.workspaces.map((item) => (item.id === workspace.id ? workspace : item))
+          : [...state.workspaces, workspace];
+
+        return {
+          workspaces: nextWorkspaces,
+          activeWorkspaceId: workspace.id,
+          isLoading: false,
+          error: undefined,
+        };
+      });
+
+      useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
     },
 
     createWorkspace: async (name = 'Espacio de Trabajo') => {

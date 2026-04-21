@@ -111,7 +111,7 @@ async def test_execute_tool_handles_kanban_create_with_initial_columns(monkeypat
     assert [created_widget.config["columns"][column_id]["kind"] for column_id in created_widget.config["columnOrder"]] == [
         "pending",
         "active",
-        "done",
+        "pending",
     ]
 
 
@@ -297,6 +297,82 @@ async def test_execute_tool_handles_kanban_task_create_with_canonical_task_paylo
             },
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_execute_tool_handles_task_completion_update(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeSession()
+    widget = Widget(
+        id="tasks-1",
+        workspace_id="ws-1",
+        type="task_list",
+        name="Tasks",
+        config={"filters": {}},
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+    tool = ManageTaskTool(
+        tool_name="ManageTaskTool",
+        action="update",
+        widget_id="tasks-1",
+        task_id="task-1",
+        completed=True,
+    )
+    captured_kwargs = {}
+
+    class _Task:
+        id = "task-1"
+        workspace_id = "ws-1"
+        board_widget_id = None
+        column_id = "state-1"
+        current_state_id = "state-1"
+        workflow_id = "workflow-1"
+        task_type_id = None
+        initiative_id = None
+        title = "Ship it"
+        description = ""
+        completed = True
+        due_date = None
+        tags = []
+        estimate_minutes = None
+        tracked_minutes = 0
+        position = 1000
+        created_at = datetime(2026, 3, 22, 10, 0, 0)
+        updated_at = datetime(2026, 3, 22, 10, 5, 0)
+
+    async def _fake_update_task(_session, _task_id, **kwargs):
+        captured_kwargs.update(kwargs)
+        return _Task()
+
+    async def _fake_allowed_transition_state_ids(_session, _workflow_id, _state_id):
+        return []
+
+    async def _fake_get_workflow_presentation(_session, _workspace_id, _workflow_id):
+        return {
+            "id": "workflow-1",
+            "column_order": ["state-1"],
+            "columns": {
+                "state-1": {"id": "state-1", "title": "Todo", "color": "#94a3b8", "kind": "pending"},
+            },
+            "completion_mode": "manual",
+        }
+
+    monkeypatch.setattr("app.features.orchestrator.handlers.task_service.update_task", _fake_update_task)
+    monkeypatch.setattr(
+        "app.features.orchestrator.handlers.kanban_service.list_allowed_transition_state_ids",
+        _fake_allowed_transition_state_ids,
+    )
+    monkeypatch.setattr(
+        "app.features.orchestrator.handlers.kanban_service.get_workflow_presentation",
+        _fake_get_workflow_presentation,
+    )
+
+    mutations = await execute_tool(tool, context)
+
+    assert captured_kwargs["completed"] is True
+    assert mutations[0]["operation"] == "KANBAN_TASK_UPDATED"
+    assert mutations[0]["widget_id"] == "tasks-1"
+    assert mutations[0]["patch"]["task"]["completed"] is True
 
 
 @pytest.mark.asyncio

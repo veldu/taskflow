@@ -73,6 +73,11 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             onSetCompletion={(completion) => updateFilters({ completion })}
             onSetDate={(date) => updateFilters({ date })}
             onSetExactState={setExactStateFilter}
+            onSetInitiativeIds={(initiativeIds) => updateFilters({ initiativeIds })}
+            onSetStateTypes={(stateTypes) => updateFilters({ stateTypes })}
+            onSetTagIds={(tagIds) => updateFilters({ tagIds })}
+            onSetTaskTypeIds={(taskTypeIds) => updateFilters({ taskTypeIds })}
+            onSetWorkflowIds={(workflowIds) => updateFilters({ workflowIds })}
             onToggleInitiative={toggleInitiativeFilter}
             onToggleStateType={toggleStateTypeFilter}
             onToggleTag={toggleTagFilter}

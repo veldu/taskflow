@@ -5,15 +5,15 @@ export const StartupSplash = () => {
   return (
     <motion.div
       key="startup-splash"
-      className="absolute inset-0 z-[300] flex items-center justify-center overflow-hidden bg-transparent"
+      className="absolute inset-0 z-[300] flex items-center justify-center overflow-hidden bg-[var(--startup-splash-bg)]"
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.02, filter: 'blur(10px)' }}
       transition={STARTUP_SPLASH_TRANSITION}
     >
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(255,140,198,0.24)_0%,_rgba(255,182,218,0.12)_20%,_rgba(255,232,242,0.08)_38%,_rgba(255,255,255,0.96)_72%)]" />
+      <div className="absolute inset-0 bg-[image:var(--startup-splash-halo)]" />
       <motion.div
-        className="absolute left-1/2 top-1/2 h-[22rem] w-[22rem] rounded-full bg-[radial-gradient(circle,_rgba(255,96,175,0.28)_0%,_rgba(255,96,175,0.12)_32%,_rgba(255,96,175,0.03)_56%,_transparent_72%)] blur-3xl"
+        className="absolute left-1/2 top-1/2 h-[22rem] w-[22rem] rounded-full bg-[image:var(--startup-splash-orb)] blur-3xl"
         animate={{ scale: [0.94, 1.08, 0.96], opacity: [0.5, 0.88, 0.54] }}
         transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
         style={{ x: '-50%', y: '-50%' }}

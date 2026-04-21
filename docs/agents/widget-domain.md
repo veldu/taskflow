@@ -32,6 +32,10 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
   En ese modo, `columnOrder` y `columns` funcionan como espejo local derivado del workflow compartido, no como editor fuente.
 - `taskTypeIds` permite que el board funcione como vista filtrada sobre un mismo workflow compartido sin mezclar todas las tareas.
 - Dominio vivo relacionado: tareas y workflow
+- En kanban simple creado desde tools con solo títulos de columnas, el nombre `Done` no debe inferir por sí solo `kind: done`;
+  por defecto queda como estado no terminal para evitar autocompletado accidental.
+- Si un workflow/blueprint trae explícitamente un estado `kind/category: done`, el board debe usar `completionMode: workflow_terminal`
+  para que las tareas se completen al transicionar a ese estado.
 - La IA puede operar sobre columnas y tareas según los handlers actuales
 - Resize manual permitido con matiz importante:
   el alto puede crecer o bajar y eso sólo cambia la altura visible del board;

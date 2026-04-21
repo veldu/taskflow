@@ -149,8 +149,26 @@ async def test_create_time_entry_rejects_overlap_in_workspace():
 async def test_serialize_initiative_derives_progress():
     initiative = Initiative(id="init-1", workspace_id="ws-1", title="Launch", status="active")
     tasks = [
-        Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo", initiative_id="init-1", completed=True),
-        Task(id="task-2", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo", initiative_id="init-1", completed=False),
+        Task(
+            id="task-1",
+            workspace_id="ws-1",
+            workflow_id="wf-1",
+            current_state_id="todo",
+            initiative_id="init-1",
+            completed=True,
+            estimate_minutes=45,
+            tracked_minutes=30,
+        ),
+        Task(
+            id="task-2",
+            workspace_id="ws-1",
+            workflow_id="wf-1",
+            current_state_id="todo",
+            initiative_id="init-1",
+            completed=False,
+            estimate_minutes=90,
+            tracked_minutes=15,
+        ),
     ]
     session = _FakeSession(
         initiatives={"init-1": initiative},
@@ -162,6 +180,8 @@ async def test_serialize_initiative_derives_progress():
     assert payload["progress"] == 0.5
     assert payload["total_task_count"] == 2
     assert payload["completed_task_count"] == 1
+    assert payload["total_estimate_minutes"] == 135
+    assert payload["total_tracked_minutes"] == 45
     assert payload["status"] == "active"
 
 

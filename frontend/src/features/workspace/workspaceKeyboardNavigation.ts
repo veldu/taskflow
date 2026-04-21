@@ -129,7 +129,7 @@ export const getWorkspaceKeyboardFrameDelta = ({
   return {
     canvasDeltaX: intent.horizontal ? -((intent.horizontal / vectorLength) * worldDistance) : 0,
     canvasDeltaY: intent.vertical ? -((intent.vertical / vectorLength) * worldDistance) : 0,
-    zoomDelta: ((WORKSPACE_KEYBOARD_ZOOM_SPEED * deltaMs) / 1000) * intent.zoom,
+    zoomFactor: Math.exp(((WORKSPACE_KEYBOARD_ZOOM_SPEED * deltaMs) / 1000) * intent.zoom),
   };
 };
 

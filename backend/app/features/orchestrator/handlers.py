@@ -98,8 +98,6 @@ def _default_kanban_column_kind(position: int) -> str:
         return "pending"
     if position == 1:
         return "active"
-    if position == 2:
-        return "done"
     return "pending"
 
 
@@ -731,6 +729,7 @@ async def handle_task(
             tool.task_id,
             title=tool.title,
             description=tool.description,
+            completed=tool.completed,
             due_date=None if tool.due_date_clear else due_date,
             due_date_provided=tool.due_date is not None or tool.due_date_clear,
             tags=tags,

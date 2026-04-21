@@ -31,7 +31,7 @@ const surfaceStyles = {
 
 interface CreateWithAIViewProps {
   onBack: () => void;
-  onWorkspaceCreated: (workspaceId: string) => void;
+  onWorkspaceCreated: (workspace: Workspace) => void;
 }
 
 const getInitialFocusWidgetId = (workspace: Workspace | null | undefined): string | null => {
@@ -134,7 +134,7 @@ export const CreateWithAIView = ({
       if (focusWidgetId) {
         setViewportTargetWidgetId(focusWidgetId);
       }
-      onWorkspaceCreated(result.workspace.id);
+      onWorkspaceCreated(result.workspace);
     }
   };
 

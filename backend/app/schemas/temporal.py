@@ -142,6 +142,8 @@ class InitiativeRead(BaseModel):
     progress: float = 0
     total_task_count: int = 0
     completed_task_count: int = 0
+    total_estimate_minutes: int = 0
+    total_tracked_minutes: int = 0
     created_at: datetime
     updated_at: datetime
 

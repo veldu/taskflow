@@ -220,6 +220,10 @@ class ManageTaskTool(BaseToolCall):
         default=False,
         description="Solo true si el usuario pide quitar la fecha.",
     )
+    completed: Optional[bool] = Field(
+        default=None,
+        description="Estado manual de finalización para update. Usar true si el usuario pide finalizar/completar una tarea y false si pide reabrirla.",
+    )
     tags: Optional[List[str]] = Field(
         default=None,
         description="Lista opcional de etiquetas por nombre.",
