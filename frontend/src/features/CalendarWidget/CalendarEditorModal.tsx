@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarDays, ChevronDown, Clock3, Timer, Trash2, X } from 'lucide-react';
 import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
-import { DropdownSelect } from '../../components/ui/DropdownSelect';
+import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import type { CalendarWidgetConfig, TaskEntity } from '../../types/widget';
 import type {
   EventEntity,
@@ -212,6 +212,31 @@ const CalendarEditorModalContent = ({
   const eventTypeOptions = getEventTypeDropdownOptions();
   const selectedEventTypeOption = eventTypeOptions.find((option) => option.id === draftEventTypeId) ?? eventTypeOptions[0];
   const selectedEventTypeConfig = EVENT_TYPE_OPTIONS.find((option) => option.id === draftEventTypeId) ?? EVENT_TYPE_OPTIONS[0];
+  const taskOptions = useMemo<DropdownSelectItem[]>(() => {
+    const options = visibleTasks.map((task) => ({
+      id: task.id,
+      label: task.title.trim() || 'Untitled task',
+      description: task.due_date ? `Deadline ${new Date(task.due_date).toLocaleDateString()}` : undefined,
+      keywords: [
+        task.title,
+        task.description,
+        ...(task.tags.map((tag) => tag.label)),
+      ],
+    }));
+
+    if (!draftTaskId || options.some((option) => option.id === draftTaskId)) {
+      return options;
+    }
+
+    return [
+      {
+        id: draftTaskId,
+        label: blockToEdit?.task_title ?? entryToEdit?.task_title ?? 'Selected task',
+        description: 'Current task',
+      },
+      ...options,
+    ];
+  }, [blockToEdit?.task_title, draftTaskId, entryToEdit?.task_title, visibleTasks]);
 
   const refreshCurrentRange = async () => {
     const range = getCalendarRange(calendarConfig.view, calendarConfig.focusDate);
@@ -454,24 +479,37 @@ const CalendarEditorModalContent = ({
                     ) : null}
 
                     {itemType !== 'event' ? (
-                      <label className="space-y-2 sm:col-span-2">
+                      <div className="space-y-2 sm:col-span-2">
                         <span className={FIELD_LABEL_CLASS}>Task</span>
-                        <div
-                          className="rounded-full border px-4 py-3"
-                          style={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)' }}
-                        >
-                          <select
-                            value={draftTaskId}
-                            onChange={(event) => setDraftTaskId(event.target.value)}
-                            disabled={!isCreate}
-                            className="w-full border-0 bg-transparent p-0 text-sm font-medium text-[var(--text-primary)] outline-none disabled:cursor-not-allowed disabled:opacity-65"
-                          >
-                            {visibleTasks.map((task) => (
-                              <option key={task.id} value={task.id}>{task.title}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </label>
+                        <DropdownSelect
+                          menuTitle="Task"
+                          items={taskOptions}
+                          selectedId={draftTaskId}
+                          onSelect={(value) => {
+                            if (value) {
+                              setDraftTaskId(value);
+                            }
+                          }}
+                          searchable
+                          searchPlaceholder="Search tasks..."
+                          emptyLabel="Select task"
+                          clearable={false}
+                          disabled={!isCreate}
+                          triggerClassName="w-full min-h-[3rem] justify-start rounded-full border px-4 py-3 text-sm font-medium"
+                          triggerStyle={{ borderColor: 'rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)' }}
+                          renderTriggerContent={({ isOpen, selectedItem }) => (
+                            <div className="flex min-w-0 flex-1 items-center justify-between gap-3 leading-none">
+                              <span className="min-w-0 truncate text-sm font-medium text-[var(--text-primary)]">
+                                {selectedItem?.label ?? 'Select task'}
+                              </span>
+                              <ChevronDown
+                                size={14}
+                                className={`shrink-0 text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                              />
+                            </div>
+                          )}
+                        />
+                      </div>
                     ) : null}
 
                     {itemType !== 'time_entry' && draftAllDay ? (
