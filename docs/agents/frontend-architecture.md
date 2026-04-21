@@ -196,6 +196,7 @@ El foco temporal del workspace no se persiste en `Widget.config`; es estado de s
 Nota de `calendar`:
 
 - `calendar` persiste `view`, `focusDate`, `visibleLayers`, `filters` y `showWeekends`.
+- `calendar.timelineZoom` también se persiste y permite ajustar las vistas horarias de `0.5` a `3`.
 - Al cambiar `view`, aplicar también el preset de layout correspondiente (`day`, `three_day`, `week`, `month`).
 
 ## No asumir

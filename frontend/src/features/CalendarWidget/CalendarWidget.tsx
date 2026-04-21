@@ -30,7 +30,14 @@ import {
   snapshotHasLayer,
   shiftFocusDate,
 } from './calendarUtils';
-import { LAYER_LABELS, VIEW_OPTIONS, TIMELINE_GUTTER_WIDTH, HOUR_HEIGHT } from './calendarConstants';
+import {
+  HOUR_HEIGHT,
+  LAYER_LABELS,
+  MAX_TIMELINE_ZOOM,
+  MIN_TIMELINE_ZOOM,
+  TIMELINE_GUTTER_WIDTH,
+  VIEW_OPTIONS,
+} from './calendarConstants';
 import { CalendarEditorModal } from './CalendarEditorModal';
 import { CalendarMonthView } from './CalendarMonthView';
 import { CalendarTimedView } from './CalendarTimedView';
@@ -356,7 +363,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const setTimelineZoom = (nextZoom: number) => {
     onConfigChange({
       ...calendarConfig,
-      timelineZoom: Math.min(2.5, Math.max(1, Number(nextZoom.toFixed(2)))),
+      timelineZoom: Math.min(MAX_TIMELINE_ZOOM, Math.max(MIN_TIMELINE_ZOOM, Number(nextZoom.toFixed(2)))),
     });
   };
 
@@ -898,7 +905,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                 <button
                   type="button"
                   onClick={() => setTimelineZoom(calendarConfig.timelineZoom - 0.25)}
-                  disabled={calendarConfig.timelineZoom <= 1}
+                  disabled={calendarConfig.timelineZoom <= MIN_TIMELINE_ZOOM}
                   className="rounded-full p-1 text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                   aria-label="Zoom out timeline"
                 >
@@ -906,8 +913,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTimelineZoom(1)}
-                  disabled={calendarConfig.timelineZoom === 1}
+                  onClick={() => setTimelineZoom(MIN_TIMELINE_ZOOM)}
+                  disabled={calendarConfig.timelineZoom === MIN_TIMELINE_ZOOM}
                   className="min-w-[3rem] rounded-full px-1 text-center text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)] disabled:cursor-default disabled:opacity-100"
                   aria-label="Reset timeline zoom to 100%"
                 >
@@ -916,7 +923,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
                 <button
                   type="button"
                   onClick={() => setTimelineZoom(calendarConfig.timelineZoom + 0.25)}
-                  disabled={calendarConfig.timelineZoom >= 2.5}
+                  disabled={calendarConfig.timelineZoom >= MAX_TIMELINE_ZOOM}
                   className="rounded-full p-1 text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
                   aria-label="Zoom in timeline"
                 >

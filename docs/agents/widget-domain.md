@@ -98,7 +98,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 
 - Nombre visual: `Calendar`
 - Uso: ver `events`, `deadlines`, `planned` y `tracked` en un mismo widget temporal
-- Config principal: `view`, `focusDate`, `visibleLayers`, `filters`, `showWeekends`
+- Config principal: `view`, `focusDate`, `timelineZoom`, `visibleLayers`, `filters`, `showWeekends`
+- `timelineZoom` sólo afecta a las vistas horarias y su rango frontend vigente es `0.5` a `3`.
 - Vistas soportadas: `day`, `three_day`, `week`, `month`
 - `deadlines` se muestran como marcadores/chips de día, nunca como bloque horario
 - `epics` también puede aparecer como layer visual propia:

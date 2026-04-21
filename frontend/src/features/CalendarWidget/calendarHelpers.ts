@@ -18,8 +18,10 @@ import type {
   TimedRenderableItem,
 } from './calendarTypes';
 import {
+  MAX_TIMELINE_ZOOM,
   MINUTES_STEP,
   MIN_ITEM_MINUTES,
+  MIN_TIMELINE_ZOOM,
 } from './calendarConstants';
 
 export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig => {
@@ -29,7 +31,7 @@ export const normalizeCalendarConfig = (config?: unknown): CalendarWidgetConfig 
     version: 1,
     view: normalizedView,
     focusDate: value.focusDate ?? null,
-    timelineZoom: clamp(value.timelineZoom ?? 1, 1, 2.5),
+    timelineZoom: clamp(value.timelineZoom ?? 1, MIN_TIMELINE_ZOOM, MAX_TIMELINE_ZOOM),
     visibleLayers: value.visibleLayers ?? ['events', 'deadlines', 'planned', 'tracked', 'epics'],
     filters: {
       workflowIds: value.filters?.workflowIds ?? [],

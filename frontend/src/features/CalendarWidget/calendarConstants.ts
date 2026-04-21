@@ -16,6 +16,8 @@ export const LAYER_LABELS: Record<CalendarWidgetConfig['visibleLayers'][number],
 };
 
 export const HOUR_HEIGHT = 52;
+export const MIN_TIMELINE_ZOOM = 0.5;
+export const MAX_TIMELINE_ZOOM = 3;
 export const MINUTES_STEP = 15;
 export const MIN_ITEM_MINUTES = 15;
 export const TIMELINE_GUTTER_WIDTH = 70;
