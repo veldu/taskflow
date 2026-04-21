@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
 import { LiquidContainer } from './LiquidContainer';
 
 interface FloatingFeedbackPillProps {
@@ -8,7 +9,11 @@ interface FloatingFeedbackPillProps {
   isSidebarOpen: boolean;
   isInputBarVisible: boolean;
   onDismiss: () => void;
-  autoHideMs?: number;
+}
+
+function calcAutoHideMs(message: string): number {
+  const ms = (message.length / 20) * 1000;
+  return Math.min(Math.max(ms, 4000), 12000);
 }
 
 export const FloatingFeedbackPill: React.FC<FloatingFeedbackPillProps> = ({
@@ -17,21 +22,13 @@ export const FloatingFeedbackPill: React.FC<FloatingFeedbackPillProps> = ({
   isSidebarOpen,
   isInputBarVisible,
   onDismiss,
-  autoHideMs = 4000,
 }) => {
   useEffect(() => {
-    if (!message) {
-      return;
-    }
+    if (!message) return;
 
-    const timeoutId = window.setTimeout(() => {
-      onDismiss();
-    }, autoHideMs);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [autoHideMs, message, messageKey, onDismiss]);
+    const timeoutId = window.setTimeout(onDismiss, calcAutoHideMs(message));
+    return () => window.clearTimeout(timeoutId);
+  }, [message, messageKey, onDismiss]);
 
   return (
     <div
@@ -53,9 +50,18 @@ export const FloatingFeedbackPill: React.FC<FloatingFeedbackPillProps> = ({
               className="w-[320px] rounded-[24px] shadow-[0_12px_32px_rgba(0,0,0,0.08)] sm:w-[420px] md:w-[520px]"
               contentClassName="px-4 py-3"
             >
-              <p className="text-[13px] font-medium leading-relaxed text-[var(--text-primary)]">
-                {message}
-              </p>
+              <div className="flex items-start gap-3">
+                <p className="flex-1 text-[13px] font-medium leading-relaxed text-[var(--text-primary)]">
+                  {message}
+                </p>
+                <button
+                  onClick={onDismiss}
+                  className="mt-0.5 flex-shrink-0 flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--bg-quaternary)] transition-colors"
+                  aria-label="Cerrar"
+                >
+                  <X size={10} strokeWidth={2.5} className="text-[var(--text-secondary)]" />
+                </button>
+              </div>
             </LiquidContainer>
           </motion.div>
         ) : null}
