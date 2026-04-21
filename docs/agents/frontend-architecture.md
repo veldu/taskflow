@@ -94,6 +94,8 @@ La UI trabaja con:
 - El tracker ya no debe modelar la sesión real sólo en `useWorkspaceUIStore`.
   La fuente de verdad es el backend mediante `TaskTimeEntry` abierto.
   `useWorkspaceUIStore` solo conserva el foco de tarea seleccionado.
+- La Title Bar puede mostrar una píldora global cuando existe un `TaskTimeEntry` abierto.
+  Esa píldora es sólo indicador/navegación: si hay tracker en el workspace lo enfoca o restaura si está minimizado; si no hay tracker, abre `TaskDetailsModal` de la tarea activa.
 - El `tracker` debe centrarse en tiempo vivo (`start / pause / resume`) sobre una tarea enfocada.
   El alta o corrección manual de tiempo histórico pertenece al calendario/editor temporal, no al tracker.
   `config.focusNote` puede existir como helper copy persistido y debe mostrarse sin interferir con la sesión viva.

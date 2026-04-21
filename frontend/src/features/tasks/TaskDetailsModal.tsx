@@ -276,13 +276,12 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     : 0;
   const activeElapsedMinutes = Math.floor(activeElapsedMs / 60000);
   const displayTrackedMinutes = task.tracked_minutes + activeElapsedMinutes;
-  const displayTrackedMs = (task.tracked_minutes * 60000) + activeElapsedMs;
   const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
   const trackedSummary = useMemo(
     () => (isTrackingThisTask
-      ? formatMillisecondsAsClockDuration(displayTrackedMs)
+      ? `${formatMinutesAsHoursAndMinutes(task.tracked_minutes)} + ${formatMillisecondsAsClockDuration(activeElapsedMs)}`
       : formatMinutesAsHoursAndMinutes(displayTrackedMinutes)),
-    [displayTrackedMinutes, displayTrackedMs, isTrackingThisTask],
+    [activeElapsedMs, displayTrackedMinutes, isTrackingThisTask, task.tracked_minutes],
   );
 
   useEffect(() => {

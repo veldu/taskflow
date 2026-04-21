@@ -23,6 +23,7 @@ import {
 import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./WorkspaceOverlayScaleContext";
 
 const CANVAS_SIZE = 8000;
+const TARGET_WIDGET_VIEWPORT_FILL = 0.72;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 const isInsideWidget = (target: EventTarget | null) => (
@@ -531,15 +532,21 @@ export const WorkspaceCanvas: React.FC<{
       return;
     }
 
-    const currentScale = scale.get();
+    const fitScale = Math.min(
+      DEFAULT_WORKSPACE_ZOOM,
+      (width * TARGET_WIDGET_VIEWPORT_FILL) / Math.max(targetWidget.layout.w, 1),
+      (height * TARGET_WIDGET_VIEWPORT_FILL) / Math.max(targetWidget.layout.h, 1),
+    );
+    const nextScale = clampWorkspaceZoom(fitScale);
     const widgetCenterX = targetWidget.layout.x + targetWidget.layout.w / 2;
     const widgetCenterY = targetWidget.layout.y + targetWidget.layout.h / 2;
     const nextPosition = clampPosition(
-      (width / 2) - (widgetCenterX * currentScale),
-      (height / 2) - (widgetCenterY * currentScale),
-      currentScale,
+      (width / 2) - (widgetCenterX * nextScale),
+      (height / 2) - (widgetCenterY * nextScale),
+      nextScale,
     );
 
+    scale.set(nextScale);
     x.set(nextPosition.x);
     y.set(nextPosition.y);
     setConstraints(nextPosition.bounds);

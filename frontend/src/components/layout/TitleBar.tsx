@@ -5,6 +5,7 @@ import { House, Minus, PanelBottom, PanelLeft, Palette, Plus, Settings } from "l
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
+import { ActiveTimeTrackingPill } from "./ActiveTimeTrackingPill";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -125,6 +126,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <div className="w-[70px] h-full shrink-0" />
+
+        {showWorkspaceActions ? (
+          <ActiveTimeTrackingPill isSidebarOpen={isSidebarOpen} />
+        ) : null}
 
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
