@@ -66,3 +66,17 @@ export const formatMinutesAsHoursAndMinutes = (
 
   return `${hours}h ${minutes}m`;
 };
+
+export const formatMillisecondsAsClockDuration = (totalMs: number): string => {
+  const clampedMs = Math.max(0, totalMs);
+  const totalSeconds = Math.floor(clampedMs / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};

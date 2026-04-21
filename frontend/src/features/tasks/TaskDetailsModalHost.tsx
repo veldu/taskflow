@@ -46,7 +46,12 @@ export const TaskDetailsModalHost: React.FC = () => {
   const updateTask = useTaskStore((state) => state.updateTask);
   const createTask = useTaskStore((state) => state.createTask);
   const loadRecentTaskTimeline = useCalendarStore((state) => state.loadRecentTaskTimeline);
+  const ensureTrackerBootstrap = useCalendarStore((state) => state.ensureTrackerBootstrap);
+  const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
+  const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
   const deleteTimeEntry = useCalendarStore((state) => state.deleteTimeEntry);
+  const activeTimeEntry = useCalendarStore((state) => activeWorkspaceId ? (state.activeTimeEntryByWorkspace[activeWorkspaceId] ?? null) : null);
+  const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
   const workspaceStoreTags = useTagStore((state) => activeWorkspaceId ? (state.tagsByWorkspace[activeWorkspaceId] ?? EMPTY_TAGS) : EMPTY_TAGS);
   const tagsLoaded = useTagStore((state) => activeWorkspaceId ? (state.tagsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTags = useTagStore((state) => state.loadWorkspaceTags);
@@ -195,6 +200,14 @@ export const TaskDetailsModalHost: React.FC = () => {
     };
   }, [activeWorkspaceId, loadRecentTaskTimeline, task, taskCreationDraft]);
 
+  useEffect(() => {
+    if (!activeWorkspaceId || !task || taskCreationDraft) {
+      return;
+    }
+
+    void ensureTrackerBootstrap(activeWorkspaceId);
+  }, [activeWorkspaceId, ensureTrackerBootstrap, task, taskCreationDraft]);
+
   const activeTask = task ?? draftTask;
   const isCreating = Boolean(taskCreationDraft && draftTask);
   const preferredInitiativeId = useMemo(() => {
@@ -226,6 +239,33 @@ export const TaskDetailsModalHost: React.FC = () => {
     setRecentTimeEntries(entries);
   };
 
+  const handleStartTimeTracking = async (taskId: string) => {
+    setTrackerActiveTaskId(taskId);
+    await createTimeEntry(activeWorkspaceId, {
+      taskId,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      source: 'tracker',
+      notes: '',
+      metadata: {},
+    });
+
+    const entries = await loadRecentTaskTimeline(activeWorkspaceId, taskId);
+    setRecentTimeEntries(entries);
+  };
+
+  const handlePauseTimeTracking = async (entryId: string) => {
+    const pausedTaskId = activeTimeEntry?.task_id ?? task?.id ?? null;
+    await updateTimeEntry(activeWorkspaceId, entryId, {
+      ended_at: new Date().toISOString(),
+    });
+
+    if (pausedTaskId) {
+      const entries = await loadRecentTaskTimeline(activeWorkspaceId, pausedTaskId);
+      setRecentTimeEntries(entries);
+    }
+  };
+
   const handleDeleteAvailableTag = async (tagToDelete: KanbanTaskTag) => {
     const normalizedLabel = tagToDelete.label.trim().toLowerCase();
     if (!normalizedLabel || !activeWorkspaceId) return;
@@ -249,6 +289,7 @@ export const TaskDetailsModalHost: React.FC = () => {
       availableWorkflows={modalWorkflows}
       availableInitiatives={presentedInitiatives}
       recentTimeEntries={activeWorkspaceId && task ? recentTimeEntries : EMPTY_TIME_ENTRIES}
+      activeTimeEntry={activeTimeEntry}
       availableTags={availableTags.length > 0 ? availableTags : EMPTY_TAGS}
       preferredInitiativeId={preferredInitiativeId}
       onClose={closeTaskDetails}
@@ -271,6 +312,8 @@ export const TaskDetailsModalHost: React.FC = () => {
       onSave={(taskId, patch) => {
         void updateTask(activeWorkspaceId, taskId, patch);
       }}
+      onStartTimeTracking={handleStartTimeTracking}
+      onPauseTimeTracking={handlePauseTimeTracking}
       onDeleteTimeEntry={(entryId) => {
         void handleDeleteTimeEntry(entryId);
       }}

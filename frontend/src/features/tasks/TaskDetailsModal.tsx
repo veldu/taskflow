@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Play, Plus, Timer, Trash2, X } from 'lucide-react';
+import { ChevronDown, Pause, Play, Plus, Timer, Trash2, X } from 'lucide-react';
 import { DatePickerPopover } from '../../components/ui/DatePickerPopover';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { AlertModal } from '../../components/ui/AlertModal';
@@ -15,6 +15,7 @@ import { getTagTextColor } from '../KanbanWidget/kanbanUtils';
 import { WorkspaceOverlayLayerProvider } from '../workspace/WorkspaceOverlayScaleContext';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../workspace/workspaceKeyboardNavigation';
 import {
+  formatMillisecondsAsClockDuration,
   formatMinutesAsHoursAndMinutes,
   parseHoursMinutesToMinutes,
   splitMinutesForInputs,
@@ -28,12 +29,15 @@ interface TaskDetailsModalProps {
   availableWorkflows: WorkflowEntity[];
   availableInitiatives: InitiativeEntity[];
   recentTimeEntries: TaskTimeEntryEntity[];
+  activeTimeEntry: TaskTimeEntryEntity | null;
   availableTags: KanbanTaskTag[];
   preferredInitiativeId?: string | null;
   onClose: () => void;
   onConsumePreferredInitiative?: () => void;
   onOpenEpicCreate: () => void;
   onOpenEpicEdit: (initiativeId: string) => void;
+  onStartTimeTracking: (taskId: string) => Promise<void> | void;
+  onPauseTimeTracking: (entryId: string) => Promise<void> | void;
   onCreate: (
     task: {
       title: string;
@@ -89,6 +93,20 @@ const formatTimelineTimestamp = (value: string): string => {
   });
 };
 
+const parseBackendDateTime = (value: string): number => {
+  const trimmedValue = value.trim();
+  const normalizedValue = /([zZ]|[+-]\d{2}:\d{2})$/.test(trimmedValue)
+    ? trimmedValue
+    : `${trimmedValue.replace(' ', 'T')}Z`;
+  const parsedTimestamp = Date.parse(normalizedValue);
+
+  if (Number.isFinite(parsedTimestamp)) {
+    return parsedTimestamp;
+  }
+
+  return Date.parse(trimmedValue);
+};
+
 
 const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   isOpen,
@@ -98,6 +116,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   availableWorkflows,
   availableInitiatives,
   recentTimeEntries,
+  activeTimeEntry,
   availableTags,
   preferredInitiativeId,
   onClose,
@@ -105,6 +124,8 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   onOpenEpicCreate,
   onCreate,
   onSave,
+  onStartTimeTracking,
+  onPauseTimeTracking,
   onDeleteTimeEntry,
   onDeleteAvailableTag,
   onTagCreated,
@@ -125,6 +146,8 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   const [newTagColor, setNewTagColor] = useState(DEFAULT_TAG_COLOR);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [timeEntryToDelete, setTimeEntryToDelete] = useState<TaskTimeEntryEntity | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [isTimeTrackingChanging, setIsTimeTrackingChanging] = useState(false);
 
   const selectableTags = useMemo(
     () => availableTags.filter((availableTag) => !tags.some((tag) => tag.label.toLowerCase() === availableTag.label.toLowerCase())),
@@ -247,11 +270,50 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     && selectedTaskType?.default_workflow_id
     && selectedTaskType.default_workflow_id !== task.workflow_id,
   );
+  const isTrackingThisTask = !isCreating && activeTimeEntry?.task_id === task.id && !activeTimeEntry.ended_at;
+  const activeElapsedMs = isTrackingThisTask
+    ? Math.max(0, nowMs - parseBackendDateTime(activeTimeEntry.started_at))
+    : 0;
+  const activeElapsedMinutes = Math.floor(activeElapsedMs / 60000);
+  const displayTrackedMinutes = task.tracked_minutes + activeElapsedMinutes;
+  const displayTrackedMs = (task.tracked_minutes * 60000) + activeElapsedMs;
   const canSubmit = isCreating ? Boolean(title.trim() && workflowId && effectiveStateId) : true;
   const trackedSummary = useMemo(
-    () => formatMinutesAsHoursAndMinutes(task.tracked_minutes),
-    [task.tracked_minutes],
+    () => (isTrackingThisTask
+      ? formatMillisecondsAsClockDuration(displayTrackedMs)
+      : formatMinutesAsHoursAndMinutes(displayTrackedMinutes)),
+    [displayTrackedMinutes, displayTrackedMs, isTrackingThisTask],
   );
+
+  useEffect(() => {
+    if (!isTrackingThisTask) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [isTrackingThisTask]);
+
+  const handleTimeTrackingClick = async () => {
+    if (isCreating || isTimeTrackingChanging) {
+      return;
+    }
+
+    setIsTimeTrackingChanging(true);
+    try {
+      if (isTrackingThisTask && activeTimeEntry) {
+        await onPauseTimeTracking(activeTimeEntry.id);
+        return;
+      }
+
+      await onStartTimeTracking(task.id);
+    } finally {
+      setIsTimeTrackingChanging(false);
+    }
+  };
 
   useEffect(() => {
     if (!preferredInitiativeId) {
@@ -373,7 +435,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
               initial={{ opacity: 0, y: 12, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.96 }}
-              className="relative z-10 flex max-h-[calc(100vh-2.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)]"
+              className="relative z-10 flex max-h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)]"
               style={{
                 borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
                 background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)',
@@ -625,7 +687,16 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                         <>
                           <span className="text-[var(--text-secondary)]">|</span>
                           <div className="flex items-center gap-2.5 text-sm text-[var(--text-primary)]">
-                            <Play size={15} className="shrink-0 text-[var(--text-secondary)]" />
+                            <button
+                              type="button"
+                              onClick={() => void handleTimeTrackingClick()}
+                              disabled={isTimeTrackingChanging}
+                              className="inline-flex shrink-0 items-center justify-center text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                              aria-label={isTrackingThisTask ? 'Pause time tracking' : 'Start time tracking'}
+                              title={isTrackingThisTask ? 'Pause time tracking' : 'Start time tracking'}
+                            >
+                              {isTrackingThisTask ? <Pause size={15} /> : <Play size={15} />}
+                            </button>
                             <span className="text-sm text-[var(--text-secondary)]">Tracked:</span>
                             <span className="text-sm font-semibold text-[var(--text-primary)]">{trackedSummary}</span>
                           </div>
@@ -941,7 +1012,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = (props) => {
 
   return (
     <TaskDetailsModalContent
-      key={`${task.id}:${task.updated_at}:${task.workflow_id}:${task.current_state_id}`}
+      key={`${task.id}:${task.workflow_id}:${task.current_state_id}`}
       {...props}
       task={task}
     />

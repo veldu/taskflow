@@ -99,6 +99,9 @@ La UI trabaja con:
   `config.focusNote` puede existir como helper copy persistido y debe mostrarse sin interferir con la sesión viva.
 - `TaskType` ya es entidad real de frontend. El modal global de tarea edita `task_type_id` y los kanban pueden usar `config.taskTypeIds` como filtro de vista.
 - `TaskDetailsModal` ahora también edita `initiative_id`, presenta `Deadline` como etiqueta visible para `due_date` y puede leer timeline reciente desde el snapshot temporal.
+- El contador de tiempo dentro de `TaskDetailsModal` puede iniciar o pausar la sesión viva de `TaskTimeEntry` para esa tarea.
+  Debe reutilizar `useCalendarStore` y la entrada activa por workspace; si otra tarea estaba en marcha, backend cierra esa entrada al arrancar la nueva.
+  No añadir desde aquí registro manual histórico: ese flujo sigue perteneciendo al calendario.
 - `Initiative` sigue siendo el nombre técnico interno, pero en producto debe tratarse como `Epic`.
   La gestión principal ya no debe crecer como widget propio:
   vive en un `EpicModal` global, paralelo a `TaskDetailsModal`, abierto desde tareas y desde puntos contextuales de otras vistas.

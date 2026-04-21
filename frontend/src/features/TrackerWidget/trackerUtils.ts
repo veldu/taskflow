@@ -1,4 +1,5 @@
 import type { TrackerWidgetConfig } from '../../types/widget';
+import { formatMillisecondsAsClockDuration } from '../../lib/taskTime';
 
 export const createDefaultTrackerConfig = (): TrackerWidgetConfig => ({
   version: 1,
@@ -21,15 +22,5 @@ export const normalizeTrackerConfig = (rawConfig: unknown): TrackerWidgetConfig 
 };
 
 export const formatTrackerDuration = (totalMs: number): string => {
-  const clampedMs = Math.max(0, totalMs);
-  const totalSeconds = Math.floor(clampedMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  if (hours > 0) {
-    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  }
-
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return formatMillisecondsAsClockDuration(totalMs);
 };
