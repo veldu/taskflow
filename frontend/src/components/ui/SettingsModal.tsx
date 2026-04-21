@@ -1243,7 +1243,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         className={cn(
                           'w-full rounded-[16px] border px-4 py-3 text-left transition-colors',
                           isActive
-                            ? 'border-transparent bg-[var(--accent-color-transparent)] text-[var(--accent-color)]'
+                            ? 'border-[var(--text-secondary)] bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'
                             : 'border-transparent bg-transparent hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)]',
                         )}
                       >
@@ -1252,27 +1252,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                             className={cn(
                               'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border transition-colors',
                               isActive
-                                ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)] text-[var(--accent-color)]'
+                                ? 'border-[var(--text-secondary)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                                 : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
                             )}
                           >
                             <Icon size={17} strokeWidth={2.2} />
                           </div>
                           <div className="min-w-0">
-                            <p
-                              className={cn(
-                                'text-[14px] font-bold',
-                                isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-primary)]',
-                              )}
-                            >
+                            <p className="text-[14px] font-bold text-[var(--text-primary)]">
                               {section.label}
                             </p>
-                            <p
-                              className={cn(
-                                'mt-1 text-[12px] leading-relaxed',
-                                isActive ? 'text-[var(--accent-color)] opacity-80' : 'text-[var(--text-secondary)]',
-                              )}
-                            >
+                            <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                               {section.description}
                             </p>
                           </div>
