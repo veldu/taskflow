@@ -21,7 +21,7 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
 }, ref) => { // 2. Recibimos el 'ref' aquí
   
   const baseStyles = `
-    relative overflow-hidden
+    relative
     bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] backdrop-blur-xl
     border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]
     shadow-[0_4px_12px_rgba(0,0,0,0.03)]
@@ -39,13 +39,13 @@ export const LiquidContainer = React.forwardRef<HTMLDivElement, LiquidContainerP
       ref={ref} // 3. Conectamos el ref al elemento DOM real
       className={`${baseStyles} ${interactiveStyles} ${className}`}
       style={{
+        overflow: 'clip',
         backdropFilter: 'blur(var(--app-glass-blur, 20px))',
         WebkitBackdropFilter: 'blur(var(--app-glass-blur, 20px))',
         ...(style as React.CSSProperties | undefined),
       }}
       {...props}
     >
-      <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/50 to-transparent opacity-60 pointer-events-none" />
       <div className="absolute inset-0 bg-gradient-to-b from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
       <div className={`relative z-10 ${contentClassName}`}>
         {children}
