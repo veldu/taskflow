@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Dispatch, PointerEvent as ReactPointerEvent, RefObject, SetStateAction } from 'react';
+import type { Dispatch, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject, SetStateAction } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
 import type {
@@ -344,6 +344,25 @@ export const CalendarTimedView = ({
       top: Math.max(12, Math.min(window.innerHeight - quickCreateMenuHeight - 12, quickCreateMenu.clientY - (16 * quickCreateMenuScale))),
     }
     : null;
+
+  const openQuickCreateMenu = (event: ReactMouseEvent<HTMLButtonElement>, day: Date, dayKey: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const offsetY = event.clientY - rect.top;
+    const renderedHourHeight = rect.height / HOURS.length;
+    const minutes = floorMinutesToStep((offsetY / renderedHourHeight) * 60);
+    const startsAt = setDateMinutes(day, minutes);
+    const endsAt = new Date(startsAt);
+    endsAt.setMinutes(endsAt.getMinutes() + 60);
+    setQuickCreateMenu({
+      dayKey,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      startsAt: formatLocalDateTime(startsAt),
+      endsAt: formatLocalDateTime(endsAt),
+    });
+  };
 
   return (
     <>
@@ -695,9 +714,6 @@ export const CalendarTimedView = ({
                     height: HOURS.length * hourHeight,
                     background: nowMarker.isToday ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.05)' : 'transparent',
                   }}
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                  }}
                 >
                   {HOURS.map((hour) => (
                     <div key={hour} className="relative border-b" style={{ height: hourHeight, borderColor: 'var(--surface-border)' }}>
@@ -740,21 +756,12 @@ export const CalendarTimedView = ({
                     aria-label={`Create item around ${dayKey}`}
                     className="absolute inset-0 z-10 cursor-default bg-transparent"
                     onClick={(event) => {
-                      const rect = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
-                      const offsetY = event.clientY - rect.top;
-                      const renderedHourHeight = rect.height / HOURS.length;
-                      const minutes = floorMinutesToStep((offsetY / renderedHourHeight) * 60);
-                      const startsAt = setDateMinutes(day, minutes);
-                      const endsAt = new Date(startsAt);
-                      endsAt.setMinutes(endsAt.getMinutes() + 60);
-                      setQuickCreateMenu({
-                        dayKey,
-                        clientX: event.clientX,
-                        clientY: event.clientY,
-                        startsAt: formatLocalDateTime(startsAt),
-                        endsAt: formatLocalDateTime(endsAt),
-                      });
+                      event.stopPropagation();
+                      if (quickCreateMenu) {
+                        setQuickCreateMenu(null);
+                      }
                     }}
+                    onDoubleClick={(event) => openQuickCreateMenu(event, day, dayKey)}
                   />
 
                   {dragPreviewLayout ? (
