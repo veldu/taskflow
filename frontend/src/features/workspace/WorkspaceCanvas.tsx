@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { animate, motion, useDragControls, useMotionValue } from "framer-motion";
+import { animate, motion, useDragControls, useMotionValue, type Transition } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -24,10 +24,16 @@ import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./
 
 const CANVAS_SIZE = 8000;
 const TARGET_WIDGET_VIEWPORT_FILL = 0.72;
-const TARGET_VIEWPORT_TRANSITION = {
+const OVERVIEW_VIEWPORT_FILL = 0.78;
+const OVERVIEW_PADDING = 180;
+const TARGET_VIEWPORT_TRANSITION: Transition = {
   duration: 0.22,
   ease: [0.16, 1, 0.3, 1],
-} as const;
+};
+const BUTTON_ZOOM_TRANSITION: Transition = {
+  duration: 0.11,
+  ease: [0.16, 1, 0.3, 1],
+};
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 const isInsideWidget = (target: EventTarget | null) => (
@@ -63,6 +69,8 @@ export const WorkspaceCanvas: React.FC<{
   const controls = useDragControls();
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const viewportTargetWidgetId = useWorkspaceUIStore((state) => state.viewportTargetWidgetId);
+  const viewportOverviewRequestId = useWorkspaceUIStore((state) => state.viewportOverviewRequestId);
+  const viewportZoomRequest = useWorkspaceUIStore((state) => state.viewportZoomRequest);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const setWorkspaceViewport = useWorkspaceUIStore((state) => state.setWorkspaceViewport);
   const widgets = useWorkspaceStore((state) => {
@@ -190,6 +198,33 @@ export const WorkspaceCanvas: React.FC<{
     targetViewportAnimationRef.current.forEach((animation) => animation.stop());
     targetViewportAnimationRef.current = [];
   }, []);
+
+  const animateViewportTo = useCallback((
+    nextX: number,
+    nextY: number,
+    nextScale: number,
+    nextBounds: { left: number; right: number; top: number; bottom: number },
+    workspaceId: string,
+    transition = TARGET_VIEWPORT_TRANSITION,
+  ) => {
+    stopTargetViewportAnimation();
+    const animations = [
+      animate(scale, nextScale, transition),
+      animate(x, nextX, transition),
+      animate(y, nextY, transition),
+    ];
+    targetViewportAnimationRef.current = animations;
+    setConstraints(nextBounds);
+    void Promise.all(animations.map((animation) => animation.then(() => undefined))).then(() => {
+      if (targetViewportAnimationRef.current !== animations) {
+        return;
+      }
+
+      targetViewportAnimationRef.current = [];
+      reportCenter(nextX, nextY);
+      scheduleViewportPersistence(workspaceId);
+    });
+  }, [reportCenter, scale, scheduleViewportPersistence, stopTargetViewportAnimation, x, y]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -561,25 +596,118 @@ export const WorkspaceCanvas: React.FC<{
       nextScale,
     );
 
-    stopTargetViewportAnimation();
-    const animations = [
-      animate(scale, nextScale, TARGET_VIEWPORT_TRANSITION),
-      animate(x, nextPosition.x, TARGET_VIEWPORT_TRANSITION),
-      animate(y, nextPosition.y, TARGET_VIEWPORT_TRANSITION),
-    ];
-    targetViewportAnimationRef.current = animations;
-    setConstraints(nextPosition.bounds);
-    void Promise.all(animations.map((animation) => animation.then(() => undefined))).then(() => {
-      if (targetViewportAnimationRef.current !== animations) {
-        return;
-      }
-
-      targetViewportAnimationRef.current = [];
-      reportCenter(nextPosition.x, nextPosition.y);
-      scheduleViewportPersistence(activeWorkspaceId);
-    });
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
     setViewportTargetWidgetId(null);
-  }, [activeWorkspaceId, clampPosition, reportCenter, scale, scheduleViewportPersistence, setViewportTargetWidgetId, stopTargetViewportAnimation, viewportTargetWidgetId, widgets, x, y]);
+  }, [activeWorkspaceId, animateViewportTo, clampPosition, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets]);
+
+  const previousOverviewRequestIdRef = useRef(viewportOverviewRequestId);
+
+  useEffect(() => {
+    if (!activeWorkspaceId || viewportOverviewRequestId === previousOverviewRequestIdRef.current) {
+      return;
+    }
+    previousOverviewRequestIdRef.current = viewportOverviewRequestId;
+
+    const { width, height } = containerSizeRef.current;
+    if (!width || !height) {
+      return;
+    }
+
+    const visibleWidgets = widgets.filter((widget) => widget.layout && !widget.layout.minimized);
+    if (visibleWidgets.length === 0) {
+      const nextScale = DEFAULT_WORKSPACE_ZOOM;
+      const nextPosition = clampPosition(initialX, initialY, nextScale);
+      animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
+      return;
+    }
+
+    const bounds = visibleWidgets.reduce(
+      (accumulator, widget) => {
+        const layout = widget.layout;
+        if (!layout) {
+          return accumulator;
+        }
+
+        return {
+          minX: Math.min(accumulator.minX, layout.x),
+          minY: Math.min(accumulator.minY, layout.y),
+          maxX: Math.max(accumulator.maxX, layout.x + layout.w),
+          maxY: Math.max(accumulator.maxY, layout.y + layout.h),
+        };
+      },
+      {
+        minX: Number.POSITIVE_INFINITY,
+        minY: Number.POSITIVE_INFINITY,
+        maxX: Number.NEGATIVE_INFINITY,
+        maxY: Number.NEGATIVE_INFINITY,
+      },
+    );
+
+    const overviewWidth = Math.max(1, (bounds.maxX - bounds.minX) + OVERVIEW_PADDING * 2);
+    const overviewHeight = Math.max(1, (bounds.maxY - bounds.minY) + OVERVIEW_PADDING * 2);
+    const nextScale = clampWorkspaceZoom(Math.min(
+      DEFAULT_WORKSPACE_ZOOM,
+      (width * OVERVIEW_VIEWPORT_FILL) / overviewWidth,
+      (height * OVERVIEW_VIEWPORT_FILL) / overviewHeight,
+    ));
+    const overviewCenterX = (bounds.minX + bounds.maxX) / 2;
+    const overviewCenterY = (bounds.minY + bounds.maxY) / 2;
+    const nextPosition = clampPosition(
+      (width / 2) - (overviewCenterX * nextScale),
+      (height / 2) - (overviewCenterY * nextScale),
+      nextScale,
+    );
+
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
+  }, [
+    activeWorkspaceId,
+    animateViewportTo,
+    clampPosition,
+    initialX,
+    initialY,
+    viewportOverviewRequestId,
+    widgets,
+  ]);
+
+  const previousZoomRequestIdRef = useRef(viewportZoomRequest?.id ?? null);
+
+  useEffect(() => {
+    if (!activeWorkspaceId || !viewportZoomRequest || viewportZoomRequest.id === previousZoomRequestIdRef.current) {
+      return;
+    }
+    previousZoomRequestIdRef.current = viewportZoomRequest.id;
+
+    const { width, height } = containerSizeRef.current;
+    if (!width || !height) {
+      return;
+    }
+
+    const nextScale = clampWorkspaceZoom(viewportZoomRequest.zoom);
+    const previousScale = scale.get();
+    if (Math.abs(nextScale - previousScale) < 0.0001) {
+      return;
+    }
+
+    const pointX = width / 2;
+    const pointY = height / 2;
+    const worldX = (pointX - x.get()) / previousScale;
+    const worldY = (pointY - y.get()) / previousScale;
+    const nextPosition = clampPosition(
+      pointX - worldX * nextScale,
+      pointY - worldY * nextScale,
+      nextScale,
+    );
+
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId, BUTTON_ZOOM_TRANSITION);
+  }, [
+    activeWorkspaceId,
+    animateViewportTo,
+    clampPosition,
+    scale,
+    viewportZoomRequest,
+    x,
+    y,
+  ]);
 
   return (
     <div

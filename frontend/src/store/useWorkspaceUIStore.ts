@@ -71,6 +71,8 @@ type WorkspaceViewport = {
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
+  viewportOverviewRequestId: number;
+  viewportZoomRequest: { id: number; zoom: number } | null;
   workspaceViewportById: Record<string, WorkspaceViewport>;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
@@ -86,6 +88,8 @@ type WorkspaceUIStore = {
   trackerActiveTaskId: string | null;
   setFocusedWidgetId: (id: string | null) => void;
   setViewportTargetWidgetId: (id: string | null) => void;
+  requestWorkspaceOverview: () => void;
+  requestWorkspaceZoom: (zoom: number) => void;
   setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
   clearWorkspaceViewport: (workspaceId: string) => void;
   setWorkspaceZoom: (workspaceId: string, zoom: number) => void;
@@ -115,6 +119,8 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
     (set) => ({
       focusedWidgetId: null,
       viewportTargetWidgetId: null,
+      viewportOverviewRequestId: 0,
+      viewportZoomRequest: null,
       workspaceViewportById: {},
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
@@ -130,6 +136,8 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       trackerActiveTaskId: null,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
+      requestWorkspaceOverview: () => set((state) => ({ viewportOverviewRequestId: state.viewportOverviewRequestId + 1 })),
+      requestWorkspaceZoom: (zoom) => set({ viewportZoomRequest: { id: Date.now() + Math.random(), zoom: clampWorkspaceZoom(zoom) } }),
       setWorkspaceViewport: (workspaceId, viewport) => set((state) => ({
         workspaceViewportById: {
           ...state.workspaceViewportById,

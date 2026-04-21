@@ -147,7 +147,7 @@ La UI trabaja con:
 - Preferencia explícita de UX del usuario para el canvas: el arrastre de widgets debe sentirse 1:1 con el ratón, sin smoothing, sin retardo visual y sin introducir animaciones/inercia que hagan que el widget "persiga" al cursor.
   En Framer Motion, preservar especialmente `dragElastic={0}` y `dragMomentum={false}` en los widgets salvo petición explícita del usuario.
   Si el canvas usa zoom por `scale`, el drag del widget debe compensar esa escala. Si no, cursor y header se separan aunque `dragElastic` sea `0`.
-- Excepción permitida: los centrados programáticos de viewport (`viewportTargetWidgetId`, por ejemplo doble click en header o píldora de tracking) pueden animar posición/zoom de forma breve y ágil.
+- Excepción permitida: las acciones programáticas de viewport (`viewportTargetWidgetId`, overview del workspace y botones de zoom +/- de la Title Bar) pueden animar posición/zoom de forma breve y ágil.
   No extender esa animación a drag manual del canvas, drag de widgets, resize ni operaciones directas del puntero.
 - Para overlays reutilizables que salen por portal o `position: fixed`, no leer el zoom global directamente. Usar el contexto de workspace overlay scale para que dentro del canvas hereden zoom y fuera de él se queden en `1`.
 - Para overlays contextuales nacidos dentro del workspace, usar también la capa contextual de overlays del workspace. No deben pasar por encima de la sidebar o la titlebar; los únicos que deben superar el shell son modales globales reales.
