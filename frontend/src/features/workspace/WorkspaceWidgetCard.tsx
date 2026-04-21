@@ -251,6 +251,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   const [resizeState, setResizeState] = useState<ResizeState | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
+  const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
   const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
   const renameWidget = useWidgetStore((state) => state.renameWidget);
@@ -444,6 +445,19 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
     });
   };
 
+  const handleHeaderDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('button, input, textarea, select, [contenteditable="true"]')) {
+      return;
+    }
+
+    event.stopPropagation();
+    event.preventDefault();
+    setFocusedWidgetId(widget.id);
+    setViewportTargetWidgetId(widget.id);
+    void bringWidgetToFront(widget.id);
+  };
+
   return (
     <>
       <motion.div
@@ -484,6 +498,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
               startY: yMv.get(),
             });
           }}
+          onDoubleClickHeader={handleHeaderDoubleClick}
         >
           {renderWidgetContent(widget, { width, height }, onWidgetConfigUpdate, getViewportCenter)}
         </WidgetContainer>

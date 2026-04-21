@@ -9,6 +9,7 @@ interface WidgetContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   onClose?: () => void;
   onMinimize?: () => void;
   onPointerDownHeader?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDoubleClickHeader?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onTitleChange?: (title: string) => void | Promise<void>;
   hasSettings?: boolean;
   settingsContent?: React.ReactNode;
@@ -25,6 +26,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
     onClose,
     onMinimize,
     onPointerDownHeader,
+    onDoubleClickHeader,
     onTitleChange,
     hasSettings = false,
     settingsContent,
@@ -61,6 +63,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
         {/* HEADER */}
         <div 
           onPointerDown={isEditingTitle ? undefined : onPointerDownHeader}
+          onDoubleClick={isEditingTitle ? undefined : onDoubleClickHeader}
           className={cn(
             "drag-handle relative flex items-center justify-between px-4 py-3 border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]",
             isEditingTitle ? "cursor-text" : "cursor-grab active:cursor-grabbing",

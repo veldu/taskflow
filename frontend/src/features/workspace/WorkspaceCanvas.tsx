@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useDragControls, useMotionValue } from "framer-motion";
+import { animate, motion, useDragControls, useMotionValue } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
@@ -24,6 +24,10 @@ import { WorkspaceOverlayLayerProvider, WorkspaceOverlayScaleProvider } from "./
 
 const CANVAS_SIZE = 8000;
 const TARGET_WIDGET_VIEWPORT_FILL = 0.72;
+const TARGET_VIEWPORT_TRANSITION = {
+  duration: 0.22,
+  ease: [0.16, 1, 0.3, 1],
+} as const;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 const isInsideWidget = (target: EventTarget | null) => (
@@ -38,6 +42,7 @@ export const WorkspaceCanvas: React.FC<{
   const containerSizeRef = useRef({ width: 0, height: 0 });
   const persistViewportTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistZoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const targetViewportAnimationRef = useRef<Array<{ stop: () => void }>>([]);
   const keyboardFrameRef = useRef<number | null>(null);
   const lastKeyboardFrameRef = useRef<number | null>(null);
   const pressedKeysRef = useRef<Set<string>>(new Set());
@@ -181,6 +186,11 @@ export const WorkspaceCanvas: React.FC<{
     }
   }, []);
 
+  const stopTargetViewportAnimation = useCallback(() => {
+    targetViewportAnimationRef.current.forEach((animation) => animation.stop());
+    targetViewportAnimationRef.current = [];
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -252,8 +262,9 @@ export const WorkspaceCanvas: React.FC<{
       }
     }
 
+    stopTargetViewportAnimation();
     stopKeyboardNavigation();
-  }, [activeWorkspaceId, persistViewport, scale, stopKeyboardNavigation]);
+  }, [activeWorkspaceId, persistViewport, scale, stopKeyboardNavigation, stopTargetViewportAnimation]);
 
   const previousWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
 
@@ -287,6 +298,7 @@ export const WorkspaceCanvas: React.FC<{
   }, [activeWorkspaceId, clampPosition, initialX, initialY, persistViewport, reportCenter, scale, x, y]);
 
   const applyZoom = useCallback((targetScale: number, clientX: number, clientY: number) => {
+    stopTargetViewportAnimation();
     const container = containerRef.current;
     if (!container) {
       return;
@@ -312,7 +324,7 @@ export const WorkspaceCanvas: React.FC<{
     x.set(clampedX);
     y.set(clampedY);
     scheduleZoomPersistence(activeWorkspaceId, nextScale);
-  }, [activeWorkspaceId, clampPosition, scale, scheduleZoomPersistence, x, y]);
+  }, [activeWorkspaceId, clampPosition, scale, scheduleZoomPersistence, stopTargetViewportAnimation, x, y]);
 
   useEffect(() => {
     const nextScale = currentWorkspaceZoom;
@@ -381,6 +393,8 @@ export const WorkspaceCanvas: React.FC<{
         lastKeyboardFrameRef.current = null;
         return;
       }
+
+      stopTargetViewportAnimation();
 
       const container = containerRef.current;
       if (!container) {
@@ -507,6 +521,7 @@ export const WorkspaceCanvas: React.FC<{
     scale,
     scheduleViewportPersistence,
     stopKeyboardNavigation,
+    stopTargetViewportAnimation,
     x,
     y,
   ]);
@@ -546,14 +561,25 @@ export const WorkspaceCanvas: React.FC<{
       nextScale,
     );
 
-    scale.set(nextScale);
-    x.set(nextPosition.x);
-    y.set(nextPosition.y);
+    stopTargetViewportAnimation();
+    const animations = [
+      animate(scale, nextScale, TARGET_VIEWPORT_TRANSITION),
+      animate(x, nextPosition.x, TARGET_VIEWPORT_TRANSITION),
+      animate(y, nextPosition.y, TARGET_VIEWPORT_TRANSITION),
+    ];
+    targetViewportAnimationRef.current = animations;
     setConstraints(nextPosition.bounds);
-    reportCenter(nextPosition.x, nextPosition.y);
-    scheduleViewportPersistence(activeWorkspaceId);
+    void Promise.all(animations.map((animation) => animation.then(() => undefined))).then(() => {
+      if (targetViewportAnimationRef.current !== animations) {
+        return;
+      }
+
+      targetViewportAnimationRef.current = [];
+      reportCenter(nextPosition.x, nextPosition.y);
+      scheduleViewportPersistence(activeWorkspaceId);
+    });
     setViewportTargetWidgetId(null);
-  }, [activeWorkspaceId, clampPosition, reportCenter, scale, scheduleViewportPersistence, setViewportTargetWidgetId, viewportTargetWidgetId, widgets, x, y]);
+  }, [activeWorkspaceId, clampPosition, reportCenter, scale, scheduleViewportPersistence, setViewportTargetWidgetId, stopTargetViewportAnimation, viewportTargetWidgetId, widgets, x, y]);
 
   return (
     <div
@@ -572,6 +598,7 @@ export const WorkspaceCanvas: React.FC<{
         onPointerDown={(e) => {
           // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)
           if (e.target === e.currentTarget) {
+            stopTargetViewportAnimation();
             controls.start(e.nativeEvent);
             setFocusedWidgetId(null);
           }
