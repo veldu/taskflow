@@ -335,5 +335,5 @@ async def build_workspace_from_blueprint(
             }
             session.add(widget)
 
-    await session.commit()
+    await session.flush()
     return await workspace_service.get_workspace_or_raise(session, workspace.id, include_widgets=True)

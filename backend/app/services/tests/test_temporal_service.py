@@ -214,3 +214,60 @@ async def test_update_time_entry_normalizes_aware_datetime_when_closing_entry():
 
     assert result.ended_at == datetime(2026, 3, 30, 16, 40, 0)
     assert task.tracked_minutes == 6
+
+
+@pytest.mark.asyncio
+async def test_update_time_entry_recalculates_tracked_minutes_when_duration_shrinks():
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo", tracked_minutes=30)
+    entry = TaskTimeEntry(
+        id="entry-1",
+        workspace_id="ws-1",
+        task_id="task-1",
+        started_at=datetime(2026, 3, 30, 16, 0, 0),
+        ended_at=datetime(2026, 3, 30, 16, 30, 0),
+        source="manual",
+    )
+    session = _FakeSession(
+        tasks={"task-1": task},
+        time_entries={"entry-1": entry},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[entry]),
+        ],
+    )
+
+    result = await temporal_service.update_time_entry(
+        session,
+        "entry-1",
+        ended_at=datetime(2026, 3, 30, 16, 15, 0),
+        ended_at_provided=True,
+    )
+
+    assert result.ended_at == datetime(2026, 3, 30, 16, 15, 0)
+    assert task.tracked_minutes == 15
+
+
+@pytest.mark.asyncio
+async def test_delete_time_entry_recalculates_tracked_minutes_to_zero():
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo", tracked_minutes=15)
+    entry = TaskTimeEntry(
+        id="entry-1",
+        workspace_id="ws-1",
+        task_id="task-1",
+        started_at=datetime(2026, 3, 30, 16, 0, 0),
+        ended_at=datetime(2026, 3, 30, 16, 15, 0),
+        source="manual",
+    )
+    session = _FakeSession(
+        tasks={"task-1": task},
+        time_entries={"entry-1": entry},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    await temporal_service.delete_time_entry(session, "entry-1")
+
+    assert task.tracked_minutes == 0
+    assert session.deleted == [entry]
+    assert session.commits == 1

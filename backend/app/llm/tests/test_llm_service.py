@@ -42,7 +42,7 @@ async def test_llm_service_generate_returns_structured_result(monkeypatch):
     async def fake_get_provider(runtime=None):
         return fake_provider
 
-    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+    monkeypatch.setattr("app.llm.service._get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     result = await llm_service.generate(
@@ -74,7 +74,7 @@ async def test_llm_service_stream_yields_chunks(monkeypatch):
     async def fake_get_provider(runtime=None):
         return fake_provider
 
-    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+    monkeypatch.setattr("app.llm.service._get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     chunks = []
@@ -107,7 +107,7 @@ async def test_llm_service_release_resolves_model_name_from_role(monkeypatch):
     async def fake_get_provider(runtime=None):
         return fake_provider
 
-    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+    monkeypatch.setattr("app.llm.service._get_runtime_ai_settings", fake_runtime)
     monkeypatch.setattr(llm_service, "_get_provider", fake_get_provider)
 
     await llm_service.release(role=LLMModelRole.CREATE)
@@ -154,7 +154,7 @@ async def test_llm_service_propagates_cloud_not_ready(monkeypatch):
     async def fake_runtime():
         raise CloudModeNotReadyError(reason="missing_api_key")
 
-    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+    monkeypatch.setattr("app.llm.service._get_runtime_ai_settings", fake_runtime)
 
     with pytest.raises(CloudModeNotReadyError):
         await llm_service.generate(

@@ -25,17 +25,23 @@ class _FakeScalarResult:
 class _FakeExecuteResult:
     def __init__(self, items=None):
         self._scalars = _FakeScalarResult(items=items)
+        self._items = items or []
 
     def scalars(self):
         return self._scalars
 
+    def scalar_one_or_none(self):
+        return self._items[0] if self._items else None
+
 
 class _FakeSession:
-    def __init__(self, creation_sessions=None, workspaces=None):
+    def __init__(self, creation_sessions=None, workspaces=None, commit_side_effects=None):
         self.creation_sessions = creation_sessions or {}
         self.workspaces = workspaces or {}
         self.commits = 0
         self.flushes = 0
+        self.rollbacks = 0
+        self.commit_side_effects = list(commit_side_effects or [])
 
     async def execute(self, statement):
         sql = str(statement)
@@ -63,6 +69,10 @@ class _FakeSession:
             self.workspaces[instance.id] = instance
 
     async def commit(self):
+        if self.commit_side_effects:
+            effect = self.commit_side_effects.pop(0)
+            if effect is not None:
+                raise effect
         self.commits += 1
 
     async def refresh(self, instance):
@@ -72,6 +82,7 @@ class _FakeSession:
         self.flushes += 1
 
     async def rollback(self):
+        self.rollbacks += 1
         return None
 
 
@@ -92,7 +103,7 @@ def _build_classifier_result(**overrides):
 
 @pytest.fixture(autouse=True)
 def _stub_enricher(monkeypatch):
-    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint="", **_kwargs):
         return base_modules, workspace_creation_service._normalize_enrichment_meta({})
 
     monkeypatch.setattr(
@@ -247,6 +258,63 @@ def test_build_question_presentation_filters_low_signal_acknowledgements():
     ]
 
 
+def test_finalize_strategy_result_makes_low_confidence_fallback_explicit_and_consistent():
+    finalized = workspace_creation_service._finalize_strategy_result(
+        WorkspaceCreationStrategyResult(
+            archetype="software_product",
+            confidence=0.42,
+            source_of_truth="",
+            structure_decisions=[
+                "Separate sprint execution from backlog refinement.",
+                "Use a release checklist before every ship.",
+            ],
+            user_proposal="This looks like a software product with a sprint board and backlog.",
+            blueprint_seed={},
+            reasoning_notes_internal="Low confidence specialized match.",
+        ),
+        {
+            "workspace_name": "Shipboard",
+            "workspace_goal": "Plan and ship product work",
+        },
+    )
+
+    assert finalized["archetype"] == "single_execution_flow"
+    assert finalized["matched_archetype"] == "software_product"
+    assert finalized["fallback_reason"]
+    assert "software product" in finalized["fallback_reason"].lower()
+    assert finalized["structure_decisions"] == workspace_creation_service._default_structure_decisions(
+        "single_execution_flow",
+        {"workspace_name": "Shipboard", "workspace_goal": "Plan and ship product work"},
+    )
+    assert "software product" in finalized["user_proposal"].lower()
+    assert "one simpler execution flow" in finalized["user_proposal"].lower()
+
+
+def test_build_proposal_presentation_surfaces_low_confidence_fallback_reason():
+    presentation = workspace_creation_service._build_proposal_presentation({
+        "intent_profile": {
+            "workspace_goal": "Plan and ship product work",
+            "workspace_name": "Shipboard",
+        },
+        "strategy_synthesis": {
+            "archetype": "single_execution_flow",
+            "matched_archetype": "software_product",
+            "fallback_reason": (
+                "I can see signs of a software product setup, but not with enough confidence yet, "
+                "so I'm keeping the first proposal as one simpler execution flow."
+            ),
+            "user_proposal": (
+                "I can see signs of a software product setup, but not with enough confidence yet, "
+                "so I'm keeping the first proposal as one simpler execution flow."
+            ),
+        },
+    })
+
+    assert presentation.headline == "One execution flow, kept simple."
+    assert presentation.supporting_lines
+    assert "software product" in presentation.supporting_lines[0].lower()
+
+
 def test_build_context_chips_omits_duplicate_primary_job():
     draft = workspace_creation_service._build_initial_creation_draft()
     draft["intent_profile"] = {
@@ -307,7 +375,7 @@ async def test_process_user_message_skips_interview_for_rich_initial_brief(monke
     session = _FakeSession(creation_sessions={"session-rich-brief": creation_session})
 
     async def fake_classify(**kwargs):
-        return _build_classifier_result(message_intent="provide_context")
+        return _build_classifier_result(message_intent="provide_context", should_exit_interview=True)
 
     async def fail_interview(*args, **kwargs):
         raise AssertionError("Interview should be skipped for a rich initial brief.")
@@ -898,7 +966,7 @@ async def test_process_user_message_fallback_without_enricher_keeps_blueprint_cl
             reasoning_notes_internal="Ops flow.",
         )
 
-    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint="", **_kwargs):
         meta = workspace_creation_service._normalize_enrichment_meta({})
         meta["families"]["notes"] = {
             "status": "fallback",
@@ -993,7 +1061,7 @@ async def test_patch_session_context_reenriches_visible_content(monkeypatch):
     )
     session = _FakeSession(creation_sessions={"session-reenrich": creation_session})
 
-    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint=""):
+    async def fake_generate_enriched_modules_with_meta(intent, strategy, base_modules, language_hint="", **_kwargs):
         enriched_modules = []
         for module in base_modules:
             next_module = dict(module)
@@ -1543,6 +1611,14 @@ async def test_build_session_workspace_marks_button_started_build_as_confirmed(m
         "build_workspace_from_blueprint",
         fake_build_workspace_from_blueprint,
     )
+    async def fake_get_workspace_or_raise(current_session, workspace_id, include_widgets=False):
+        assert workspace_id == "workspace-button"
+        return built_workspace
+    monkeypatch.setattr(
+        workspace_creation_service.workspace_service,
+        "get_workspace_or_raise",
+        fake_get_workspace_or_raise,
+    )
 
     result = await workspace_creation_service.build_session_workspace(session, "session-button-build")
 
@@ -1594,6 +1670,14 @@ async def test_build_session_workspace_supports_legacy_blueprint_sessions(monkey
         "build_workspace_from_blueprint",
         fake_build_workspace_from_blueprint,
     )
+    async def fake_get_workspace_or_raise(current_session, workspace_id, include_widgets=False):
+        assert workspace_id == "workspace-2"
+        return built_workspace
+    monkeypatch.setattr(
+        workspace_creation_service.workspace_service,
+        "get_workspace_or_raise",
+        fake_get_workspace_or_raise,
+    )
 
     result = await workspace_creation_service.build_session_workspace(session, "session-legacy")
 
@@ -1601,6 +1685,68 @@ async def test_build_session_workspace_supports_legacy_blueprint_sessions(monkey
     assert result.workspace.id == "workspace-2"
     assert "conversation_state" in result.session.blueprint_draft
     assert result.session.blueprint_draft["blueprint"]["workspace_name"] == "Legacy Space"
+
+
+@pytest.mark.asyncio
+async def test_build_session_workspace_marks_session_failed_when_final_commit_breaks(monkeypatch):
+    now = datetime(2026, 4, 6, 12, 0, 0)
+    layered_draft = workspace_creation_service._build_initial_creation_draft()
+    layered_draft["blueprint"] = {
+        "workspace_name": "Ops Space",
+        "workspace_goal": "Coordinate operations.",
+        "seed_policy": {
+            "include_example_tasks": True,
+            "include_guidance_notes": True,
+        },
+        "modules": [
+            {
+                "module_type": "notes",
+                "name": "Ops Guide",
+                "purpose": "Reference",
+                "layout_role": "secondary",
+                "payload": {"sections": []},
+            },
+        ],
+    }
+    layered_draft["freeze_state"] = {
+        "proposal_ready": True,
+        "defaults_applied": True,
+        "validated": True,
+        "user_confirmed": False,
+        "phase": "freeze",
+    }
+    creation_session = WorkspaceCreationSession(
+        id="session-final-commit-fails",
+        status="ready_to_build",
+        messages_json=[workspace_creation_service._build_initial_system_message()],
+        blueprint_draft_json=layered_draft,
+        missing_info_json=[],
+        created_at=now,
+        updated_at=now,
+    )
+    built_workspace = Workspace(id="workspace-zombie", name="Ops Space", widgets=[])
+    session = _FakeSession(
+        creation_sessions={"session-final-commit-fails": creation_session},
+        workspaces={"workspace-zombie": built_workspace},
+        commit_side_effects=[RuntimeError("db write failed"), None],
+    )
+
+    async def fake_build_workspace_from_blueprint(current_session, blueprint):
+        assert blueprint.workspace_name == "Ops Space"
+        return built_workspace
+
+    monkeypatch.setattr(
+        workspace_creation_service,
+        "build_workspace_from_blueprint",
+        fake_build_workspace_from_blueprint,
+    )
+
+    result = await workspace_creation_service.build_session_workspace(session, "session-final-commit-fails")
+
+    assert result.status == "failed"
+    assert result.session.status == "failed"
+    assert result.error_message == "The workspace could not be built. You can adjust the plan and try again."
+    assert session.rollbacks == 1
 
 
 @pytest.mark.asyncio

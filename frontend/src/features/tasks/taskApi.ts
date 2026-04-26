@@ -16,6 +16,7 @@ export const createTaskRequest = async (
     due_date?: string | null;
     tags?: TaskEntity['tags'];
     workflow_id?: string | null;
+    current_state_id?: string | null;
     task_type_id?: string | null;
     initiative_id?: string | null;
     estimate_minutes?: number | null;

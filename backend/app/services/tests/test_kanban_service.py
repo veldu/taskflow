@@ -2,7 +2,7 @@ from datetime import datetime
 
 from app.services import kanban_service
 import pytest
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState
+from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
 
 
 class _FakeScalarResult:
@@ -25,12 +25,14 @@ class _FakeExecuteResult:
 
 
 class _FakeSession:
-    def __init__(self, task=None, *, widgets=None, workflows=None, states=None, task_types=None, execute_results=None):
+    def __init__(self, task=None, *, widgets=None, workflows=None, states=None, tasks=None, task_types=None, initiatives=None, execute_results=None):
         self.task = task
         self.widgets = widgets or {}
         self.workflows = workflows or {}
         self.states = states or {}
+        self.tasks = tasks or {}
         self.task_types = task_types or {}
+        self.initiatives = initiatives or {}
         self.execute_results = list(execute_results or [])
         self.added = []
         self.deleted = []
@@ -40,7 +42,7 @@ class _FakeSession:
         if model is Task:
             if self.task and entity_id == self.task.id:
                 return self.task
-            return None
+            return self.tasks.get(entity_id)
         if model is Widget:
             return self.widgets.get(entity_id)
         if model is Workflow:
@@ -49,6 +51,8 @@ class _FakeSession:
             return self.states.get(entity_id)
         if model is TaskType:
             return self.task_types.get(entity_id)
+        if model is Initiative:
+            return self.initiatives.get(entity_id)
         return None
 
     async def execute(self, statement):
@@ -170,6 +174,82 @@ async def test_sync_board_workflow_derives_completion_mode_from_reusable_workflo
 
 
 @pytest.mark.asyncio
+async def test_sync_board_workflow_deletes_unused_implicit_workflow_when_linking_reusable():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    implicit_workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+    implicit_state = WorkflowState(id="todo", workflow_id="board-1", name="Todo", color="#64748b", position=0, category="pending")
+    implicit_transition = WorkflowTransition(id="tr-1", workflow_id="board-1", from_state_id="todo", to_state_id="todo")
+    reusable_todo = WorkflowState(id="wf-todo", workflow_id="wf-1", name="Todo", color="#64748b", position=0, category="pending")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-1",
+            "completionMode": "manual",
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"title": "Todo"}},
+            "tagCatalog": [],
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        workflows={"board-1": implicit_workflow, "wf-1": workflow},
+        states={"todo": implicit_state, "wf-todo": reusable_todo},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[implicit_transition]),
+            _FakeExecuteResult(items=[implicit_state]),
+            _FakeExecuteResult(items=[reusable_todo]),
+        ],
+    )
+
+    config = await kanban_service.sync_board_workflow(session, board)
+
+    assert config["workflowId"] == "wf-1"
+    assert session.deleted == [implicit_transition, implicit_state, implicit_workflow]
+
+
+@pytest.mark.asyncio
+async def test_sync_board_workflow_preserves_referenced_implicit_workflow_when_linking_reusable():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    implicit_workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+    referenced_task = Task(id="task-1", workspace_id="ws-1", workflow_id="board-1", current_state_id="todo")
+    reusable_todo = WorkflowState(id="wf-todo", workflow_id="wf-1", name="Todo", color="#64748b", position=0, category="pending")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-1",
+            "completionMode": "manual",
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"title": "Todo"}},
+            "tagCatalog": [],
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        workflows={"board-1": implicit_workflow, "wf-1": workflow},
+        tasks={"task-1": referenced_task},
+        states={"wf-todo": reusable_todo},
+        execute_results=[
+            _FakeExecuteResult(items=[referenced_task]),
+            _FakeExecuteResult(items=[reusable_todo]),
+        ],
+    )
+
+    config = await kanban_service.sync_board_workflow(session, board)
+
+    assert config["workflowId"] == "wf-1"
+    assert session.deleted == []
+    assert implicit_workflow in session.added
+
+
+@pytest.mark.asyncio
 async def test_sync_board_workflow_keeps_simple_board_workflow_id_null():
     board = Widget(
         id="board-1",
@@ -199,6 +279,40 @@ async def test_sync_board_workflow_keeps_simple_board_workflow_id_null():
 
     assert config["workflowId"] is None
     assert board.config["workflowId"] is None
+
+
+@pytest.mark.asyncio
+async def test_sync_board_workflow_detaches_missing_reusable_workflow_and_falls_back_to_simple_board():
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-missing",
+            "completionMode": "manual",
+            "columnOrder": ["todo", "doing"],
+            "columns": {
+                "todo": {"title": "Todo", "color": "#64748b", "kind": "pending"},
+                "doing": {"title": "Doing", "color": "#0ea5e9", "kind": "active"},
+            },
+            "tagCatalog": [],
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    config = await kanban_service.sync_board_workflow(session, board)
+
+    assert config["workflowId"] is None
+    assert board.config["workflowId"] is None
+    assert session.states["todo"].workflow_id == "board-1"
+    assert session.states["doing"].workflow_id == "board-1"
 
 
 @pytest.mark.asyncio
@@ -324,6 +438,51 @@ async def test_create_task_defaults_to_first_board_task_type_filter():
 
     assert task.task_type_id == "type-1"
     assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_create_task_persists_due_date_initiative_and_estimate():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", color="#64748b", position=0, category="pending")
+    initiative = Initiative(id="initiative-1", workspace_id="ws-1", title="Work Club")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Backend",
+        config={
+            "workflowId": "wf-1",
+            "taskTypeIds": [],
+            "completionMode": "manual",
+            "columnOrder": ["legacy"],
+            "columns": {"legacy": {"title": "Legacy"}},
+        },
+    )
+    session = _FakeSession(
+        widgets={"board-1": board},
+        workflows={"wf-1": workflow},
+        states={"todo": todo},
+        initiatives={"initiative-1": initiative},
+        execute_results=[
+            _FakeExecuteResult(items=[todo]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[]),
+        ],
+    )
+
+    task = await kanban_service.create_task(
+        session,
+        board_widget_id="board-1",
+        column_id="todo",
+        title="New Feature",
+        due_date=datetime(2026, 3, 30, 12, 0, 0).date(),
+        initiative_id="initiative-1",
+        estimate_minutes=90,
+    )
+
+    assert task.due_date.isoformat() == "2026-03-30"
+    assert task.initiative_id == "initiative-1"
+    assert task.estimate_minutes == 90
 
 
 @pytest.mark.asyncio

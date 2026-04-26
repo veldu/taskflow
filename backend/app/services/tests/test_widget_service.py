@@ -100,6 +100,48 @@ async def test_update_widget_config_touches_updated_at():
 
 
 @pytest.mark.asyncio
+async def test_update_widget_config_sanitizes_notes_html():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "<p>old</p>"},
+        layout={"x": 10},
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.update_widget_config(
+        session,
+        "widget-1",
+        {
+            "content": '<p onclick="alert(1)">Hi</p><script>alert(2)</script><a href="javascript:alert(3)">link</a>',
+        },
+    )
+
+    assert result.config == {"content": "<p>Hi</p><a>link</a>"}
+
+
+@pytest.mark.asyncio
+async def test_create_widget_sanitizes_notes_html():
+    session = _FakeSession()
+
+    widget = await widget_service.create_widget(
+        session,
+        WidgetCreate(
+            name="Inbox",
+            type="notes",
+            workspace_id="ws-1",
+            config={"content": '<h1>Title</h1><iframe src="https://evil.test"></iframe>'},
+            layout={"x": 10},
+        ),
+    )
+
+    assert widget.config == {"content": "<h1>Title</h1>"}
+
+
+@pytest.mark.asyncio
 async def test_update_widget_config_syncs_kanban_workflow(monkeypatch):
     widget = Widget(
         id="widget-1",
@@ -141,6 +183,25 @@ async def test_update_widget_name_updates_widget_and_touches_timestamp():
     assert result.name == "Ideas"
     assert widget.updated_at > datetime(2026, 3, 20, 9, 0, 0)
     assert session.refreshes == [widget]
+
+
+@pytest.mark.asyncio
+async def test_update_widget_layout_clears_minimized_at_when_widget_is_restored():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "old"},
+        layout={"x": 10, "minimized": True, "minimizedAt": "2026-03-20T09:00:00Z"},
+        updated_at=datetime(2026, 3, 20, 9, 0, 0),
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    result = await widget_service.update_widget_layout(session, "widget-1", {"minimized": False})
+
+    assert result["new_layout"]["minimized"] is False
+    assert result["new_layout"]["minimizedAt"] is None
 
 
 @pytest.mark.asyncio

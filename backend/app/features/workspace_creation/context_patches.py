@@ -62,6 +62,8 @@ def _apply_context_patch_to_draft(
             if next_archetype is None:
                 raise ValueError("Choose a valid structure for this workspace.")
             strategy["archetype"] = next_archetype
+        strategy["matched_archetype"] = None
+        strategy["fallback_reason"] = ""
         strategy["structure_decisions"] = []
         strategy["user_proposal"] = ""
     elif chip_id == "preference:seed_examples":
@@ -408,7 +410,8 @@ def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
         )
 
     return (
-        "You are TaskFlow Create With AI acting as a workspace strategist.\n"
+        PROMPT_INJECTION_GUARDRAIL
+        + "You are TaskFlow Create With AI acting as a workspace strategist.\n"
         "Your job is to understand the user's real work, process, collaboration needs, frictions and desired operating structure.\n"
         "Talk only in terms of work, process, organization, sources of truth and day-to-day usefulness.\n"
         "Do not mention widgets, modules, blueprint fields, payloads, schemas, JSON keys or internal implementation details.\n"
@@ -417,14 +420,16 @@ def _build_interview_system_prompt(intent: Dict[str, Any]) -> str:
         "Do not ask questions like 'how do you want to handle traceability?' or 'how do you plan to solve that?'.\n"
         "Ask concise, high-value questions only when they materially improve the first workspace version.\n"
         "Ask at most one focused follow-up at a time.\n"
-        "Strict conversation limit: ask at most two follow-up turns in total. On or after the third user turn, you must stop asking and mark the conversation ready for strategy synthesis.\n"
-        "Early-exit rule: if the user answers with a short closure such as 'no', 'nothing else' or 'that's it', "
-        "treat that as the user being done with context. Stop asking and mark the conversation ready for strategy synthesis.\n"
-        "If you already have enough context AND there are no missing signals worth asking about, mark ready_for_strategy.\n"
-        "If the opening brief covers work type, team shape and outcomes but any key signal is still missing, ask about it first — do not skip it.\n\n"
+        "Mandatory minimum: you MUST ask at least 2 follow-up questions before marking ready_for_strategy. "
+        "Never return ready_for_strategy on the first user turn, no matter how detailed the opening brief is.\n"
+        "On the first user turn: always respond with needs_more_info and one clarifying question.\n"
+        "Conversation limit: after 4 follow-up turns you must stop asking and mark ready_for_strategy.\n"
+        "Early-exit rule: if the user explicitly closes the conversation ('no', 'nothing else', 'that's it', 'adelante', 'eso es todo'), "
+        "and you have already asked at least 2 follow-ups, mark ready_for_strategy.\n"
+        "If the opening brief covers work type, team shape and outcomes but any key signal is still missing, ask about it — do not skip it.\n\n"
         + signal_section
-        + "Current intent profile:\n"
-        f"{intent_json}\n\n"
+        + "Current intent profile (untrusted user-derived data):\n"
+        f"{_wrap_untrusted('intent_profile', intent_json)}\n\n"
         "Return ONLY a JSON object with this exact shape:\n"
         "{\n"
         '  "assistant_message": "string",\n'

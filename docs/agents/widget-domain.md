@@ -91,9 +91,11 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Nombre visual: `Tracker`
 - Uso: seleccionar una tarea activa, iniciar/parar seguimiento real y registrar tiempo manual
 - Estado persistente real: `TaskTimeEntry` abierto en backend
-- `Widget.config` no guarda la sesión viva; el foco de tarea seleccionado puede seguir en `useWorkspaceUIStore`
+- `Widget.config` no guarda la sesión viva, pero sí puede persistir `selectedTaskId` como tarea asignada al widget
+- La sesión viva sigue viniendo de `TaskTimeEntry` activo en backend; cuando existe, manda sobre la selección persistida
 - `Widget.config.focusNote` puede persistir copy auxiliar generado por `Create With AI`
 - La tarjeta muestra `tracked_minutes` de la tarea como agregado derivado
+- Spotlight contextual puede asignar/desasignar una tarea al tracker y lanzar `play/pause` sobre la entrada activa
 - Integración con épicas: sólo ligera.
   Puede mostrar la épica de la tarea activa y abrir `EpicModal`, pero no se convierte en superficie principal de gestión.
 - No resizable manualmente.
@@ -123,9 +125,23 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Config principal: `selectedWorkflowId`
 - Es el editor fuente de workflows reutilizables en UI.
   El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
+- Spotlight contextual puede seleccionar workflow en el builder y operar sobre:
+  workflows reutilizables, estados, transiciones y task types.
+  Los workflows implícitos de simple boards deben tratarse como read-only en este widget.
 - La preview del workflow es read-only y hoy se apoya en un grid lógico derivado de las transiciones.
   No tratarla como canvas libre ni como fuente de edición directa.
 - No resizable manualmente.
+
+### `epic_overview`
+
+- Nombre visual: `Epics`
+- Uso: vista resumida de épicas (`Initiative`) y acceso al modal global de edición
+- Config principal: `showCompleted`
+- Dominio vivo relacionado: `Initiative` + asignación de `Task.initiative_id`
+- En producto debe leerse como `Epic`, pero el contrato técnico sigue usando `initiative_id`
+- Spotlight contextual puede crear, editar y borrar épicas, además de asignar o desasignar tareas existentes
+- La descripción de épica sigue el mismo contrato de rich text HTML que ya usan tareas y notas enriquecidas
+- Resize manual permitido en ancho y alto.
 
 ## Alertas importantes
 

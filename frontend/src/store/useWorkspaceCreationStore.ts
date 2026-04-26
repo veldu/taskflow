@@ -4,9 +4,26 @@ import { useAISettingsStore } from './useAISettingsStore';
 import type {
   WorkspaceCreationContextPatchAction,
   WorkspaceCreationBuildResponse,
+  WorkspaceCreationPresentation,
   WorkspaceCreationSession,
   WorkspaceCreationSessionEnvelope,
 } from '../types/workspaceCreation';
+
+const FALLBACK_PRESENTATION: WorkspaceCreationPresentation = {
+  mode: 'question',
+  headline: 'What kind of work are we organizing in this workspace?',
+  supporting_lines: [],
+};
+
+function normalizeSession(raw: WorkspaceCreationSession): WorkspaceCreationSession {
+  return {
+    ...raw,
+    presentation: raw.presentation ?? FALLBACK_PRESENTATION,
+    proposal_preview: raw.proposal_preview ?? null,
+    context_chips: raw.context_chips ?? [],
+    missing_info: raw.missing_info ?? [],
+  };
+}
 
 type WorkspaceCreationStore = {
   session: WorkspaceCreationSession | null;
@@ -40,13 +57,14 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
         method: 'POST',
       });
 
+      const session = normalizeSession(data.session);
       set({
-        session: data.session,
+        session,
         isLoadingSession: false,
         lastNextAction: data.next_action,
         error: data.status === 'error' ? data.error_message ?? 'Could not open the AI creation session.' : null,
       });
-      return data.session;
+      return session;
     } catch (error) {
       console.error(error);
       set({
@@ -80,7 +98,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       );
 
       set({
-        session: data.session,
+        session: normalizeSession(data.session),
         isSendingMessage: false,
         lastNextAction: data.next_action,
         error: data.status === 'error' ? data.error_message ?? 'The AI message could not be processed.' : null,
@@ -132,7 +150,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
       );
 
       set({
-        session: data.session,
+        session: normalizeSession(data.session),
         updatingChipId: null,
         lastNextAction: data.next_action,
         error: data.status === 'error' ? data.error_message ?? 'The context chip could not be updated.' : null,
@@ -203,7 +221,7 @@ export const useWorkspaceCreationStore = create<WorkspaceCreationStore>()((set, 
         },
       );
       set({
-        session: data.session,
+        session: normalizeSession(data.session),
         isBuildingWorkspace: false,
         updatingChipId: null,
         lastNextAction: 'none',

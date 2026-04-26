@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.services import workspace_service
 from . import baseline as _baseline
 from . import context_patches as _context_patches
 from . import draft as _draft
@@ -374,6 +375,10 @@ async def process_user_message(
             enriched_modules, enrichment_meta = await _generate_enriched_modules_with_meta(
                 merged_intent, finalized_strategy, base_modules,
                 language_hint=classifier_result.language_hint,
+                conversation_summary="\n".join(
+                    m["content"] for m in transcript_messages
+                    if m.get("role") == "user" and isinstance(m.get("content"), str)
+                ),
             )
             frozen_blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
                 merged_intent,
@@ -507,6 +512,37 @@ async def build_session_workspace(
     try:
         workspace = await build_workspace_from_blueprint(session, blueprint)
         logger.info("[CREATE_AI] 🏗️  BUILD SUCCESS — workspace_id=%s", getattr(workspace, "id", "?"))
+
+        completed_session = await session.get(WorkspaceCreationSession, session_id)
+        if completed_session is None:
+            raise ValueError("Workspace creation session disappeared during build.")
+
+        completed_draft = _normalize_creation_draft(
+            completed_session.blueprint_draft_json or _build_initial_creation_draft()
+        )
+        completed_draft["freeze_state"] = _normalize_freeze_state({
+            **completed_draft.get("freeze_state", {}),
+            "phase": "build",
+        })
+        completed_draft["conversation_state"] = _normalize_conversation_state({
+            **completed_draft.get("conversation_state", {}),
+            "last_next_action": "none",
+        })
+
+        completed_session.status = "completed"
+        completed_session.blueprint_draft_json = completed_draft
+        completed_session.created_workspace_id = workspace.id
+        completed_session.missing_info_json = []
+        completed_session.updated_at = _utcnow()
+        session.add(completed_session)
+        await session.commit()
+        await session.refresh(completed_session)
+
+        persisted_workspace = await workspace_service.get_workspace_or_raise(
+            session,
+            workspace.id,
+            include_widgets=True,
+        )
     except Exception as exc:
         logger.exception("Workspace creation build failed: %s", exc)
         await session.rollback()
@@ -524,33 +560,8 @@ async def build_session_workspace(
             )
         raise
 
-    completed_session = await session.get(WorkspaceCreationSession, session_id)
-    if completed_session is None:
-        raise ValueError("Workspace creation session disappeared during build.")
-
-    completed_draft = _normalize_creation_draft(
-        completed_session.blueprint_draft_json or _build_initial_creation_draft()
-    )
-    completed_draft["freeze_state"] = _normalize_freeze_state({
-        **completed_draft.get("freeze_state", {}),
-        "phase": "build",
-    })
-    completed_draft["conversation_state"] = _normalize_conversation_state({
-        **completed_draft.get("conversation_state", {}),
-        "last_next_action": "none",
-    })
-
-    completed_session.status = "completed"
-    completed_session.blueprint_draft_json = completed_draft
-    completed_session.created_workspace_id = workspace.id
-    completed_session.missing_info_json = []
-    completed_session.updated_at = _utcnow()
-    session.add(completed_session)
-    await session.commit()
-    await session.refresh(completed_session)
-
     return WorkspaceCreationBuildResponse(
         status="completed",
         session=_make_session_read(completed_session),
-        workspace=workspace,
+        workspace=persisted_workspace,
     )

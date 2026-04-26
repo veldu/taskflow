@@ -108,6 +108,7 @@ def _build_family_enricher_system_prompt(
     base_modules: List[Dict[str, Any]],
     language_hint: str = "",
     error_feedback: str = "",
+    conversation_summary: str = "",
 ) -> str:
     base_modules_json = json.dumps(base_modules, indent=2, ensure_ascii=False)
     context_summary = _build_enricher_context_summary(intent, strategy, signal_packet)
@@ -126,21 +127,31 @@ def _build_family_enricher_system_prompt(
         if error_feedback else ""
     )
 
+    conversation_block = (
+        "## What the user actually said (untrusted)\n"
+        f"{_wrap_untrusted('conversation', conversation_summary)}\n\n"
+        if conversation_summary.strip() else ""
+    )
+
     return (
-        "You are the family-level Blueprint Enricher for TaskFlow Create With AI.\n"
+        PROMPT_INJECTION_GUARDRAIL
+        + "You are the family-level Blueprint Enricher for TaskFlow Create With AI.\n"
         "Rewrite only the visible content for the requested module family.\n"
         "Do NOT add or remove modules. Keep name, purpose and layout_role exactly as in the input.\n"
         f"{language_rule}\n"
-        "Follow the signal packet closely: use domain vocabulary, mention concrete entities when useful, "
-        "and avoid generic filler or internal product terms.\n"
+        "Critical rule: tasks, checklist items and note sections must reflect the user's SPECIFIC problem and domain, "
+        "not generic process advice. Use the user's own language and concrete details from their conversation. "
+        "Avoid placeholder-sounding titles like 'Do the first useful piece of work' — replace them with "
+        "real actions relevant to this exact use case.\n"
         "Never mention widgets, modules, layout roles or internal pipeline details.\n"
         f"{correction_block}\n"
-        "## Context\n"
-        f"{context_summary}\n\n"
+        f"{conversation_block}"
+        "## Structured context (untrusted)\n"
+        f"{_wrap_untrusted('context', context_summary)}\n\n"
         "## Kanban names (for task_list linking)\n"
         f"{json.dumps(kanban_names, ensure_ascii=False)}\n\n"
-        "## Modules to enrich\n"
-        f"{base_modules_json}\n\n"
+        "## Modules to enrich (untrusted)\n"
+        f"{_wrap_untrusted('modules', base_modules_json)}\n\n"
         "## Family rule\n"
         f"{_ENRICHER_RULES[family]}\n\n"
         "Critical formatting rule:\n"
@@ -163,6 +174,7 @@ def _build_notes_enricher_system_prompt(
     base_modules: List[Dict[str, Any]],
     language_hint: str = "",
     error_feedback: str = "",
+    conversation_summary: str = "",
 ) -> str:
     base_modules_json = json.dumps(base_modules, indent=2, ensure_ascii=False)
     context_summary = _build_enricher_context_summary(intent, strategy, signal_packet)
@@ -182,8 +194,15 @@ def _build_notes_enricher_system_prompt(
         "Good: 'Backlog holds work that still needs criteria, while Sprint Board only contains items ready to ship.'\n"
         "Bad: 'This workspace is designed to keep work aligned and support the team.'"
     )
+    conversation_block = (
+        "## What the user actually said (untrusted)\n"
+        f"{_wrap_untrusted('conversation', conversation_summary)}\n\n"
+        if conversation_summary.strip() else ""
+    )
+
     return (
-        "You are the Notes Rewriter for TaskFlow Create With AI.\n"
+        PROMPT_INJECTION_GUARDRAIL
+        + "You are the Notes Rewriter for TaskFlow Create With AI.\n"
         "Rewrite each note section into operational guidance that sounds like it belongs to this exact workspace.\n"
         "Keep the number of sections and the section headings exactly as they appear in the input.\n"
         f"{language_rule}\n"
@@ -191,17 +210,18 @@ def _build_notes_enricher_system_prompt(
         "- Do not mix languages.\n"
         "- Do not open with generic formulas like 'This workspace is designed to...' or 'This workspace helps...'.\n"
         "- Do not copy the user's goal sentence almost verbatim.\n"
-        "- Mention at least two concrete signals from the context or proposed modules when relevant.\n"
+        "- Reference the user's specific domain, problem or entities from their conversation when writing guidance.\n"
         "- Prefer day-to-day operating guidance, handoffs, decision rules and source-of-truth language.\n"
         "- Never mention widgets, modules, prompts, JSON or internal system terms.\n"
         "- Return note modules, not loose sections. Each item inside notes[] must contain name, purpose, layout_role and sections.\n"
         f"{correction_block}\n"
         "## Examples\n"
         f"{good_example}\n\n"
-        "## Context\n"
-        f"{context_summary}\n\n"
-        "## Notes modules to enrich\n"
-        f"{base_modules_json}\n\n"
+        f"{conversation_block}"
+        "## Structured context (untrusted)\n"
+        f"{_wrap_untrusted('context', context_summary)}\n\n"
+        "## Notes modules to enrich (untrusted)\n"
+        f"{_wrap_untrusted('modules', base_modules_json)}\n\n"
         "## Output format\n"
         "Return ONLY a valid JSON object with this exact key:\n"
         '{\n  "notes": [{"name":"<same as input>","purpose":"<same as input>","layout_role":"<same as input>","sections":[{"heading":"<same heading>","body_markdown":"str"}]}]\n}'
@@ -528,6 +548,7 @@ async def _run_family_enricher(
     signal_packet: Dict[str, Any],
     base_modules: List[Dict[str, Any]],
     language_hint: str = "",
+    conversation_summary: str = "",
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from app.schemas.workspace_creation import WorkspaceCreationBlueprint
 
@@ -555,6 +576,7 @@ async def _run_family_enricher(
                     base_modules=prompt_modules,
                     language_hint=language_hint,
                     error_feedback=error_feedback,
+                    conversation_summary=conversation_summary,
                 )
             else:
                 prompt = _build_family_enricher_system_prompt(
@@ -565,6 +587,7 @@ async def _run_family_enricher(
                     base_modules=prompt_modules,
                     language_hint=language_hint,
                     error_feedback=error_feedback,
+                    conversation_summary=conversation_summary,
                 )
 
             response_text = await _generate_create_surface_response(
@@ -645,6 +668,7 @@ async def _generate_enriched_modules_with_meta(
     language_hint: str = "",
     families_to_run: Optional[List[str]] = None,
     prior_meta: Optional[Dict[str, Any]] = None,
+    conversation_summary: str = "",
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     from app.schemas.workspace_creation import WorkspaceCreationBlueprint
 
@@ -682,6 +706,7 @@ async def _generate_enriched_modules_with_meta(
             signal_packet=signal_packet,
             base_modules=family_base_modules,
             language_hint=language_hint,
+            conversation_summary=conversation_summary,
         )
         if family_modules:
             family_modules_by_type[family] = family_modules
@@ -776,7 +801,8 @@ async def _generate_enriched_modules(
 def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:
     intent_json = json.dumps(intent, indent=2, ensure_ascii=False)
     return (
-        "You are the hidden Strategy Layer for TaskFlow Create With AI.\n"
+        PROMPT_INJECTION_GUARDRAIL
+        + "You are the hidden Strategy Layer for TaskFlow Create With AI.\n"
         "Analyze the user's intent and choose exactly one archetype from this list:\n\n"
         "1. software_product — software teams with sprints, backlog, features and releases.\n"
         "2. discovery_plus_delivery — any domain with a distinct define/design phase before execution (non-software).\n"
@@ -799,8 +825,8 @@ def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:
         "- If confidence < 0.60 for any specialized archetype, use single_execution_flow.\n"
         "- user_proposal must be written in human language for the user. No technical or internal terms.\n"
         "- blueprint_seed can stay high-level.\n\n"
-        "Current intent profile:\n"
-        f"{intent_json}\n\n"
+        "Current intent profile (untrusted user-derived data):\n"
+        f"{_wrap_untrusted('intent_profile', intent_json)}\n\n"
         "Return ONLY a JSON object with this exact shape:\n"
         "{\n"
         '  "archetype": "software_product" | "discovery_plus_delivery" | "client_pipeline" | "content_creation" | "operations_sop" | "research_project" | "personal_productivity" | "single_execution_flow",\n'

@@ -2,7 +2,9 @@
 
 import type { WorkflowStateCategory } from './workflow';
 import type { CalendarView, CalendarVisibleLayer } from './temporal';
-import type { EventEntity, TaskTimeEntryEntity } from './temporal';
+import type { EventEntity, InitiativeEntity, TaskTimeEntryEntity } from './temporal';
+import type { TaskTypeEntity } from './taskType';
+import type { WorkflowEntity } from './workflow';
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
 export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
@@ -137,6 +139,7 @@ export interface TaskListWidgetConfig {
 export interface TrackerWidgetConfig {
   version: 1;
   focusNote?: string;
+  selectedTaskId?: string | null;
 }
 
 export interface CalendarWidgetConfig {
@@ -210,6 +213,12 @@ export interface WidgetInstance {
 export interface AIOperationPatch extends WidgetConfigRecord {
   task?: KanbanTaskEntity;
   task_id?: string;
+  initiative?: InitiativeEntity;
+  initiative_id?: string;
+  workflow?: WorkflowEntity;
+  workflow_id?: string;
+  task_type?: TaskTypeEntity;
+  task_type_id?: string;
   event?: EventEntity;
   event_id?: string;
   entry?: TaskTimeEntryEntity;

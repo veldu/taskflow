@@ -3,6 +3,7 @@ import { formatMillisecondsAsClockDuration } from '../../lib/taskTime';
 
 export const createDefaultTrackerConfig = (): TrackerWidgetConfig => ({
   version: 1,
+  selectedTaskId: null,
 });
 
 export const normalizeTrackerConfig = (rawConfig: unknown): TrackerWidgetConfig => {
@@ -14,9 +15,13 @@ export const normalizeTrackerConfig = (rawConfig: unknown): TrackerWidgetConfig 
   const focusNote = typeof config.focusNote === 'string' && config.focusNote.trim()
     ? config.focusNote.trim()
     : undefined;
+  const selectedTaskId = typeof config.selectedTaskId === 'string' && config.selectedTaskId.trim()
+    ? config.selectedTaskId.trim()
+    : null;
 
   return {
     version: 1,
+    selectedTaskId,
     ...(focusNote ? { focusNote } : {}),
   };
 };

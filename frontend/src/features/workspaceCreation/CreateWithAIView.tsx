@@ -119,7 +119,7 @@ export const CreateWithAIView = ({
     if (!isLoadingSession && !isSendingMessage && !isBuildingWorkspace) {
       inputRef.current?.focus();
     }
-  }, [isBuildingWorkspace, isLoadingSession, isSendingMessage, session?.id, session?.presentation.headline]);
+  }, [isBuildingWorkspace, isLoadingSession, isSendingMessage, session?.id, session?.presentation?.headline]);
 
   useEffect(() => {
     if (draftMessage === '' && inputRef.current) {
@@ -259,7 +259,7 @@ export const CreateWithAIView = ({
                           <ThinkingPresentation />
                         ) : (
                           <motion.div
-                            key={`${session?.presentation.mode ?? 'question'}-${session?.presentation.headline ?? 'loading'}`}
+                            key={`${session?.presentation?.mode ?? 'question'}-${session?.presentation?.headline ?? 'loading'}`}
                             initial={{ opacity: 0, y: 26, filter: 'blur(12px)' }}
                             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
                             exit={{ opacity: 0, y: -26, filter: 'blur(12px)' }}
@@ -270,10 +270,10 @@ export const CreateWithAIView = ({
                               className="max-w-[780px] font-black leading-[1.08] tracking-[-0.05em] text-[var(--text-primary)]"
                               style={{ fontSize: 'clamp(1.7rem, 3.2vw, 2.7rem)' }}
                             >
-                              {session?.presentation.headline ?? 'What kind of work are we organizing in this workspace?'}
+                              {session?.presentation?.headline ?? 'What kind of work are we organizing in this workspace?'}
                             </h1>
 
-                            {session?.presentation.supporting_lines?.length ? (
+                            {session?.presentation?.supporting_lines?.length ? (
                               <div className="mt-5 flex max-w-[760px] flex-col gap-3">
                                 {session.presentation.supporting_lines.map((line, index) => (
                                   <p

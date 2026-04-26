@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { createTaskRequest, fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
 import { normalizeTaskEntity } from '../features/tasks/taskEntity';
+import { createWorkflowDefinitionsById } from '../features/workflows/workflowDefinition';
 import type { TaskEntity } from '../types/widget';
+import { useWorkflowStore } from './useWorkflowStore';
+import { useWorkspaceStore } from './useWorkspaceStore';
 
 const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => {
   const filtered = tasks.filter((task) => task.id !== nextTask.id);
@@ -11,6 +14,28 @@ const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => 
 
 const removeTask = (tasks: TaskEntity[], taskId: string): TaskEntity[] =>
   tasks.filter((task) => task.id !== taskId);
+
+const getOptimisticWorkflowSnapshot = (
+  workspaceId: string,
+  targetTask: TaskEntity,
+  nextWorkflowId: string,
+): TaskEntity['workflow'] => {
+  const workspace = useWorkspaceStore.getState().workspaces.find((item) => item.id === workspaceId);
+  const workspaceWidgets = workspace?.widgets ?? [];
+  const workspaceWorkflows = useWorkflowStore.getState().workflowsByWorkspace[workspaceId] ?? [];
+  const workflowDefinition = createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets).get(nextWorkflowId);
+
+  if (!workflowDefinition) {
+    return targetTask.workflow;
+  }
+
+  return {
+    id: nextWorkflowId,
+    column_order: workflowDefinition.columnOrder,
+    columns: workflowDefinition.columns,
+    completion_mode: workflowDefinition.completionMode,
+  };
+};
 
 type TaskStore = {
   tasksByWorkspace: Record<string, TaskEntity[]>;
@@ -179,9 +204,14 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       return;
     }
 
+    const nextWorkflowId = patch.workflow_id ?? targetTask.workflow_id;
+    const optimisticWorkflow = getOptimisticWorkflowSnapshot(workspaceId, targetTask, nextWorkflowId);
+
     const optimisticTask: TaskEntity = {
       ...targetTask,
       ...patch,
+      board_widget_id: nextWorkflowId,
+      workflow: optimisticWorkflow,
       workflow_id: patch.workflow_id ?? targetTask.workflow_id,
       column_id: patch.current_state_id ?? targetTask.column_id,
       current_state_id: patch.current_state_id ?? targetTask.current_state_id,

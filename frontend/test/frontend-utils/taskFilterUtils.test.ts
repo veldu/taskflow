@@ -150,4 +150,45 @@ describe('taskFilterUtils', () => {
       'task-earliest',
     ]);
   });
+
+  it('treats due dates as date-only keys in filters around local midnight', () => {
+    vi.setSystemTime(new Date(2026, 3, 2, 23, 59, 0));
+
+    const overdueTask = createTask({
+      id: 'task-overdue',
+      due_date: '2026-04-01',
+    });
+    const todayTask = createTask({
+      id: 'task-today',
+      due_date: '2026-04-02',
+    });
+    const tomorrowTask = createTask({
+      id: 'task-tomorrow',
+      due_date: '2026-04-03',
+    });
+
+    expect(applyTaskFilters(
+      [overdueTask, todayTask, tomorrowTask],
+      {
+        ...createDefaultTaskFilters(),
+        date: 'overdue',
+      },
+    ).map((task) => task.id)).toEqual(['task-overdue']);
+
+    expect(applyTaskFilters(
+      [overdueTask, todayTask, tomorrowTask],
+      {
+        ...createDefaultTaskFilters(),
+        date: 'today',
+      },
+    ).map((task) => task.id)).toEqual(['task-today']);
+
+    expect(applyTaskFilters(
+      [overdueTask, todayTask, tomorrowTask],
+      {
+        ...createDefaultTaskFilters(),
+        date: 'this_week',
+      },
+    ).map((task) => task.id)).toEqual(['task-today', 'task-tomorrow']);
+  });
 });

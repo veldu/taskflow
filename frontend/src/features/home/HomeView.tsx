@@ -170,7 +170,7 @@ export const HomeView = ({
               </h2>
 
               <div
-                className="flex h-10 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
+                className="flex h-9 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
                 style={{
                   ...homeSurfaceStyles.panel,
                 }}
@@ -262,19 +262,21 @@ const WorkspacePill = ({
   <button
     type="button"
     onClick={onOpen}
-    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all duration-200 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
+    className="group flex w-full items-center justify-between gap-3 rounded-full border px-5 py-2 text-left transition-all duration-200 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
     style={{
       ...homeSurfaceStyles.panel,
     }}
   >
-    <span className="truncate text-[14px] font-medium text-[var(--text-primary)]">
+    <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
       {workspace.name}
     </span>
 
     <div className="flex shrink-0 items-center gap-2">
       {workspace.is_pinned && <PillBadge label="Pinned" icon={Pin} />}
-      <PillBadge label={formatWorkspaceModifiedAt(workspace.updated_at)} />
       <ArrowUpRight size={14} className="text-[var(--text-secondary)] opacity-0 transition-opacity group-hover:opacity-100" />
+      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+        {formatWorkspaceModifiedAt(workspace.updated_at)}
+      </span>
     </div>
   </button>
 );

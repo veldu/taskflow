@@ -1,4 +1,5 @@
 import { apiRequest } from '../lib/apiClient';
+import { deepClone } from '../lib/deepClone';
 import type { WidgetInstance } from '../types/widget';
 
 type UpdateWidgetInStore = (
@@ -65,8 +66,14 @@ export const updateWidgetConfigWithPersistence = (
   onPersisted?: () => void | Promise<void>,
 ) => {
   updateWidgetInStore(widgetId, (widget) => {
-    const currentConfig = widget.config && typeof widget.config === 'object' ? widget.config : {};
-    const updatedConfig = { ...currentConfig, ...configPatch };
+    const currentConfig = widget.config && typeof widget.config === 'object'
+      ? deepClone(widget.config as Record<string, unknown>)
+      : {};
+    const nextPatch = deepClone(configPatch as Record<string, unknown>);
+    const updatedConfig = {
+      ...currentConfig,
+      ...nextPatch,
+    };
 
     const existing = pendingWidgetSaves.get(widgetId);
     if (existing) {
@@ -79,12 +86,12 @@ export const updateWidgetConfigWithPersistence = (
 
       await saveWidgetConfig(widgetId, pendingSave);
       pendingWidgetSaves.delete(widgetId);
-    }, 800);
+    }, 300);
 
     pendingWidgetSaves.set(widgetId, {
       timeout,
-      config: updatedConfig,
-      rollbackConfig: existing?.rollbackConfig ?? { ...(widget.config ?? {}) },
+      config: deepClone(updatedConfig),
+      rollbackConfig: existing?.rollbackConfig ?? currentConfig,
       updateWidgetInStore,
       reportError,
       onPersisted,

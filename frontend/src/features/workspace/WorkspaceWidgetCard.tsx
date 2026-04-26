@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { motion, useMotionValue } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { AlertModal } from '../../components/ui/AlertModal';
@@ -60,6 +60,10 @@ const clampNumber = (value: number, min: number, max?: number) => {
   const upperBound = max === undefined ? Number.POSITIVE_INFINITY : max;
   return Math.min(Math.max(value, min), upperBound);
 };
+
+const hasWidgetInWorkspaceStore = (widgetId: string): boolean =>
+  useWorkspaceStore.getState().workspaces.some((workspace) =>
+    workspace.widgets.some((candidate) => candidate.id === widgetId));
 
 const getWidgetResizeConfig = (widget: WidgetInstance) => {
   const widgetDefinition = WIDGET_CATALOG.find((candidate) => candidate.type === widget.type);
@@ -250,6 +254,8 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   } | null>(null);
   const [resizeState, setResizeState] = useState<ResizeState | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const widgetExists = useWorkspaceStore(useCallback((state) =>
+    state.workspaces.some((workspace) => workspace.widgets.some((candidate) => candidate.id === widget.id)), [widget.id]));
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const archiveWidget = useWidgetStore((state) => state.archiveWidget);
@@ -266,6 +272,24 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   const yMv = useMotionValue(y);
   const widthMv = useMotionValue(width);
   const heightMv = useMotionValue(height);
+  const cancelActivePointerInteractions = useCallback(() => {
+    setDragState(null);
+    setResizeState(null);
+  }, []);
+
+  useEffect(() => {
+    if (widgetExists) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      cancelActivePointerInteractions();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [cancelActivePointerInteractions, widgetExists]);
 
   useEffect(() => {
     xMv.set(x);
@@ -299,7 +323,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       }
 
       setDragState(null);
-      if (!onWidgetMove) {
+      if (!onWidgetMove || !hasWidgetInWorkspaceStore(widget.id)) {
         return;
       }
 
@@ -394,7 +418,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       }
 
       setResizeState(null);
-      if (!onWidgetMove) {
+      if (!onWidgetMove || !hasWidgetInWorkspaceStore(widget.id)) {
         return;
       }
 
@@ -530,6 +554,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={async () => {
           setIsDeleteModalOpen(false);
+          cancelActivePointerInteractions();
           await archiveWidget(widget.id);
         }}
         title="Delete widget?"

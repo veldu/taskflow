@@ -1,10 +1,11 @@
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Any, Awaitable, Callable, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Widget
+from app.db.models import Widget, WorkflowState, WorkflowTransition
 from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.support import (
     build_kanban_tags,
@@ -16,22 +17,31 @@ from app.features.orchestrator.support import (
 from app.schemas.tools import (
     ArchiveWidgetTool,
     ConfigureCalendarTool,
+    ConfigureKanbanTool,
     ConfigureChecklistTool,
     ConfigureClockTool,
+    ConfigureTrackerTool,
+    ConfigureWorkflowBuilderTool,
     ConfigureTaskListTool,
     ControlClockTool,
     CreateWidgetTool,
     ManageCalendarEventTool,
     ManageChecklistItemTool,
+    ManageInitiativeTool,
     ManageKanbanColumnTool,
+    ManageTaskScheduleBlockTool,
+    ManageTaskTypeTool,
     ManageTaskTimeTool,
     ManageTaskTool,
+    ManageWorkflowStateTool,
+    ManageWorkflowTool,
+    ManageWorkflowTransitionTool,
     RenameWidgetTool,
     RestoreWidgetTool,
     TransitionTaskTool,
     UpdateNoteContentTool,
 )
-from app.services import kanban_service, task_service, temporal_service
+from app.services import kanban_service, task_service, task_type_service, temporal_service, workflow_service
 from app.services.widget_lifecycle import archive_widget as archive_widget_record
 
 
@@ -40,6 +50,7 @@ class OrchestratorExecutionContext:
     session: AsyncSession
     workspace_id: str
     viewport_center: Optional[Dict[str, float]]
+    user_timezone: Optional[str]
     get_widgets: Callable[[AsyncSession, str, bool], Awaitable[List[Widget]]]
     resolve_target: Callable[[Optional[str], Optional[str], List[Widget]], Widget]
     get_widget_by_id: Callable[[AsyncSession, str, str, Optional[str]], Awaitable[Widget]]
@@ -47,6 +58,17 @@ class OrchestratorExecutionContext:
 
 def _utcnow() -> datetime:
     return datetime.utcnow()
+
+
+def _resolve_user_zone(timezone_name: Optional[str]) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name or "UTC")
+    except Exception:
+        return ZoneInfo("UTC")
+
+
+def _local_now_for_user(timezone_name: Optional[str]) -> datetime:
+    return datetime.now(_resolve_user_zone(timezone_name)).replace(tzinfo=None)
 
 
 def _parse_iso_date(value: Optional[str]) -> Optional[date]:
@@ -61,13 +83,18 @@ def _parse_iso_date(value: Optional[str]) -> Optional[date]:
         raise SemanticValidationError("La fecha indicada debe seguir el formato YYYY-MM-DD.") from exc
 
 
-def _parse_iso_datetime(value: Optional[str], *, default_now: bool = False) -> Optional[datetime]:
+def _parse_iso_datetime(
+    value: Optional[str],
+    *,
+    default_now: bool = False,
+    user_timezone: Optional[str] = None,
+) -> Optional[datetime]:
     if value is None:
-        return _utcnow() if default_now else None
+        return _local_now_for_user(user_timezone) if default_now else None
 
     clean_value = value.strip()
     if not clean_value:
-        return _utcnow() if default_now else None
+        return _local_now_for_user(user_timezone) if default_now else None
 
     normalized = clean_value.replace("Z", "+00:00")
     try:
@@ -76,8 +103,27 @@ def _parse_iso_datetime(value: Optional[str], *, default_now: bool = False) -> O
         raise SemanticValidationError("La fecha y hora indicada debe ser un datetime ISO válido.") from exc
 
     if parsed.tzinfo is not None and parsed.utcoffset() is not None:
-        return parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed.astimezone(_resolve_user_zone(user_timezone)).replace(tzinfo=None)
     return parsed
+
+
+def _resolve_time_range(
+    starts_at_raw: Optional[str],
+    ends_at_raw: Optional[str],
+    *,
+    default_now: bool = False,
+    default_duration: timedelta = timedelta(hours=1),
+    user_timezone: Optional[str] = None,
+) -> tuple:
+    starts_at = _parse_iso_datetime(starts_at_raw, default_now=default_now, user_timezone=user_timezone)
+    if starts_at is None:
+        raise SemanticValidationError("Hace falta una fecha/hora de inicio válida para esta operación.")
+    ends_at = _parse_iso_datetime(ends_at_raw, user_timezone=user_timezone)
+    if ends_at is None:
+        ends_at = starts_at + default_duration
+    if ends_at <= starts_at:
+        raise SemanticValidationError("La fecha de fin debe ser posterior al inicio.")
+    return starts_at, ends_at
 
 
 def _require_widget_id(widget_id: Optional[str], widget_type: str) -> str:
@@ -91,6 +137,11 @@ def _ensure_widget_type(widget: Widget, expected_types: List[str]) -> None:
         raise SemanticValidationError(
             f"El widget objetivo no es compatible con esta tool. Tipos válidos: {', '.join(expected_types)}."
         )
+
+
+def _ensure_workspace_entity(entity: Any, workspace_id: str, label: str) -> None:
+    if getattr(entity, "workspace_id", None) != workspace_id:
+        raise SemanticValidationError(f"{label} no pertenece al workspace actual.")
 
 
 def _default_kanban_column_kind(position: int) -> str:
@@ -121,6 +172,19 @@ def _coerce_checklist_items(raw_items: Any) -> List[Dict[str, Any]]:
     return items
 
 
+def _is_reusable_workflow_board(kanban_config: Dict[str, Any]) -> bool:
+    workflow_id = kanban_config.get("workflowId")
+    return isinstance(workflow_id, str) and bool(workflow_id.strip())
+
+
+def _ensure_simple_board_for_structure_changes(kanban_config: Dict[str, Any]) -> None:
+    if _is_reusable_workflow_board(kanban_config):
+        raise SemanticValidationError(
+            "Este kanban usa un workflow reutilizable cerrado. Puedes mover y crear tareas aquí, "
+            "pero la estructura del flujo se edita desde Workflow Builder, no desde el board."
+        )
+
+
 def serialize_calendar_event(event: Any) -> Dict[str, Any]:
     return {
         "id": event.id,
@@ -136,6 +200,33 @@ def serialize_calendar_event(event: Any) -> Dict[str, Any]:
         "status": event.status,
         "created_at": event.created_at.isoformat(),
         "updated_at": event.updated_at.isoformat(),
+    }
+
+
+async def serialize_initiative_for_client(
+    session: AsyncSession,
+    initiative: Any,
+) -> Dict[str, Any]:
+    return await temporal_service.serialize_initiative(session, initiative)
+
+
+async def serialize_workflow_for_client(
+    session: AsyncSession,
+    workflow: Any,
+) -> Dict[str, Any]:
+    return await workflow_service.serialize_workflow(session, workflow)
+
+
+def serialize_task_type_for_client(task_type: Any) -> Dict[str, Any]:
+    return {
+        "id": task_type.id,
+        "workspace_id": task_type.workspace_id,
+        "name": task_type.name,
+        "icon": task_type.icon,
+        "color": task_type.color,
+        "default_workflow_id": task_type.default_workflow_id,
+        "created_at": task_type.created_at.isoformat(),
+        "updated_at": task_type.updated_at.isoformat(),
     }
 
 
@@ -242,6 +333,22 @@ async def execute_tool(tool: Any, context: OrchestratorExecutionContext) -> List
         return await handle_clock_control(tool, context)
     if isinstance(tool, ManageKanbanColumnTool):
         return await handle_kanban_column(tool, context)
+    if isinstance(tool, ConfigureKanbanTool):
+        return await handle_kanban_config(tool, context)
+    if isinstance(tool, ConfigureTrackerTool):
+        return await handle_tracker_config(tool, context)
+    if isinstance(tool, ManageInitiativeTool):
+        return await handle_initiative(tool, context)
+    if isinstance(tool, ConfigureWorkflowBuilderTool):
+        return await handle_workflow_builder_config(tool, context)
+    if isinstance(tool, ManageWorkflowTool):
+        return await handle_workflow(tool, context)
+    if isinstance(tool, ManageWorkflowStateTool):
+        return await handle_workflow_state(tool, context)
+    if isinstance(tool, ManageWorkflowTransitionTool):
+        return await handle_workflow_transition(tool, context)
+    if isinstance(tool, ManageTaskTypeTool):
+        return await handle_task_type(tool, context)
     if isinstance(tool, ManageTaskTool):
         return await handle_task(tool, context)
     if isinstance(tool, TransitionTaskTool):
@@ -254,6 +361,8 @@ async def execute_tool(tool: Any, context: OrchestratorExecutionContext) -> List
         return await handle_calendar_config(tool, context)
     if isinstance(tool, ManageTaskTimeTool):
         return await handle_task_time(tool, context)
+    if isinstance(tool, ManageTaskScheduleBlockTool):
+        return await handle_task_schedule_block(tool, context)
     return []
 
 
@@ -439,6 +548,8 @@ async def handle_checklist_item(
                 "completed": False,
             }
         )
+    elif tool.action == "clear_completed":
+        items = [item for item in items if not item.get("completed", False)]
     else:
         item_index = next((index for index, item in enumerate(items) if item["id"] == tool.item_id), -1)
         if item_index < 0:
@@ -620,6 +731,7 @@ async def handle_kanban_column(
         "kanban",
     )
     kanban_config = kanban_service.normalize_board_config(widget.config)
+    _ensure_simple_board_for_structure_changes(kanban_config)
     columns = kanban_config["columns"]
     column_order = kanban_config["columnOrder"]
 
@@ -635,13 +747,23 @@ async def handle_kanban_column(
             "kind": _default_kanban_column_kind(insert_at),
         }
         column_order.insert(insert_at, column_id)
-    elif tool.action == "rename":
+    elif tool.action == "update":
         if not tool.column_id or tool.column_id not in columns:
-            raise SemanticValidationError("La columna kanban objetivo no existe para renombrar.")
-        if not tool.title or not tool.title.strip():
-            raise SemanticValidationError("Para renombrar una columna kanban se requiere un título.")
-        columns[tool.column_id]["title"] = tool.title.strip()
-    else:
+            raise SemanticValidationError("La columna kanban objetivo no existe para actualizar.")
+        if tool.title is not None:
+            if not tool.title.strip():
+                raise SemanticValidationError("Si actualizas el título de una columna kanban, no puede quedar vacío.")
+            columns[tool.column_id]["title"] = tool.title.strip()
+        if tool.kind is not None:
+            columns[tool.column_id]["kind"] = tool.kind
+        if tool.color is not None:
+            clean_color = tool.color.strip()
+            if not clean_color:
+                raise SemanticValidationError("Si actualizas el color de una columna kanban, debe ser un valor no vacío.")
+            columns[tool.column_id]["color"] = clean_color
+        if tool.title is None and tool.kind is None and tool.color is None:
+            raise SemanticValidationError("No hay cambios de columna para aplicar.")
+    elif tool.action == "delete":
         if not tool.column_id or tool.column_id not in columns:
             raise SemanticValidationError("La columna kanban objetivo no existe para borrar.")
         await kanban_service.assert_column_can_be_deleted(context.session, str(widget.id), tool.column_id)
@@ -651,6 +773,41 @@ async def handle_kanban_column(
         ]
         if not kanban_config["columnOrder"]:
             raise SemanticValidationError("Un tablero kanban debe conservar al menos una columna.")
+    else:
+        if not tool.column_id or tool.column_id not in columns:
+            raise SemanticValidationError("La columna kanban objetivo no existe para reordenar.")
+        if tool.position is None:
+            raise SemanticValidationError("Para reordenar una columna kanban se requiere una posición destino.")
+        next_order = [column_id for column_id in column_order if column_id != tool.column_id]
+        insert_at = max(0, min(tool.position, len(next_order)))
+        next_order.insert(insert_at, tool.column_id)
+        kanban_config["columnOrder"] = next_order
+
+    widget.config = kanban_config
+    context.session.add(widget)
+    await kanban_service.sync_board_workflow(context.session, widget)
+    await context.session.commit()
+    await context.session.refresh(widget)
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_kanban_config(
+    tool: ConfigureKanbanTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "kanban"),
+        "kanban",
+    )
+    kanban_config = kanban_service.normalize_board_config(widget.config)
+
+    if tool.completion_mode is not None:
+        _ensure_simple_board_for_structure_changes(kanban_config)
+        kanban_config["completionMode"] = tool.completion_mode
+    if tool.task_type_ids is not None:
+        kanban_config["taskTypeIds"] = tool.task_type_ids
 
     widget.config = kanban_config
     context.session.add(widget)
@@ -674,6 +831,119 @@ async def _resolve_task_context_widget(
     return widget
 
 
+async def _resolve_initiative_context_widget(
+    context: OrchestratorExecutionContext,
+    widget_id: Optional[str],
+) -> Widget:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(widget_id, "de épicas"),
+        None,
+    )
+    _ensure_widget_type(widget, ["epic_overview"])
+    return widget
+
+
+async def _resolve_workflow_builder_widget(
+    context: OrchestratorExecutionContext,
+    widget_id: Optional[str],
+) -> Widget:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(widget_id, "workflow_builder"),
+        None,
+    )
+    _ensure_widget_type(widget, ["workflow_builder"])
+    return widget
+
+
+async def _resolve_builder_target_workflow_id(
+    context: OrchestratorExecutionContext,
+    widget: Widget,
+    workflow_id: Optional[str],
+) -> str:
+    if workflow_id and workflow_id.strip():
+        return workflow_id.strip()
+
+    widget_config = widget.config if isinstance(widget.config, dict) else {}
+    selected_workflow_id = widget_config.get("selectedWorkflowId")
+    if isinstance(selected_workflow_id, str) and selected_workflow_id.strip():
+        return selected_workflow_id.strip()
+
+    workflows = await workflow_service.list_workspace_workflows(context.session, context.workspace_id)
+    reusable_workflows = []
+    for workflow in workflows:
+        if not await workflow_service.is_implicit_workflow(context.session, workflow.id):
+            reusable_workflows.append(workflow)
+    if len(reusable_workflows) == 1:
+        return reusable_workflows[0].id
+
+    raise SemanticValidationError(
+        "Hace falta indicar qué workflow del Workflow Builder quieres modificar."
+    )
+
+
+async def _ensure_reusable_workflow_target(
+    context: OrchestratorExecutionContext,
+    workflow_id: str,
+) -> Any:
+    workflow = await workflow_service.get_workflow_or_raise(context.session, workflow_id)
+    if workflow.workspace_id != context.workspace_id:
+        raise SemanticValidationError("El workflow indicado no pertenece al workspace actual.")
+    if await workflow_service.is_implicit_workflow(context.session, workflow.id):
+        raise SemanticValidationError(
+            "Ese workflow es implícito de un simple board y aquí debe tratarse como read-only. "
+            "Edita el board simple o trabaja con un workflow reutilizable."
+        )
+    return workflow
+
+
+async def _validate_workspace_task_ids(
+    context: OrchestratorExecutionContext,
+    task_ids: Optional[List[str]],
+) -> List[str]:
+    if task_ids is None:
+        return []
+
+    validated_ids: List[str] = []
+    seen = set()
+    for task_id in task_ids:
+        if not isinstance(task_id, str):
+            continue
+        clean_task_id = task_id.strip()
+        if not clean_task_id or clean_task_id in seen:
+            continue
+        await temporal_service.get_task_for_workspace(context.session, context.workspace_id, clean_task_id)
+        validated_ids.append(clean_task_id)
+        seen.add(clean_task_id)
+    return validated_ids
+
+
+async def _link_tasks_to_initiative(
+    context: OrchestratorExecutionContext,
+    task_ids: List[str],
+    initiative_id: Optional[str],
+) -> List[Dict[str, Any]]:
+    task_mutations: List[Dict[str, Any]] = []
+    for task_id in task_ids:
+        task = await task_service.update_task(
+            context.session,
+            task_id,
+            initiative_id=initiative_id,
+            initiative_id_provided=True,
+        )
+        task_mutations.append(
+            {
+                "operation": "KANBAN_TASK_UPDATED",
+                "widget_id": str(task.workflow_id),
+                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
+            }
+        )
+    return task_mutations
+
+
 async def handle_task(
     tool: ManageTaskTool,
     context: OrchestratorExecutionContext,
@@ -685,7 +955,7 @@ async def handle_task(
     if tool.action == "create":
         if widget.type == "kanban":
             kanban_config = kanban_service.normalize_board_config(widget.config)
-            target_column_id = kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None
+            target_column_id = tool.column_id or (kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None)
             if not target_column_id or target_column_id not in kanban_config["columns"]:
                 raise SemanticValidationError("No se pudo resolver la columna destino para crear la tarea.")
             task = await kanban_service.create_task(
@@ -694,13 +964,20 @@ async def handle_task(
                 column_id=target_column_id,
                 title=tool.title or "Nueva tarea",
                 description=tool.description or "",
+                due_date=due_date,
                 tags=tags,
+                task_type_id=tool.task_type_id,
+                initiative_id=tool.initiative_id,
+                estimate_minutes=tool.estimate_minutes,
             )
         else:
             filters = widget.config.get("filters", {}) if isinstance(widget.config, dict) else {}
             workflow_ids = filters.get("workflowIds") if isinstance(filters.get("workflowIds"), list) else []
             task_type_ids = filters.get("taskTypeIds") if isinstance(filters.get("taskTypeIds"), list) else []
             initiative_ids = filters.get("initiativeIds") if isinstance(filters.get("initiativeIds"), list) else []
+            resolved_workflow_id = tool.workflow_id or (workflow_ids[0] if len(workflow_ids) == 1 else None)
+            resolved_task_type_id = tool.task_type_id or (task_type_ids[0] if len(task_type_ids) == 1 else None)
+            resolved_initiative_id = tool.initiative_id or (initiative_ids[0] if len(initiative_ids) == 1 else None)
             task = await task_service.create_task(
                 context.session,
                 context.workspace_id,
@@ -708,9 +985,10 @@ async def handle_task(
                 description=tool.description or "",
                 due_date=due_date,
                 tags=tags,
-                workflow_id=workflow_ids[0] if len(workflow_ids) == 1 else None,
-                task_type_id=task_type_ids[0] if len(task_type_ids) == 1 else None,
-                initiative_id=initiative_ids[0] if len(initiative_ids) == 1 else None,
+                workflow_id=resolved_workflow_id,
+                task_type_id=resolved_task_type_id,
+                initiative_id=resolved_initiative_id,
+                estimate_minutes=tool.estimate_minutes,
             )
         return [
             {
@@ -723,6 +1001,8 @@ async def handle_task(
     if not tool.task_id:
         raise SemanticValidationError("La tarea objetivo no existe para esta operación.")
 
+    await temporal_service.get_task_for_workspace(context.session, context.workspace_id, tool.task_id)
+
     if tool.action == "update":
         task = await task_service.update_task(
             context.session,
@@ -733,6 +1013,11 @@ async def handle_task(
             due_date=None if tool.due_date_clear else due_date,
             due_date_provided=tool.due_date is not None or tool.due_date_clear,
             tags=tags,
+            initiative_id=None if tool.initiative_id_clear else tool.initiative_id,
+            initiative_id_provided=tool.initiative_id is not None or tool.initiative_id_clear,
+            task_type_id=None if tool.task_type_id_clear else tool.task_type_id,
+            task_type_id_provided=tool.task_type_id is not None or tool.task_type_id_clear,
+            estimate_minutes=tool.estimate_minutes,
         )
         return [
             {
@@ -750,6 +1035,349 @@ async def handle_task(
             "patch": {"task_id": tool.task_id},
         }
     ]
+
+
+async def handle_workflow_builder_config(
+    tool: ConfigureWorkflowBuilderTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_workflow_builder_widget(context, tool.widget_id)
+    new_config = dict(widget.config) if isinstance(widget.config, dict) else {"version": 1}
+
+    if tool.clear_selected_workflow:
+        new_config["selectedWorkflowId"] = None
+    if tool.selected_workflow_id is not None:
+        workflow = await workflow_service.get_workflow_or_raise(context.session, tool.selected_workflow_id)
+        if workflow.workspace_id != context.workspace_id:
+            raise SemanticValidationError("El workflow indicado no pertenece al workspace actual.")
+        new_config["selectedWorkflowId"] = workflow.id
+
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    await context.session.refresh(widget)
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_workflow(
+    tool: ManageWorkflowTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_workflow_builder_widget(context, tool.widget_id)
+
+    if tool.action == "create":
+        workflow = await workflow_service.create_workflow(
+            context.session,
+            context.workspace_id,
+            name=tool.name or "New Workflow",
+        )
+        new_config = dict(widget.config) if isinstance(widget.config, dict) else {"version": 1}
+        new_config["selectedWorkflowId"] = workflow.id
+        widget.config = new_config
+        context.session.add(widget)
+        await context.session.commit()
+        await context.session.refresh(widget)
+        return [
+            {
+                "operation": "WORKFLOW_UPSERT",
+                "widget_id": str(widget.id),
+                "patch": {"workflow": await serialize_workflow_for_client(context.session, workflow)},
+            },
+            {
+                "operation": "UPDATE",
+                "widget_id": str(widget.id),
+                "patch": {"config": widget.config},
+            },
+        ]
+
+    if not tool.workflow_id:
+        raise SemanticValidationError("Hace falta indicar el workflow objetivo para esta operación.")
+
+    workflow = await _ensure_reusable_workflow_target(context, tool.workflow_id)
+
+    if tool.action == "update":
+        workflow = await workflow_service.update_workflow(
+            context.session,
+            workflow.id,
+            name=tool.name,
+        )
+        return [
+            {
+                "operation": "WORKFLOW_UPSERT",
+                "widget_id": str(widget.id),
+                "patch": {"workflow": await serialize_workflow_for_client(context.session, workflow)},
+            }
+        ]
+
+    await workflow_service.delete_workflow(context.session, workflow.id)
+    new_config = dict(widget.config) if isinstance(widget.config, dict) else {"version": 1}
+    if new_config.get("selectedWorkflowId") == workflow.id:
+        new_config["selectedWorkflowId"] = None
+        widget.config = new_config
+        context.session.add(widget)
+        await context.session.commit()
+        await context.session.refresh(widget)
+        return [
+            {
+                "operation": "WORKFLOW_DELETED",
+                "widget_id": str(widget.id),
+                "patch": {"workflow_id": workflow.id},
+            },
+            {
+                "operation": "UPDATE",
+                "widget_id": str(widget.id),
+                "patch": {"config": widget.config},
+            },
+        ]
+
+    return [
+        {
+            "operation": "WORKFLOW_DELETED",
+            "widget_id": str(widget.id),
+            "patch": {"workflow_id": workflow.id},
+        }
+    ]
+
+
+async def handle_workflow_state(
+    tool: ManageWorkflowStateTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_workflow_builder_widget(context, tool.widget_id)
+
+    if tool.action == "delete":
+        if not tool.state_id:
+            raise SemanticValidationError("Hace falta indicar el estado objetivo para borrar.")
+        state = await context.session.get(WorkflowState, tool.state_id)
+        if state is None:
+            raise SemanticValidationError("El estado objetivo no existe.")
+        await _ensure_reusable_workflow_target(context, state.workflow_id)
+        workflow = await workflow_service.delete_workflow_state(context.session, tool.state_id)
+    else:
+        workflow_id = await _resolve_builder_target_workflow_id(context, widget, tool.workflow_id)
+        await _ensure_reusable_workflow_target(context, workflow_id)
+        if tool.action == "create":
+            workflow = await workflow_service.create_workflow_state(
+                context.session,
+                workflow_id,
+                state_id=None,
+                name=tool.name or "New State",
+                color=(tool.color or "#94a3b8"),
+                position=tool.position,
+                category=tool.category or "pending",
+            )
+        else:
+            if not tool.state_id:
+                raise SemanticValidationError("Hace falta indicar el estado objetivo para actualizar.")
+            state = await context.session.get(WorkflowState, tool.state_id)
+            if state is None:
+                raise SemanticValidationError("El estado objetivo no existe.")
+            await _ensure_reusable_workflow_target(context, state.workflow_id)
+            workflow = await workflow_service.update_workflow_state(
+                context.session,
+                tool.state_id,
+                name=tool.name,
+                color=tool.color,
+                position=tool.position,
+                category=tool.category,
+            )
+
+    return [
+        {
+            "operation": "WORKFLOW_UPSERT",
+            "widget_id": str(widget.id),
+            "patch": {"workflow": await serialize_workflow_for_client(context.session, workflow)},
+        }
+    ]
+
+
+async def handle_workflow_transition(
+    tool: ManageWorkflowTransitionTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_workflow_builder_widget(context, tool.widget_id)
+
+    if tool.action == "delete":
+        if not tool.transition_id:
+            raise SemanticValidationError("Hace falta indicar la transición objetivo para borrar.")
+        transition = await context.session.get(WorkflowTransition, tool.transition_id)
+        if transition is None:
+            raise SemanticValidationError("La transición objetivo no existe.")
+        await _ensure_reusable_workflow_target(context, transition.workflow_id)
+        workflow = await workflow_service.delete_workflow_transition(context.session, tool.transition_id)
+    elif tool.action == "create":
+        workflow_id = await _resolve_builder_target_workflow_id(context, widget, tool.workflow_id)
+        await _ensure_reusable_workflow_target(context, workflow_id)
+        if not tool.from_state_id or not tool.to_state_id:
+            raise SemanticValidationError("Para crear una transición hacen falta estado origen y destino.")
+        workflow = await workflow_service.create_workflow_transition(
+            context.session,
+            workflow_id,
+            from_state_id=tool.from_state_id,
+            to_state_id=tool.to_state_id,
+        )
+    else:
+        if not tool.transition_id:
+            raise SemanticValidationError("Hace falta indicar la transición objetivo para actualizar.")
+        transition = await context.session.get(WorkflowTransition, tool.transition_id)
+        if transition is None:
+            raise SemanticValidationError("La transición objetivo no existe.")
+        await _ensure_reusable_workflow_target(context, transition.workflow_id)
+        workflow = await workflow_service.update_workflow_transition(
+            context.session,
+            tool.transition_id,
+            from_state_id=tool.from_state_id,
+            to_state_id=tool.to_state_id,
+        )
+
+    return [
+        {
+            "operation": "WORKFLOW_UPSERT",
+            "widget_id": str(widget.id),
+            "patch": {"workflow": await serialize_workflow_for_client(context.session, workflow)},
+        }
+    ]
+
+
+async def handle_task_type(
+    tool: ManageTaskTypeTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_workflow_builder_widget(context, tool.widget_id)
+
+    if tool.action == "create":
+        task_type = await task_type_service.create_task_type(
+            context.session,
+            context.workspace_id,
+            name=tool.name or "New Task Type",
+            icon=tool.icon or "square",
+            color=tool.color or "#64748b",
+            default_workflow_id=tool.default_workflow_id,
+        )
+        return [
+            {
+                "operation": "TASK_TYPE_UPSERT",
+                "widget_id": str(widget.id),
+                "patch": {"task_type": serialize_task_type_for_client(task_type)},
+            }
+        ]
+
+    if not tool.task_type_id:
+        raise SemanticValidationError("Hace falta indicar el task type objetivo para esta operación.")
+
+    task_type = await task_type_service.get_task_type_or_raise(context.session, tool.task_type_id)
+    _ensure_workspace_entity(task_type, context.workspace_id, "El task type indicado")
+
+    if tool.action == "update":
+        task_type = await task_type_service.update_task_type(
+            context.session,
+            tool.task_type_id,
+            name=tool.name,
+            icon=tool.icon,
+            color=tool.color,
+            default_workflow_id=None if tool.default_workflow_id_clear else tool.default_workflow_id,
+            default_workflow_id_provided=tool.default_workflow_id is not None or tool.default_workflow_id_clear,
+        )
+        return [
+            {
+                "operation": "TASK_TYPE_UPSERT",
+                "widget_id": str(widget.id),
+                "patch": {"task_type": serialize_task_type_for_client(task_type)},
+            }
+        ]
+
+    await task_type_service.delete_task_type(context.session, tool.task_type_id)
+    return [
+        {
+            "operation": "TASK_TYPE_DELETED",
+            "widget_id": str(widget.id),
+            "patch": {"task_type_id": tool.task_type_id},
+        }
+    ]
+
+
+async def handle_initiative(
+    tool: ManageInitiativeTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await _resolve_initiative_context_widget(context, tool.widget_id)
+    target_date = _parse_iso_date(tool.target_date)
+    task_ids_to_link = await _validate_workspace_task_ids(context, tool.task_ids_to_link)
+    task_ids_to_unlink = await _validate_workspace_task_ids(context, tool.task_ids_to_unlink)
+
+    overlap = set(task_ids_to_link).intersection(task_ids_to_unlink)
+    if overlap:
+        raise SemanticValidationError("No se puede asignar y desasignar la misma tarea en la misma operación de épica.")
+
+    if tool.action == "create":
+        initiative = await temporal_service.create_initiative(
+            context.session,
+            context.workspace_id,
+            title=tool.title or "Nueva épica",
+            description=tool.description or "",
+            color=None,
+            status=tool.status or "active",
+            target_date=target_date,
+        )
+        mutations = [
+            {
+                "operation": "INITIATIVE_CREATED",
+                "widget_id": str(widget.id),
+                "patch": {"initiative": await serialize_initiative_for_client(context.session, initiative)},
+            }
+        ]
+        mutations.extend(await _link_tasks_to_initiative(context, task_ids_to_link, initiative.id))
+        return mutations
+
+    if not tool.initiative_id:
+        raise SemanticValidationError("Hace falta indicar la épica objetivo para esta operación.")
+
+    initiative = await temporal_service.get_initiative_or_raise(context.session, tool.initiative_id)
+    _ensure_workspace_entity(initiative, context.workspace_id, "La épica indicada")
+
+    if tool.action == "update":
+        initiative = await temporal_service.update_initiative(
+            context.session,
+            tool.initiative_id,
+            title=tool.title,
+            description=tool.description,
+            status=tool.status,
+            target_date=None if tool.target_date_clear else target_date,
+            target_date_provided=tool.target_date is not None or tool.target_date_clear,
+        )
+        mutations = [
+            {
+                "operation": "INITIATIVE_UPDATED",
+                "widget_id": str(widget.id),
+                "patch": {"initiative": await serialize_initiative_for_client(context.session, initiative)},
+            }
+        ]
+        mutations.extend(await _link_tasks_to_initiative(context, task_ids_to_unlink, None))
+        mutations.extend(await _link_tasks_to_initiative(context, task_ids_to_link, initiative.id))
+        return mutations
+
+    linked_tasks = [
+        task
+        for task in await task_service.list_workspace_tasks(context.session, context.workspace_id)
+        if task.initiative_id == tool.initiative_id
+    ]
+    await temporal_service.delete_initiative(context.session, tool.initiative_id)
+    mutations = [
+        {
+            "operation": "INITIATIVE_DELETED",
+            "widget_id": str(widget.id),
+            "patch": {"initiative_id": tool.initiative_id},
+        }
+    ]
+    for task in linked_tasks:
+        mutations.append(
+            {
+                "operation": "KANBAN_TASK_UPDATED",
+                "widget_id": str(task.workflow_id),
+                "patch": {"task": await serialize_kanban_task_for_client(context.session, task)},
+            }
+        )
+    return mutations
 
 
 async def handle_task_transition(
@@ -829,10 +1457,14 @@ async def handle_calendar_event(
     )
 
     if tool.action == "create":
-        starts_at = _parse_iso_datetime(tool.starts_at, default_now=True)
-        ends_at = _parse_iso_datetime(tool.ends_at)
-        if ends_at is None:
-            ends_at = starts_at + timedelta(hours=1)
+        default_duration = timedelta(days=1) if bool(tool.all_day) else timedelta(hours=1)
+        starts_at, ends_at = _resolve_time_range(
+            tool.starts_at,
+            tool.ends_at,
+            default_now=True,
+            default_duration=default_duration,
+            user_timezone=context.user_timezone,
+        )
         event = await temporal_service.create_event(
             context.session,
             context.workspace_id,
@@ -841,7 +1473,7 @@ async def handle_calendar_event(
             starts_at=starts_at,
             ends_at=ends_at,
             all_day=bool(tool.all_day),
-            timezone=tool.timezone or "UTC",
+            timezone=tool.timezone or context.user_timezone or "UTC",
             color=tool.color,
             location=tool.location,
             status=tool.status or "confirmed",
@@ -857,14 +1489,17 @@ async def handle_calendar_event(
     if not tool.event_id:
         raise SemanticValidationError("El evento objetivo no existe para esta operación.")
 
+    event = await temporal_service.get_event_or_raise(context.session, tool.event_id)
+    _ensure_workspace_entity(event, context.workspace_id, "El evento indicado")
+
     if tool.action == "update":
         event = await temporal_service.update_event(
             context.session,
             tool.event_id,
             title=tool.title,
             description=tool.description,
-            starts_at=_parse_iso_datetime(tool.starts_at) if tool.starts_at is not None else None,
-            ends_at=_parse_iso_datetime(tool.ends_at) if tool.ends_at is not None else None,
+            starts_at=_parse_iso_datetime(tool.starts_at, user_timezone=context.user_timezone) if tool.starts_at is not None else None,
+            ends_at=_parse_iso_datetime(tool.ends_at, user_timezone=context.user_timezone) if tool.ends_at is not None else None,
             all_day=tool.all_day,
             timezone=tool.timezone,
             color=tool.color,
@@ -940,20 +1575,24 @@ async def handle_task_time(
     )
     _ensure_widget_type(widget, ["tracker", "calendar"])
 
-    if tool.action in {"start", "switch"}:
-        if not tool.task_id:
-            raise SemanticValidationError("Hace falta una tarea para iniciar o cambiar el tracking.")
+    tracker_config = dict(widget.config) if isinstance(widget.config, dict) else {"version": 1}
+    selected_task_id = tracker_config.get("selectedTaskId") if isinstance(tracker_config.get("selectedTaskId"), str) else None
+
+    if tool.action in {"start", "play", "switch"}:
+        resolved_task_id = tool.task_id or (selected_task_id if widget.type == "tracker" else None)
+        if not resolved_task_id:
+            raise SemanticValidationError("Hace falta una tarea para iniciar el tracker. Asigna una tarea primero o indícala en la acción.")
         entry = await temporal_service.create_time_entry(
             context.session,
             context.workspace_id,
-            tool.task_id,
-            started_at=_parse_iso_datetime(tool.started_at, default_now=True),
+            resolved_task_id,
+            started_at=_parse_iso_datetime(tool.started_at, default_now=True, user_timezone=context.user_timezone),
             ended_at=None,
             source="tracker",
             notes=tool.notes or "",
             metadata={"origin_widget_type": widget.type},
         )
-        return [
+        mutations = [
             {
                 "operation": "TIME_ENTRY_SYNCED",
                 "widget_id": str(widget.id),
@@ -961,14 +1600,28 @@ async def handle_task_time(
                     "entry": await temporal_service.serialize_time_entry(context.session, entry),
                     "active_time_entry": await temporal_service.serialize_time_entry(context.session, entry),
                 },
-            }
+            },
         ]
+        if widget.type == "tracker" and tracker_config.get("selectedTaskId") != resolved_task_id:
+            tracker_config["selectedTaskId"] = resolved_task_id
+            widget.config = tracker_config
+            context.session.add(widget)
+            await context.session.commit()
+            await context.session.refresh(widget)
+            mutations.append(
+                {
+                    "operation": "UPDATE",
+                    "widget_id": str(widget.id),
+                    "patch": {"config": widget.config},
+                }
+            )
+        return mutations
 
     if tool.action == "log_manual":
         if not tool.task_id:
             raise SemanticValidationError("Hace falta una tarea para registrar tiempo manual.")
-        started_at = _parse_iso_datetime(tool.started_at, default_now=True)
-        ended_at = _parse_iso_datetime(tool.ended_at)
+        started_at = _parse_iso_datetime(tool.started_at, default_now=True, user_timezone=context.user_timezone)
+        ended_at = _parse_iso_datetime(tool.ended_at, user_timezone=context.user_timezone)
         if ended_at is None:
             raise SemanticValidationError("Para registrar tiempo manual hace falta `ended_at`.")
         entry = await temporal_service.create_time_entry(
@@ -995,6 +1648,7 @@ async def handle_task_time(
     target_entry = None
     if tool.entry_id:
         target_entry = await temporal_service.get_time_entry_or_raise(context.session, tool.entry_id)
+        _ensure_workspace_entity(target_entry, context.workspace_id, "La entrada de tiempo indicada")
     else:
         target_entry = await temporal_service.get_active_time_entry_for_workspace(context.session, context.workspace_id)
 
@@ -1004,7 +1658,7 @@ async def handle_task_time(
     entry = await temporal_service.update_time_entry(
         context.session,
         target_entry.id,
-        ended_at=_parse_iso_datetime(tool.ended_at, default_now=True),
+        ended_at=_parse_iso_datetime(tool.ended_at, default_now=True, user_timezone=context.user_timezone),
         ended_at_provided=True,
     )
     return [
@@ -1015,5 +1669,113 @@ async def handle_task_time(
                 "entry": await temporal_service.serialize_time_entry(context.session, entry),
                 "active_time_entry": None,
             },
+        }
+    ]
+
+
+async def handle_tracker_config(
+    tool: ConfigureTrackerTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "tracker"),
+        "tracker",
+    )
+
+    new_config = dict(widget.config) if isinstance(widget.config, dict) else {"version": 1}
+
+    if tool.clear_task_id:
+        new_config["selectedTaskId"] = None
+    if tool.task_id is not None:
+        task = await temporal_service.get_task_for_workspace(context.session, context.workspace_id, tool.task_id)
+        new_config["selectedTaskId"] = task.id
+
+    widget.config = new_config
+    context.session.add(widget)
+    await context.session.commit()
+    await context.session.refresh(widget)
+    return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+async def handle_task_schedule_block(
+    tool: ManageTaskScheduleBlockTool,
+    context: OrchestratorExecutionContext,
+) -> List[Dict[str, Any]]:
+    widget = await context.get_widget_by_id(
+        context.session,
+        context.workspace_id,
+        _require_widget_id(tool.widget_id, "calendar"),
+        "calendar",
+    )
+
+    if tool.action == "create":
+        if not tool.task_id:
+            raise SemanticValidationError("Hace falta una tarea para planificar tiempo en el calendario.")
+        default_duration = timedelta(days=1) if bool(tool.all_day) else timedelta(hours=1)
+        starts_at, ends_at = _resolve_time_range(
+            tool.starts_at,
+            tool.ends_at,
+            default_now=True,
+            default_duration=default_duration,
+            user_timezone=context.user_timezone,
+        )
+        block = await temporal_service.create_schedule_block(
+            context.session,
+            context.workspace_id,
+            tool.task_id,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            all_day=bool(tool.all_day),
+            status=tool.status or "planned",
+            source=tool.source or "ai",
+        )
+        return [
+            {
+                "operation": "TASK_SCHEDULE_BLOCK_SYNCED",
+                "widget_id": str(widget.id),
+                "patch": {"block": await temporal_service.serialize_schedule_block(context.session, block)},
+            }
+        ]
+
+    if not tool.block_id:
+        raise SemanticValidationError("El bloque planificado objetivo no existe para esta operación.")
+
+    existing_block = await temporal_service.get_schedule_block_or_raise(context.session, tool.block_id)
+    _ensure_workspace_entity(existing_block, context.workspace_id, "El bloque planificado indicado")
+
+    if tool.action == "update":
+        if tool.task_id and tool.task_id != existing_block.task_id:
+            await temporal_service.get_task_for_workspace(context.session, context.workspace_id, tool.task_id)
+            existing_block.task_id = tool.task_id
+            existing_block.updated_at = _utcnow()
+            context.session.add(existing_block)
+            await context.session.commit()
+            await context.session.refresh(existing_block)
+
+        block = await temporal_service.update_schedule_block(
+            context.session,
+            tool.block_id,
+            starts_at=_parse_iso_datetime(tool.starts_at, user_timezone=context.user_timezone) if tool.starts_at is not None else None,
+            ends_at=_parse_iso_datetime(tool.ends_at, user_timezone=context.user_timezone) if tool.ends_at is not None else None,
+            all_day=tool.all_day,
+            status=tool.status,
+            source=tool.source,
+        )
+        return [
+            {
+                "operation": "TASK_SCHEDULE_BLOCK_SYNCED",
+                "widget_id": str(widget.id),
+                "patch": {"block": await temporal_service.serialize_schedule_block(context.session, block)},
+            }
+        ]
+
+    await temporal_service.delete_schedule_block(context.session, tool.block_id)
+    return [
+        {
+            "operation": "TASK_SCHEDULE_BLOCK_DELETED",
+            "widget_id": str(widget.id),
+            "patch": {"block_id": tool.block_id},
         }
     ]

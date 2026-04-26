@@ -17,20 +17,30 @@ from app.schemas.tools import (
     get_tool_names_for_context,
     ManageChecklistItemTool,
     ConfigureChecklistTool,
+    ConfigureKanbanTool,
     ConfigureClockTool,
+    ConfigureTrackerTool,
+    ConfigureWorkflowBuilderTool,
     ControlClockTool,
+    ManageInitiativeTool,
     ManageKanbanColumnTool,
+    ManageTaskScheduleBlockTool,
+    ManageTaskTypeTool,
     ManageTaskTool,
     TransitionTaskTool,
     ConfigureTaskListTool,
     ManageTaskTimeTool,
     ManageCalendarEventTool,
     ConfigureCalendarTool,
+    ManageWorkflowStateTool,
+    ManageWorkflowTool,
+    ManageWorkflowTransitionTool,
 )
 from app.db.models import Widget
 from app.engine import prompts
 from app.llm import LLMModelRole, llm_service
-from app.services import kanban_service, task_service
+from app.services import kanban_service, task_service, temporal_service
+from app.services import task_type_service, workflow_service
 from app.services.kanban_service import KanbanDomainError
 from app.services.service_errors import ServiceNotFoundError
 from app.features.orchestrator.errors import SemanticValidationError
@@ -62,6 +72,7 @@ class AIOrchestrator:
             "tracker": "un tracker",
             "calendar": "un calendario",
             "workflow_builder": "un editor de workflows",
+            "epic_overview": "un widget de épicas",
         }
 
     def _parse_and_validate(self, text_response: str, tool_context: str) -> List[Any]:
@@ -88,6 +99,8 @@ class AIOrchestrator:
             return "focused_calendar"
         if widget_type == "workflow_builder":
             return "focused_workflow_builder"
+        if widget_type == "epic_overview":
+            return "focused_epic_overview"
         return "global"
 
     async def _generate_with_retry(
@@ -99,6 +112,7 @@ class AIOrchestrator:
         chat_history: List[Dict[str, str]] = None,
         focused_kanban_tasks: Optional[List[Dict[str, Any]]] = None,
         user_timezone: Optional[str] = None,
+        workspace_domain: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[Any], str]:
         global_tool_names = [model.__name__ for model in GLOBAL_TOOL_MODELS]
         contextual_tool_names = [
@@ -114,6 +128,7 @@ class AIOrchestrator:
             focused_widget_id,
             focused_kanban_tasks,
             temporal_context=build_temporal_context(user_timezone),
+            workspace_domain=workspace_domain,
         )
 
         messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
@@ -225,13 +240,15 @@ class AIOrchestrator:
             return None
 
         widget = await session.get(Widget, focused_widget_id)
-        if not widget or widget.type not in {"kanban", "task_list"} or widget.is_archived:
+        if not widget or widget.type not in {"kanban", "task_list", "epic_overview", "calendar", "tracker"} or widget.is_archived:
             return None
 
         if widget.type == "kanban":
             tasks = await kanban_service.list_tasks(session, focused_widget_id)
-        else:
+        elif widget.type in {"task_list", "epic_overview", "calendar", "tracker"}:
             tasks = await task_service.list_workspace_tasks(session, widget.workspace_id)
+        else:
+            return None
 
         return [
             {
@@ -239,14 +256,50 @@ class AIOrchestrator:
                 "column_id": getattr(task, "column_id", None),
                 "workflow_id": getattr(task, "workflow_id", None),
                 "current_state_id": getattr(task, "current_state_id", None),
+                "initiative_id": getattr(task, "initiative_id", None),
+                "task_type_id": getattr(task, "task_type_id", None),
                 "title": task.title,
                 "description": task.description,
                 "completed": task.completed,
                 "due_date": task.due_date.isoformat() if task.due_date else None,
+                "estimate_minutes": getattr(task, "estimate_minutes", None),
                 "tags": task.tags,
             }
             for task in tasks
         ]
+
+    async def _build_workspace_domain_context(
+        self,
+        session: AsyncSession,
+        workspace_id: str,
+    ) -> Dict[str, Any]:
+        initiatives = await temporal_service.list_workspace_initiatives(session, workspace_id)
+        task_types = await task_type_service.list_workspace_task_types(session, workspace_id)
+        workflows_raw = await workflow_service.list_workspace_workflows(session, workspace_id)
+
+        workflows_with_states = []
+        for wf in workflows_raw:
+            states = await workflow_service.list_workflow_states(session, wf.id)
+            workflows_with_states.append({
+                "id": wf.id,
+                "name": wf.name,
+                "states": [
+                    {"id": s.id, "name": s.name, "category": s.category}
+                    for s in states
+                ],
+            })
+
+        return {
+            "initiatives": [
+                {"id": i.id, "title": i.title, "color": i.color, "status": i.status}
+                for i in initiatives
+            ],
+            "task_types": [
+                {"id": t.id, "name": t.name, "icon": t.icon, "color": t.color}
+                for t in task_types
+            ],
+            "workflows": workflows_with_states,
+        }
 
     def _find_task_column_id(self, kanban_config: Dict[str, Any], task_id: str) -> Optional[str]:
         columns = kanban_config.get("columns", {})
@@ -290,14 +343,31 @@ class AIOrchestrator:
             return self._build_focus_guidance_message("editar esa checklist", ("checklist",))
         if isinstance(tool, (ConfigureClockTool, ControlClockTool)):
             return self._build_focus_guidance_message("configurar ese reloj", ("clock",))
-        if isinstance(tool, ManageKanbanColumnTool):
+        if isinstance(tool, ConfigureTrackerTool):
+            return self._build_focus_guidance_message("asignar o limpiar la tarea de ese tracker", ("tracker",))
+        if isinstance(tool, (ManageKanbanColumnTool, ConfigureKanbanTool)):
             return self._build_focus_guidance_message("cambiar las columnas de ese kanban", ("kanban",))
+        if isinstance(tool, ManageInitiativeTool):
+            return self._build_focus_guidance_message("gestionar esas épicas", ("epic_overview",))
+        if isinstance(
+            tool,
+            (
+                ConfigureWorkflowBuilderTool,
+                ManageWorkflowTool,
+                ManageWorkflowStateTool,
+                ManageWorkflowTransitionTool,
+                ManageTaskTypeTool,
+            ),
+        ):
+            return self._build_focus_guidance_message("gestionar ese workflow builder", ("workflow_builder",))
         if isinstance(tool, (ManageTaskTool, TransitionTaskTool)):
             return self._build_focus_guidance_message("gestionar esas tareas", ("kanban", "task_list"))
         if isinstance(tool, ConfigureTaskListTool):
             return self._build_focus_guidance_message("configurar esa lista de tareas", ("task_list",))
         if isinstance(tool, ManageTaskTimeTool):
             return self._build_focus_guidance_message("registrar o mover tiempo", ("tracker", "calendar"))
+        if isinstance(tool, ManageTaskScheduleBlockTool):
+            return self._build_focus_guidance_message("planificar tiempo de tareas en el calendario", ("calendar",))
         if isinstance(tool, (ManageCalendarEventTool, ConfigureCalendarTool)):
             return self._build_focus_guidance_message("editar ese calendario", ("calendar",))
         return None
@@ -315,8 +385,12 @@ class AIOrchestrator:
             return self._build_focus_guidance_message("configurar ese reloj", ("clock",))
         if any(token in prompt for token in ("evento", "calendario", "calendar", "reunion", "reunión")):
             return self._build_focus_guidance_message("editar ese calendario", ("calendar",))
-        if any(token in prompt for token in ("tracking", "trackear", "tiempo", "timer", "sesion", "sesión")):
+        if any(token in prompt for token in ("tracking", "trackear", "tiempo", "timer", "sesion", "sesión", "tracker", "play", "pause", "pausa")):
             return self._build_focus_guidance_message("registrar o mover tiempo", ("tracker", "calendar"))
+        if any(token in prompt for token in ("epic", "epics", "épica", "épicas", "initiative", "initiatives")):
+            return self._build_focus_guidance_message("gestionar esas épicas", ("epic_overview",))
+        if any(token in prompt for token in ("workflow", "workflows", "estado", "estados", "transicion", "transición", "task type", "tipo de tarea")):
+            return self._build_focus_guidance_message("gestionar ese workflow builder", ("workflow_builder",))
         if any(token in prompt for token in ("tarea", "tareas", "task", "tasks", "mover", "move")):
             return self._build_focus_guidance_message("gestionar esas tareas", ("kanban", "task_list"))
         if any(token in prompt for token in ("nota", "nota", "apunta", "escribe", "resume", "añade a")):
@@ -426,6 +500,18 @@ class AIOrchestrator:
         tool_context = self._resolve_tool_context(focused_widget)
         
         focused_kanban_tasks = await self._build_focused_kanban_tasks(session, focused_widget_id)
+
+        workspace_domain: Optional[Dict[str, Any]] = None
+        if tool_context in {
+            "focused_task_list",
+            "focused_kanban",
+            "focused_calendar",
+            "focused_tracker",
+            "focused_epic_overview",
+            "focused_workflow_builder",
+        }:
+            workspace_domain = await self._build_workspace_domain_context(session, workspace_id)
+
         tool_calls, llm_response = await self._generate_with_retry(
             user_prompt,
             widgets,
@@ -434,6 +520,7 @@ class AIOrchestrator:
             chat_history,
             focused_kanban_tasks,
             user_timezone,
+            workspace_domain=workspace_domain,
         )
         recreation_guard_message = self._detect_dangerous_recreation(
             tool_calls,
@@ -456,6 +543,7 @@ class AIOrchestrator:
             session=session,
             workspace_id=workspace_id,
             viewport_center=viewport_center,
+            user_timezone=user_timezone,
             get_widgets=self._get_widgets,
             resolve_target=self._resolve_target,
             get_widget_by_id=self._get_widget_by_id,
@@ -466,12 +554,21 @@ class AIOrchestrator:
             ManageChecklistItemTool,
             ConfigureChecklistTool,
             ConfigureClockTool,
+            ConfigureTrackerTool,
             ControlClockTool,
             ManageKanbanColumnTool,
+            ConfigureKanbanTool,
+            ManageInitiativeTool,
+            ConfigureWorkflowBuilderTool,
+            ManageWorkflowTool,
+            ManageWorkflowStateTool,
+            ManageWorkflowTransitionTool,
+            ManageTaskTypeTool,
             ManageTaskTool,
             TransitionTaskTool,
             ConfigureTaskListTool,
             ManageTaskTimeTool,
+            ManageTaskScheduleBlockTool,
             ManageCalendarEventTool,
             ConfigureCalendarTool,
             RenameWidgetTool,
@@ -507,6 +604,8 @@ class AIOrchestrator:
                 tool.initial_content = render_markdown_to_html(tool.initial_content) or ""
             if isinstance(tool, ManageTaskTool) and tool.description is not None:
                 tool.description = render_markdown_to_html(tool.description)
+            if isinstance(tool, ManageInitiativeTool) and tool.description is not None:
+                tool.description = render_markdown_to_html(tool.description)
             if isinstance(tool, ManageCalendarEventTool) and tool.description is not None:
                 tool.description = render_markdown_to_html(tool.description)
             try:
@@ -514,14 +613,14 @@ class AIOrchestrator:
             except (SemanticValidationError, ValueError, ServiceNotFoundError) as e:
                 logger.warning(f"Herramienta ignorada por seguridad: {str(e)}")
                 if not mutations and not ai_message:
-                    ai_message = self._focus_guidance_for_tool(tool) or self._infer_focus_guidance_from_prompt(user_prompt)
+                    ai_message = str(e) or self._focus_guidance_for_tool(tool) or self._infer_focus_guidance_from_prompt(user_prompt)
                 # Rompemos el bucle pero NO lanzamos la excepción.
                 # Así devolvemos las mutaciones exitosas procesadas hasta ahora.
                 break
             except KanbanDomainError as e:
                 logger.warning(f"Herramienta kanban ignorada por seguridad: {str(e)}")
                 if not mutations and not ai_message:
-                    ai_message = self._focus_guidance_for_tool(tool) or self._infer_focus_guidance_from_prompt(user_prompt)
+                    ai_message = str(e) or self._focus_guidance_for_tool(tool) or self._infer_focus_guidance_from_prompt(user_prompt)
                 break
 
         if not mutations and not ai_message:

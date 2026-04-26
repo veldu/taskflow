@@ -109,7 +109,9 @@ class WorkspaceCreationIntentProfile(BaseModel):
 
 class WorkspaceCreationStrategySynthesis(BaseModel):
     archetype: Optional[WorkspaceCreationStrategyPattern] = None
+    matched_archetype: Optional[WorkspaceCreationStrategyPattern] = None
     confidence: float = 0.0
+    fallback_reason: str = ""
     source_of_truth: str = ""
     strategic_rationale_internal: str = ""
     structure_decisions: List[str] = Field(default_factory=list)

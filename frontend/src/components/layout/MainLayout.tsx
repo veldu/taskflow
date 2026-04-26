@@ -244,7 +244,7 @@ export const MainLayout = () => {
   }, []);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-transparent font-sans">
+    <div className="relative z-[100] h-screen w-screen overflow-hidden bg-transparent font-sans">
       <motion.div
         className="h-full w-full"
         initial={false}

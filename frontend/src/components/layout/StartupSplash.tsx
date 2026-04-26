@@ -31,14 +31,14 @@ export const StartupSplash = () => {
           }}
         >
           <img
-            src="/taskflow-dock-dev.png"
+            src="/taskflow-logo-light.png"
             alt="TaskFlow logo"
-            className="relative h-32 w-32 object-contain drop-shadow-[0_18px_30px_rgba(255,95,170,0.18)]"
+            className="relative h-32 w-32 object-contain"
           />
         </motion.div>
 
         <motion.h1
-          className="mt-8 text-[2.35rem] font-black tracking-[-0.05em] text-[#f058a5] drop-shadow-[0_14px_28px_rgba(255,93,165,0.18)]"
+          className="mt-8 text-[2.35rem] font-black tracking-[-0.05em] text-[var(--text-primary)]"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1, duration: 0.5, ease: 'easeOut' }}
@@ -46,7 +46,7 @@ export const StartupSplash = () => {
           TaskFlow
         </motion.h1>
         <motion.p
-          className="mt-4 text-[12px] font-black uppercase tracking-[0.34em] text-[#d25a97]"
+          className="mt-4 text-[12px] font-black uppercase tracking-[0.34em] text-[var(--text-secondary)]"
           initial={{ opacity: 0 }}
           animate={{ opacity: [0.52, 1, 0.58] }}
           transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
@@ -58,7 +58,7 @@ export const StartupSplash = () => {
           {[0, 1, 2].map((dot) => (
             <motion.span
               key={dot}
-              className="h-2.5 w-2.5 rounded-full bg-[#ff6eb4]"
+              className="h-2.5 w-2.5 rounded-full bg-[var(--text-secondary)]"
               animate={{ opacity: [0.24, 1, 0.24], y: [0, -4, 0], scale: [0.92, 1.12, 0.92] }}
               transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut', delay: dot * 0.14 }}
             />

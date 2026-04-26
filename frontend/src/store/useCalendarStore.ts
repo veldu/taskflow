@@ -31,6 +31,7 @@ type CalendarStore = {
   snapshotsByKey: Record<string, CalendarRangeCache>;
   loadingByKey: Record<string, boolean>;
   activeTimeEntryByWorkspace: Record<string, TaskTimeEntryEntity | null>;
+  revisionByWorkspace: Record<string, number>;
   loadCalendarRange: (workspaceId: string, rangeFrom: string, rangeTo: string, force?: boolean) => Promise<CalendarRangeSnapshot>;
   ensureTrackerBootstrap: (workspaceId: string) => Promise<void>;
   loadRecentTaskTimeline: (workspaceId: string, taskId: string) => Promise<TaskTimeEntryEntity[]>;
@@ -82,6 +83,7 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   snapshotsByKey: {},
   loadingByKey: {},
   activeTimeEntryByWorkspace: {},
+  revisionByWorkspace: {},
 
   loadCalendarRange: async (workspaceId, rangeFrom, rangeTo, force = false) => {
     const cacheKey = getRangeKey(workspaceId, rangeFrom, rangeTo);
@@ -159,6 +161,10 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
       snapshotsByKey: Object.fromEntries(
         Object.entries(state.snapshotsByKey).filter(([, value]) => value.workspaceId !== workspaceId),
       ),
+      revisionByWorkspace: {
+        ...state.revisionByWorkspace,
+        [workspaceId]: (state.revisionByWorkspace[workspaceId] ?? 0) + 1,
+      },
     }));
   },
 

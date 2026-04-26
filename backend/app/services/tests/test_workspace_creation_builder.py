@@ -1,6 +1,8 @@
 import pytest
 
+from app.db.models import Workspace
 from app.schemas.workspace_creation import (
+    WorkspaceCreationBlueprint,
     WorkspaceCreationKanbanColumn,
     WorkspaceCreationKanbanModule,
     WorkspaceCreationKanbanPayload,
@@ -178,3 +180,47 @@ def test_resolve_task_list_workflow_id_prefers_linked_board_workflow():
     )
 
     assert workflow_id == "wf-ai-1"
+
+
+@pytest.mark.asyncio
+async def test_build_workspace_from_blueprint_does_not_commit_mid_build(monkeypatch: pytest.MonkeyPatch):
+    session = _FakeBuilderSession()
+    blueprint = WorkspaceCreationBlueprint(
+        workspace_name="Ops Space",
+        workspace_goal="Run operations cleanly.",
+        seed_policy={
+            "include_example_tasks": False,
+            "include_guidance_notes": True,
+        },
+        modules=[
+            WorkspaceCreationTrackerModule(
+                module_type="tracker",
+                name="Focus Tracker",
+                purpose="Track sessions.",
+                layout_role="supporting",
+                payload=WorkspaceCreationTrackerPayload(focus_note="Protect maker time."),
+            ),
+        ],
+    )
+
+    async def _fake_ensure_simple_tasks_workflow(_session, _workspace_id):
+        return None
+
+    async def _fake_get_workspace_or_raise(_session, workspace_id: str, *, include_widgets: bool = False):
+        return Workspace(id=workspace_id, name="Ops Space", widgets=[])
+
+    monkeypatch.setattr(
+        workspace_creation_builder.workflow_service,
+        "ensure_simple_tasks_workflow",
+        _fake_ensure_simple_tasks_workflow,
+    )
+    monkeypatch.setattr(
+        workspace_creation_builder.workspace_service,
+        "get_workspace_or_raise",
+        _fake_get_workspace_or_raise,
+    )
+
+    workspace = await workspace_creation_builder.build_workspace_from_blueprint(session, blueprint)
+
+    assert workspace.name == "Ops Space"
+    assert session.flushes >= 2

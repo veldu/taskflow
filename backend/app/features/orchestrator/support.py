@@ -65,6 +65,7 @@ def build_widget_layout(
         "tracker": {"w": 350, "h": 350},
         "calendar": {"w": 1180, "h": 820},
         "workflow_builder": {"w": 1280, "h": 920},
+        "epic_overview": {"w": 480, "h": 540},
     }
     dimensions = default_dimensions.get(widget_type, {"w": 550, "h": 600})
     center = viewport_center or DEFAULT_WORKSPACE_VIEWPORT_CENTER
@@ -122,6 +123,8 @@ def get_default_widget_name(widget_type: str) -> str:
         return "Calendar"
     if widget_type == "workflow_builder":
         return "Workflow Builder"
+    if widget_type == "epic_overview":
+        return "Epics"
     return "Nueva Nota"
 
 
@@ -288,6 +291,8 @@ def build_widget_config(
         }
     if widget_type == "workflow_builder":
         return {"version": 1, "selectedWorkflowId": None}
+    if widget_type == "epic_overview":
+        return {"version": 1, "showCompleted": True}
     return create_default_kanban_config(initial_columns)
 
 

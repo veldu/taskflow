@@ -100,13 +100,13 @@ describe('CreateWithAIView', () => {
       <CreateWithAIView onBack={vi.fn()} onWorkspaceCreated={onWorkspaceCreated} />,
     );
 
-    await user.type(screen.getByPlaceholderText(/describe the workspace/i), 'Perfecto, hazlo');
+    await user.type(screen.getByPlaceholderText(/describe the work/i), 'Perfecto, hazlo');
     await user.click(screen.getByRole('button', { name: /send/i }));
 
     await waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith('Perfecto, hazlo');
       expect(buildWorkspace).toHaveBeenCalledTimes(1);
-      expect(onWorkspaceCreated).toHaveBeenCalledWith('workspace-1');
+      expect(onWorkspaceCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'workspace-1' }));
     });
   });
 
@@ -150,7 +150,7 @@ describe('CreateWithAIView', () => {
     await waitFor(() => {
       expect(sendMessage).not.toHaveBeenCalled();
       expect(buildWorkspace).toHaveBeenCalledWith('Create the workspace now.');
-      expect(onWorkspaceCreated).toHaveBeenCalledWith('workspace-2');
+      expect(onWorkspaceCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'workspace-2' }));
     });
   });
 
@@ -188,7 +188,7 @@ describe('CreateWithAIView', () => {
       <CreateWithAIView onBack={vi.fn()} onWorkspaceCreated={onWorkspaceCreated} />,
     );
 
-    await user.type(screen.getByPlaceholderText(/describe the workspace/i), 'Ajusta la propuesta');
+    await user.type(screen.getByPlaceholderText(/describe the work/i), 'Ajusta la propuesta');
     await user.click(screen.getByRole('button', { name: /send/i }));
 
     await waitFor(() => {

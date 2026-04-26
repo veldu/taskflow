@@ -1,5 +1,5 @@
 // frontend/electron/main.ts
-import { app, BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,13 +18,10 @@ function resolveAppBundleIconPath() {
 
 function resolveDockIconPath() {
   if (app.isPackaged) {
-    return resolveAppBundleIconPath();
+    return path.join(process.resourcesPath, 'taskflow-logo-light.png');
   }
 
-  return path.resolve(
-    __dirname,
-    '../public/taskflow-dock-dev.png',
-  );
+  return path.resolve(__dirname, '../public/taskflow-logo-light.png');
 }
 
 function createWindow() {
@@ -64,6 +61,34 @@ app.whenReady().then(() => {
   }
 
   createWindow();
+});
+
+let pendingSavesFlushed = false;
+
+app.on('before-quit', (event) => {
+  if (pendingSavesFlushed) return;
+
+  const targetWindow = BrowserWindow.getAllWindows()[0];
+  if (!targetWindow || targetWindow.webContents.isDestroyed()) {
+    pendingSavesFlushed = true;
+    return;
+  }
+
+  event.preventDefault();
+
+  const finalize = () => {
+    if (pendingSavesFlushed) return;
+    pendingSavesFlushed = true;
+    app.quit();
+  };
+
+  const safetyTimeout = setTimeout(finalize, 2000);
+  ipcMain.once('flush-pending-saves-done', () => {
+    clearTimeout(safetyTimeout);
+    finalize();
+  });
+
+  targetWindow.webContents.send('flush-pending-saves');
 });
 
 app.on('window-all-closed', () => {

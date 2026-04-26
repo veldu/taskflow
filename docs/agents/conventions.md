@@ -117,7 +117,13 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Cuando un dominio se comparte entre widgets, preferir tools de dominio antes que duplicar acciones por superficie.
   Regla vigente:
   `ManageTaskTool` y `TransitionTaskTool` para `kanban` + `task_list`,
-  `ManageTaskTimeTool` para `tracker` + `calendar`.
+  `ManageKanbanColumnTool` y `ConfigureKanbanTool` solo para settings/estructura del kanban,
+  `ConfigureTrackerTool` + `ManageTaskTimeTool` para `tracker`,
+  `ManageInitiativeTool` para `epic_overview`,
+  `ConfigureWorkflowBuilderTool`, `ManageWorkflowTool`, `ManageWorkflowStateTool`,
+  `ManageWorkflowTransitionTool` y `ManageTaskTypeTool` para `workflow_builder`,
+  `ManageTaskTimeTool` para `tracker` + `calendar`,
+  `ManageTaskScheduleBlockTool` para planificación temporal de tareas en `calendar`.
 - Si cambias `operation` o el `patch` devuelto por el backend, actualiza el consumidor frontend.
 - Si una mutación IA devuelve entidades de dominio ya existentes en UI (por ejemplo `Task` de kanban/task list),
   devolver el mismo wire shape canónico que exponen los endpoints normales (`workflow`, `column_id`,
@@ -169,6 +175,9 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   específico de contexto de sesión y devolver la sesión ya recalculada.
 - Si la síntesis estratégica no tiene suficiente certeza para un arquetipo especializado (confianza < 0.60),
   el fallback es `single_execution_flow`.
+  Pero no debe degradar en silencio:
+  la propuesta y/o supporting copy visible deben dejar claro que había señales de un arquetipo más específico
+  y que se está empezando por una estructura simple por falta de confianza.
 - Si un cambio altera el borrador persistido de `WorkspaceCreationSession`, mantener compatibilidad con sesiones legacy normalizándolas en memoria siempre que sea posible.
 
 ## Checklist por tipo de cambio

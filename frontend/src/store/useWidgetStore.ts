@@ -379,6 +379,11 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
   },
 
   moveWidget: async (widgetId, layout) => {
+    const widget = getWidgetById(widgetId);
+    if (!widget) {
+      return;
+    }
+
     useWorkspaceStore.setState({ error: undefined });
     let previousLayout: WidgetLayout | undefined;
 

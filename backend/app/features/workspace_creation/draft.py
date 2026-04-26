@@ -36,7 +36,7 @@ from .intent_classifier import classify_workspace_creation_user_intent
 logger = logging.getLogger(__name__)
 
 ACTIVE_SESSION_STATUSES = ("interviewing", "ready_to_build", "building", "failed")
-MAX_INTERVIEW_USER_TURNS = 3
+MAX_INTERVIEW_USER_TURNS = 5
 SUPPORTED_MODULE_TYPES = {
     "kanban",
     "notes",
@@ -170,7 +170,9 @@ GENERIC_NOTES_HEADINGS = {
 SOFTWARE_WORK_PATTERN = re.compile(
     r"\b("
     r"software|code|coding|developer|development|engineering|engineer|backend|frontend|full[\s-]?stack|"
-    r"api|app|web app|mobile app|repository|repo|pull request|feature|bug|testing|qa|sprint"
+    r"api|app|web app|mobile app|repository|repo|pull request|feature|bug|testing|qa|sprint|"
+    r"desarrollador|desarrollo|ingenier[ií]a|programaci[oó]n|aplicaci[oó]n|despliegue|deploy|"
+    r"c[oó]digo|pruebas|funcionalidad|microservicio|arquitectura de software"
     r")\b",
     flags=re.IGNORECASE,
 )
@@ -702,6 +704,9 @@ def _build_proposal_presentation(draft: Dict[str, Any]) -> WorkspaceCreationPres
     archetype = strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN
 
     supporting_lines = _summarize_text_for_supporting_lines(strategy.get("user_proposal", ""), limit=2)
+    fallback_reason = _normalize_text(strategy.get("fallback_reason"))
+    if fallback_reason:
+        supporting_lines = [fallback_reason] + supporting_lines
     if not supporting_lines:
         supporting_lines = _default_structure_decisions(archetype, intent)[:3]
     if not supporting_lines:
@@ -1022,10 +1027,18 @@ def _infer_obvious_intent_patch(
         re.search(r"\b(traceability|trazabilidad)\b", lowered_user_text)
     )
     needs_content_publishing = current_intent.get("needs_content_publishing", False) or bool(
-        re.search(r"\b(publish|editorial|content calendar|blog|posts|campaign)\b", lowered_user_text)
+        re.search(
+            r"\b(publish|editorial|content calendar|blog|posts|campaign|"
+            r"publicar|publicaci[oó]n|calendario editorial|campa[nñ]a|redacci[oó]n|contenido)\b",
+            lowered_user_text,
+        )
     )
     needs_recurring_process = current_intent.get("needs_recurring_process", False) or bool(
-        re.search(r"\b(onboarding|sop|recurring|handoff)\b", lowered_user_text)
+        re.search(
+            r"\b(onboarding|sop|recurring|handoff|"
+            r"proceso repetitivo|proceso recurrente|runbook|checklist de proceso|procedimiento)\b",
+            lowered_user_text,
+        )
     )
     needs_deadlines = current_intent.get("needs_deadlines", False) or bool(
         re.search(
@@ -1118,10 +1131,16 @@ def _normalize_strategy_synthesis(raw_strategy: Any) -> Dict[str, Any]:
     archetype = raw_archetype.strip() if isinstance(raw_archetype, str) else None
     if archetype not in SUPPORTED_STRATEGY_PATTERNS:
         archetype = None
+    raw_matched_archetype = strategy.get("matched_archetype")
+    matched_archetype = raw_matched_archetype.strip() if isinstance(raw_matched_archetype, str) else None
+    if matched_archetype not in SUPPORTED_STRATEGY_PATTERNS:
+        matched_archetype = None
 
     return {
         "archetype": archetype,
+        "matched_archetype": matched_archetype,
         "confidence": _clamp_confidence(strategy.get("confidence")),
+        "fallback_reason": _normalize_text(strategy.get("fallback_reason")),
         "source_of_truth": _normalize_text(strategy.get("source_of_truth")),
         "strategic_rationale_internal": _normalize_text(strategy.get("strategic_rationale_internal")),
         "structure_decisions": _sanitize_string_list(strategy.get("structure_decisions")),
@@ -1338,7 +1357,7 @@ def _intent_has_rich_strategy_signals(intent: Dict[str, Any]) -> bool:
         signals += 1
     if len(intent.get("phases", [])) >= 2:
         signals += 1
-    return signals >= 2
+    return signals >= 3
 
 
 def _should_force_strategy_synthesis(
@@ -1352,10 +1371,9 @@ def _should_force_strategy_synthesis(
     if user_turn_count >= MAX_INTERVIEW_USER_TURNS:
         return True
 
-    if user_turn_count >= 1 and intent.get("workspace_name") and _intent_has_rich_strategy_signals(intent):
-        return True
-
-    return user_turn_count >= 2 and _intent_has_rich_strategy_signals(intent)
+    # Never force synthesis before the user has had at least 3 turns, regardless of signal richness.
+    # This ensures the LLM always asks a minimum of 2 follow-up questions.
+    return user_turn_count >= 3 and _intent_has_rich_strategy_signals(intent)
 
 
 def _contains_internal_terms(text: str) -> bool:

@@ -103,4 +103,75 @@ describe('workspaceWidgetPersistence', () => {
     );
     consoleErrorSpy.mockRestore();
   });
+
+  it('isolates nested config snapshots so a failed rollback does not keep shared references', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    } as Response);
+
+    const sharedColumns = {
+      todo: {
+        id: 'todo',
+        title: 'Todo',
+        color: '#64748b',
+        kind: 'pending' as const,
+      },
+    };
+    const sharedOrder = ['todo'];
+
+    let widgetA = createWidget({
+      id: 'widget-a',
+      config: {
+        version: 6,
+        workflowId: null,
+        completionMode: 'manual',
+        taskTypeIds: [],
+        columnOrder: sharedOrder,
+        columns: sharedColumns,
+        tagCatalog: [],
+      },
+    });
+    const widgetB = createWidget({
+      id: 'widget-b',
+      config: {
+        version: 6,
+        workflowId: null,
+        completionMode: 'manual',
+        taskTypeIds: [],
+        columnOrder: sharedOrder,
+        columns: sharedColumns,
+        tagCatalog: [],
+      },
+    });
+
+    const updateWidgetInStore = vi.fn((widgetId: string, updater: (currentWidget: typeof widgetA) => typeof widgetA) => {
+      expect(widgetId).toBe('widget-a');
+      widgetA = updater(widgetA);
+    });
+
+    updateWidgetConfigWithPersistence(
+      'widget-a',
+      {
+        columns: {
+          ...sharedColumns,
+          todo: {
+            ...sharedColumns.todo,
+            title: 'Doing',
+          },
+        },
+      },
+      updateWidgetInStore,
+    );
+
+    await flushPendingWidgetSaves();
+
+    expect((widgetA.config as { columns: typeof sharedColumns }).columns.todo.title).toBe('Todo');
+    expect((widgetB.config as { columns: typeof sharedColumns }).columns.todo.title).toBe('Todo');
+    expect((widgetA.config as { columns: typeof sharedColumns }).columns).not.toBe(sharedColumns);
+    expect((widgetA.config as { columnOrder: string[] }).columnOrder).not.toBe(sharedOrder);
+    consoleErrorSpy.mockRestore();
+  });
 });

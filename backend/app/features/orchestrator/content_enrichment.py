@@ -3,7 +3,7 @@ import re
 from typing import Optional, Tuple
 
 from app.llm import LLMModelRole, llm_service
-from app.schemas.tools import CreateWidgetTool, ManageTaskTool, UpdateNoteContentTool
+from app.schemas.tools import CreateWidgetTool, ManageInitiativeTool, ManageTaskTool, UpdateNoteContentTool
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +209,16 @@ class RichContentEnricher:
             return
 
         if isinstance(tool, ManageTaskTool) and tool.description is not None:
+            if self._should_expand("task", tool.description, user_prompt):
+                tool.description = await self._expand_text(
+                    "task",
+                    user_prompt,
+                    tool.description,
+                    title=tool.title,
+                )
+            return
+
+        if isinstance(tool, ManageInitiativeTool) and tool.description is not None:
             if self._should_expand("task", tool.description, user_prompt):
                 tool.description = await self._expand_text(
                     "task",

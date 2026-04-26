@@ -13,7 +13,7 @@ export const createDefaultTaskFilters = (): TaskFilterConfig => ({
   date: 'all',
 });
 
-const parseTaskDate = (value: string | null): Date | null => {
+const normalizeTaskDateKey = (value: string | null): string | null => {
   if (!value) {
     return null;
   }
@@ -23,18 +23,41 @@ const parseTaskDate = (value: string | null): Date | null => {
     return null;
   }
 
-  return new Date(year, month - 1, day);
+  const normalizedDate = new Date(year, month - 1, day);
+  if (
+    normalizedDate.getFullYear() !== year
+    || normalizedDate.getMonth() !== month - 1
+    || normalizedDate.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return [
+    String(year).padStart(4, '0'),
+    String(month).padStart(2, '0'),
+    String(day).padStart(2, '0'),
+  ].join('-');
 };
 
 const stripHtml = (value: string): string =>
   value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+const formatLocalDateKey = (date: Date): string => [
+  String(date.getFullYear()).padStart(4, '0'),
+  String(date.getMonth() + 1).padStart(2, '0'),
+  String(date.getDate()).padStart(2, '0'),
+].join('-');
 
 const getTodayBounds = () => {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - now.getDay() || 7));
-  return { start, end, endOfWeek };
+  return {
+    startKey: formatLocalDateKey(start),
+    endKey: formatLocalDateKey(end),
+    endOfWeekKey: formatLocalDateKey(endOfWeek),
+  };
 };
 
 const matchesDateFilter = (task: TaskEntity, dateFilter: TaskDateFilter): boolean => {
@@ -42,27 +65,27 @@ const matchesDateFilter = (task: TaskEntity, dateFilter: TaskDateFilter): boolea
     return true;
   }
 
-  const dueDate = parseTaskDate(task.due_date);
-  const { start, end, endOfWeek } = getTodayBounds();
+  const dueDateKey = normalizeTaskDateKey(task.due_date);
+  const { startKey, endKey, endOfWeekKey } = getTodayBounds();
 
   if (dateFilter === 'unscheduled') {
-    return dueDate === null;
+    return dueDateKey === null;
   }
 
-  if (!dueDate) {
+  if (!dueDateKey) {
     return false;
   }
 
   if (dateFilter === 'overdue') {
-    return dueDate < start;
+    return dueDateKey < startKey;
   }
 
   if (dateFilter === 'today') {
-    return dueDate >= start && dueDate < end;
+    return dueDateKey >= startKey && dueDateKey < endKey;
   }
 
   if (dateFilter === 'this_week') {
-    return dueDate >= start && dueDate < endOfWeek;
+    return dueDateKey >= startKey && dueDateKey < endOfWeekKey;
   }
 
   return true;
@@ -160,5 +183,5 @@ export const sortTasks = (
     });
   }
 
-  return nextTasks.sort((left, right) => right.created_at.localeCompare(left.created_at));
+  return nextTasks.sort((left, right) => right.updated_at.localeCompare(left.updated_at));
 };

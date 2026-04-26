@@ -1,8 +1,9 @@
 import uuid
 from datetime import date, datetime
 from typing import Optional, List, Dict, Any
-from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, JSON
+from sqlmodel import SQLModel, Field, Relationship, select
+from sqlalchemy import Column, JSON, event, inspect as sa_inspect
+from sqlalchemy.orm import Session
 
 # --- WORKSPACE ---
 class Workspace(SQLModel, table=True):
@@ -237,3 +238,60 @@ class KanbanTask(SQLModel, table=True):
     @property
     def workflow_id(self) -> str:
         return self.board_widget_id
+
+
+_TRACKED_MINUTES_TASK_IDS_KEY = "tracked_minutes_task_ids"
+
+
+def _collect_time_entry_task_ids(entry: TaskTimeEntry) -> set[str]:
+    task_ids: set[str] = set()
+    if entry.task_id:
+        task_ids.add(entry.task_id)
+
+    state = sa_inspect(entry)
+    history = state.attrs.task_id.history
+    for task_id in history.deleted:
+        if task_id:
+            task_ids.add(task_id)
+
+    return task_ids
+
+
+@event.listens_for(Session, "before_flush")
+def _queue_tracked_minutes_recalculation(session: Session, flush_context, instances) -> None:
+    tracked_task_ids = session.info.setdefault(_TRACKED_MINUTES_TASK_IDS_KEY, set())
+    for collection in (session.new, session.dirty, session.deleted):
+        for candidate in collection:
+            if isinstance(candidate, TaskTimeEntry):
+                tracked_task_ids.update(_collect_time_entry_task_ids(candidate))
+
+
+@event.listens_for(Session, "after_flush_postexec")
+def _sync_task_tracked_minutes_after_time_entry_flush(session: Session, flush_context) -> None:
+    tracked_task_ids = session.info.pop(_TRACKED_MINUTES_TASK_IDS_KEY, None)
+    if not tracked_task_ids:
+        return
+
+    now = datetime.utcnow()
+    for task_id in tracked_task_ids:
+        task = session.get(Task, task_id)
+        if task is None or sa_inspect(task).deleted:
+            continue
+
+        entries = session.execute(
+            select(TaskTimeEntry)
+            .where(TaskTimeEntry.task_id == task_id)
+            .order_by(TaskTimeEntry.started_at.asc(), TaskTimeEntry.created_at.asc())
+        ).scalars().all()
+
+        tracked_minutes = 0
+        for entry in entries:
+            if entry.ended_at is None:
+                continue
+            duration_seconds = (entry.ended_at - entry.started_at).total_seconds()
+            if duration_seconds > 0:
+                tracked_minutes += int(duration_seconds // 60)
+
+        task.tracked_minutes = tracked_minutes
+        task.updated_at = now
+        session.add(task)

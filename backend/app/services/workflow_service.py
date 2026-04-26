@@ -2,6 +2,8 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import exists
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -174,12 +176,21 @@ async def list_workflow_transitions(session: AsyncSession, workflow_id: str) -> 
 
 async def is_implicit_workflow(session: AsyncSession, workflow_id: str) -> bool:
     board = await session.get(Widget, workflow_id)
-    return bool(board and board.type == "kanban" and not board.is_archived)
+    if not board or board.type != "kanban" or board.is_archived:
+        return False
+
+    board_config = board.config if isinstance(board.config, dict) else {}
+    linked_workflow_id = board_config.get("workflowId")
+    return not (isinstance(linked_workflow_id, str) and linked_workflow_id.strip())
 
 
 async def get_implicit_board_widget(session: AsyncSession, workflow_id: str) -> Optional[Widget]:
     board = await session.get(Widget, workflow_id)
     if board and board.type == "kanban" and not board.is_archived:
+        board_config = board.config if isinstance(board.config, dict) else {}
+        linked_workflow_id = board_config.get("workflowId")
+        if isinstance(linked_workflow_id, str) and linked_workflow_id.strip():
+            return None
         return board
     return None
 
@@ -236,6 +247,27 @@ async def workflow_has_references(session: AsyncSession, workflow_id: str) -> bo
         select(TaskType).where(TaskType.default_workflow_id == workflow_id)
     )
     return task_type_result.scalars().first() is not None
+
+
+async def workflow_is_linked_from_boards(session: AsyncSession, workflow_id: str) -> bool:
+    workflow = await session.get(Workflow, workflow_id)
+    if workflow is None:
+        return False
+
+    result = await session.execute(
+        select(Widget).where(
+            Widget.workspace_id == workflow.workspace_id,
+            Widget.type == "kanban",
+        )
+    )
+    for widget in result.scalars().all():
+        if not isinstance(widget, Widget):
+            continue
+        board_config = widget.config if isinstance(widget.config, dict) else {}
+        linked_workflow_id = board_config.get("workflowId")
+        if isinstance(linked_workflow_id, str) and linked_workflow_id.strip() == workflow_id:
+            return True
+    return False
 
 
 async def delete_workflow_graph(session: AsyncSession, workflow: Workflow) -> None:
@@ -531,21 +563,26 @@ async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflo
     if len(states) <= 1:
         raise ValueError("El workflow debe conservar al menos un estado.")
 
-    task_result = await session.execute(
-        select(Task).where(Task.current_state_id == state_id)
-    )
-    if task_result.scalars().first() is not None:
-        raise ValueError("No se puede borrar un estado que ya está asignado a tareas.")
-
-    transitions_result = await session.execute(
-        select(WorkflowTransition).where(
+    await session.execute(
+        sa_delete(WorkflowTransition).where(
             (WorkflowTransition.from_state_id == state_id) | (WorkflowTransition.to_state_id == state_id)
         )
     )
-    for transition in transitions_result.scalars().all():
-        await session.delete(transition)
+    delete_state_result = await session.execute(
+        sa_delete(WorkflowState).where(
+            WorkflowState.id == state_id,
+            ~exists(select(Task.id).where(Task.current_state_id == state_id)),
+        )
+    )
+    if delete_state_result.rowcount != 1:
+        await session.rollback()
+        task_result = await session.execute(
+            select(Task).where(Task.current_state_id == state_id)
+        )
+        if task_result.scalars().first() is not None:
+            raise ValueError("No se puede borrar un estado que ya está asignado a tareas.")
+        raise ServiceNotFoundError("Estado de workflow no encontrado.")
 
-    await session.delete(state)
     remaining_states = [item for item in states if item.id != state_id]
     await _reindex_states(session, remaining_states)
     workflow.updated_at = _utcnow()
@@ -665,6 +702,9 @@ async def delete_workflow_transition(session: AsyncSession, transition_id: str) 
 async def delete_workflow(session: AsyncSession, workflow_id: str) -> None:
     workflow = await get_workflow_or_raise(session, workflow_id)
     await ensure_deletable_workflow(session, workflow)
+
+    if await workflow_is_linked_from_boards(session, workflow_id):
+        raise ValueError("No se puede borrar un workflow que todavía está enlazado a boards kanban.")
 
     if await workflow_has_references(session, workflow_id):
         raise ValueError("No se puede borrar un workflow que ya está asignado a tareas.")

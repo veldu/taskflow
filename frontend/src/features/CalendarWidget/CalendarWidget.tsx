@@ -80,6 +80,9 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
 
   const loadCalendarRange = useCalendarStore((state) => state.loadCalendarRange);
+  const calendarRevision = useCalendarStore((state) => (
+    activeWorkspaceId ? (state.revisionByWorkspace[activeWorkspaceId] ?? 0) : 0
+  ));
   const createEvent = useCalendarStore((state) => state.createEvent);
   const updateEvent = useCalendarStore((state) => state.updateEvent);
   const deleteEvent = useCalendarStore((state) => state.deleteEvent);
@@ -173,7 +176,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       return;
     }
     void refreshVisibleRange();
-  }, [activeWorkspaceId, refreshVisibleRange]);
+  }, [activeWorkspaceId, calendarRevision, refreshVisibleRange]);
 
   useEffect(() => {
     let intervalId: number | null = null;

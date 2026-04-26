@@ -98,6 +98,22 @@ async def _move_task_to_workflow_initial_state(
     task.position = await _get_next_position_for_state(session, workflow_id, initial_state.id)
 
 
+async def _move_task_to_workflow_state(
+    session: AsyncSession,
+    task: Task,
+    workflow_id: str,
+    state_id: str,
+) -> None:
+    await _get_workflow_for_workspace(session, task.workspace_id, workflow_id)
+    next_state = await session.get(WorkflowState, state_id)
+    if not next_state or next_state.workflow_id != workflow_id:
+        raise ValueError("El estado indicado no pertenece al workflow de destino.")
+
+    task.workflow_id = workflow_id
+    task.current_state_id = next_state.id
+    task.position = await _get_next_position_for_state(session, workflow_id, next_state.id)
+
+
 async def get_task_or_raise(session: AsyncSession, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task:
@@ -239,7 +255,10 @@ async def update_task(
         target_workflow_id = next_task_type.default_workflow_id
 
     if target_workflow_id is not None:
-        await _move_task_to_workflow_initial_state(session, task, target_workflow_id)
+        if current_state_id is not None:
+            await _move_task_to_workflow_state(session, task, target_workflow_id, current_state_id)
+        else:
+            await _move_task_to_workflow_initial_state(session, task, target_workflow_id)
         workflow_migrated = True
 
     if estimate_minutes is not None:

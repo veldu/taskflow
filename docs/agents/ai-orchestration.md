@@ -73,6 +73,8 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
    `software_product`, `discovery_plus_delivery`, `client_pipeline`, `content_creation`, `operations_sop`, `research_project`, `personal_productivity`, `single_execution_flow`.
    El arquetipo se elige por reglas de mapeo ordenadas (primero match gana).
    Si la confianza no supera 0.60 para cualquier arquetipo especializado, el fallback es `single_execution_flow`.
+   Ese fallback ya no debe ser silencioso:
+   la propuesta visible debe avisar que hubo señales de un arquetipo más específico, pero que se eligió una estructura inicial más simple por falta de certeza.
 6. La capa `Blueprint Enricher` corre internamente después de strategy y antes de freeze.
    Ya no es un único paso “todo o nada”: orquesta familias separadas en orden
    `kanban -> checklist -> task_list -> calendar -> notes`.
@@ -170,10 +172,33 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
 - Con foco, se añaden solo las tools del widget o dominio compartido correspondiente.
   Ejemplos:
   `notes` -> `UpdateNoteContentTool`
-  `kanban` -> columnas + task domain
+  `kanban` -> columnas + config de board + task domain
   `task_list` -> task domain + config de filtros
-  `calendar` -> eventos + config de calendario + time tracking
-  `tracker` -> time tracking
+  `clock` -> cambio de modo + ajustes + start/pause/reset
+  `calendar` -> eventos + bloques planificados + config de calendario + time tracking
+  `tracker` -> asignación de tarea + time tracking
+  `epic_overview` -> `ManageInitiativeTool`
+  `workflow_builder` -> config del builder + workflows + estados + transiciones + task types
+- En `focused_clock`, `ConfigureClockTool` cambia modo y ajustes (`countdown_duration_minutes`,
+  `pomodoro_focus_minutes`, `pomodoro_break_minutes`) y `ControlClockTool` controla `start/pause/reset`.
+- En `focused_tracker`, usar `ConfigureTrackerTool` para asignar o limpiar la tarea seleccionada del widget.
+  `ManageTaskTimeTool` acepta `play` y `pause` además del contrato previo; en `play` puede omitir `task_id`
+  si el tracker ya tiene una tarea asignada en `Widget.config.selectedTaskId`.
+- En `focused_calendar`, separar bien dominios:
+  `ManageCalendarEventTool` para eventos reales,
+  `ManageTaskScheduleBlockTool` para planificar trabajo de una tarea en el calendario,
+  y `ManageTaskTimeTool` para registrar trabajo real ya ejecutado.
+  Si el usuario da solo hora de inicio, backend debe aplicar una duración segura por defecto para que el bloque o evento no quede invisible.
+- En `focused_kanban`, `ConfigureKanbanTool` puede cambiar `taskTypeIds` del board y `completionMode` solo en boards simples.
+  Si `config.workflowId` apunta a un workflow reutilizable, los cambios estructurales del flujo (`ManageKanbanColumnTool`,
+  `completionMode`) deben rechazarse con error semántico claro y redirigir al `workflow_builder`.
+- En `focused_epic_overview`, `ManageInitiativeTool` concentra el CRUD de épicas y la asignación/desasignación de tareas
+  existentes mediante `task_ids_to_link` y `task_ids_to_unlink`.
+  Las descripciones pueden salir en Markdown desde IA, pero backend las normaliza a rich text HTML antes de persistir.
+- En `focused_workflow_builder`, las tools vigentes son:
+  `ConfigureWorkflowBuilderTool`, `ManageWorkflowTool`, `ManageWorkflowStateTool`,
+  `ManageWorkflowTransitionTool` y `ManageTaskTypeTool`.
+  Deben operar sobre workflows reutilizables; los workflows implícitos de simple boards se tratan como read-only aquí.
 - En el dominio de tareas, `ManageTaskTool(action="update", completed=true|false)` permite finalizar o reabrir tareas manuales.
   Si el workflow deriva completion desde estados terminales, debe usarse `TransitionTaskTool` hacia un estado/columna `done`.
 - Si una tool no pertenece al contexto actual, la validación Pydantic falla antes de ejecutar handlers.
@@ -219,6 +244,8 @@ Según schemas y handlers actuales, la IA ya interactúa con:
 - task_list
 - tracker
 - calendar
+- epic_overview
+- workflow_builder
 
 Pero no todos tienen el mismo nivel de soporte funcional. Antes de ampliar tools, revisa handlers y stores consumidores.
 

@@ -71,6 +71,19 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
   }, [activeTimeEntry, setTrackerActiveTaskId, trackerActiveTaskId]);
 
   useEffect(() => {
+    if (activeTimeEntry) {
+      return;
+    }
+
+    const configuredTaskId = normalizedConfig.selectedTaskId ?? null;
+    if (trackerActiveTaskId === configuredTaskId) {
+      return;
+    }
+
+    setTrackerActiveTaskId(configuredTaskId);
+  }, [activeTimeEntry, normalizedConfig.selectedTaskId, setTrackerActiveTaskId, trackerActiveTaskId]);
+
+  useEffect(() => {
     if (!activeTimeEntry) {
       return;
     }

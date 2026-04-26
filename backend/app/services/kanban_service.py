@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.services import workflow_service
 
 
 class KanbanDomainError(Exception):
@@ -274,26 +275,39 @@ async def sync_board_workflow(
     workflow_id = board_config["workflowId"] or str(board.id)
 
     if workflow_id != str(board.id):
+        implicit_workflow = await session.get(Workflow, str(board.id))
         workflow = await session.get(Workflow, workflow_id)
         if workflow is None:
-            raise KanbanDomainError("El workflow reutilizable indicado no existe.")
-        if workflow.workspace_id != board.workspace_id:
-            raise KanbanDomainError("El workflow reutilizable pertenece a otro workspace.")
-
-        synced_config = await build_board_config_from_reusable_workflow(
-            session,
-            workflow,
-            board_config,
-        )
-        if board.config != synced_config:
-            board.config = synced_config
+            board_config["workflowId"] = None
+            board.config = board_config
             session.add(board)
+        else:
+            if workflow.workspace_id != board.workspace_id:
+                raise KanbanDomainError("El workflow reutilizable pertenece a otro workspace.")
 
-        if commit:
-            await session.commit()
-            await session.refresh(board)
+            if implicit_workflow is not None:
+                if await workflow_service.workflow_has_references(session, implicit_workflow.id):
+                    implicit_workflow.updated_at = now = _utcnow()
+                    session.add(implicit_workflow)
+                else:
+                    await workflow_service.delete_workflow_graph(session, implicit_workflow)
 
-        return synced_config
+            synced_config = await build_board_config_from_reusable_workflow(
+                session,
+                workflow,
+                board_config,
+            )
+            if board.config != synced_config:
+                board.config = synced_config
+                session.add(board)
+
+            if commit:
+                await session.commit()
+                await session.refresh(board)
+
+            return synced_config
+
+        workflow_id = str(board.id)
 
     if board_config["workflowId"] is not None:
         board_config["workflowId"] = None
@@ -633,6 +647,8 @@ async def create_task(
     due_date: Optional[date] = None,
     tags: Optional[List[Dict[str, str]]] = None,
     task_type_id: Optional[str] = None,
+    initiative_id: Optional[str] = None,
+    estimate_minutes: Optional[int] = None,
 ) -> Task:
     board = await get_board_widget(session, board_widget_id)
     board_config = await sync_board_workflow(session, board)
@@ -659,6 +675,13 @@ async def create_task(
             raise KanbanDomainError("El tipo de tarea indicado no está permitido en este board.")
         validated_task_type_id = task_type.id
 
+    validated_initiative_id = initiative_id
+    if validated_initiative_id is not None:
+        initiative = await session.get(Initiative, validated_initiative_id)
+        if initiative is None or initiative.workspace_id != board.workspace_id:
+            raise KanbanDomainError("La initiative indicada no pertenece al workspace.")
+        validated_initiative_id = initiative.id
+
     position = await _resolve_insert_position(
         session=session,
         workflow_id=workflow_id,
@@ -671,10 +694,12 @@ async def create_task(
         workflow_id=workflow_id,
         current_state_id=column_id,
         task_type_id=validated_task_type_id,
+        initiative_id=validated_initiative_id,
         title=clean_title,
         description=description,
         due_date=due_date,
         tags=normalize_tags(tags),
+        estimate_minutes=estimate_minutes,
         position=position,
         created_at=now,
         updated_at=now,

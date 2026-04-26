@@ -19,8 +19,9 @@ class _FakeScalarResult:
 
 
 class _FakeExecuteResult:
-    def __init__(self, items=None):
+    def __init__(self, items=None, rowcount=None):
         self._scalars = _FakeScalarResult(items=items)
+        self.rowcount = rowcount
 
     def scalars(self):
         return self._scalars
@@ -38,6 +39,7 @@ class _FakeSession:
         self.added = []
         self.deleted = []
         self.commits = 0
+        self.rollbacks = 0
         self.refreshes = []
 
     async def get(self, model, entity_id):
@@ -78,6 +80,9 @@ class _FakeSession:
 
     async def flush(self):
         return None
+
+    async def rollback(self):
+        self.rollbacks += 1
 
 
 @pytest.mark.asyncio
@@ -179,6 +184,26 @@ async def test_update_workflow_syncs_implicit_board_name():
 
 
 @pytest.mark.asyncio
+async def test_is_implicit_workflow_returns_false_when_board_links_reusable_workflow():
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-closed",
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"id": "todo", "title": "Todo"}},
+        },
+    )
+    session = _FakeSession(widgets={"board-1": board})
+
+    result = await workflow_service.is_implicit_workflow(session, "board-1")
+
+    assert result is False
+
+
+@pytest.mark.asyncio
 async def test_create_workflow_state_inserts_and_reindexes_positions():
     workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
     todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", position=0)
@@ -207,15 +232,96 @@ async def test_create_workflow_state_inserts_and_reindexes_positions():
 
 
 @pytest.mark.asyncio
+async def test_delete_workflow_state_deletes_state_atomically_when_unused():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", position=0)
+    doing = WorkflowState(id="doing", workflow_id="wf-1", name="Doing", position=1)
+    done = WorkflowState(id="done", workflow_id="wf-1", name="Done", position=2)
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        states={"todo": todo, "doing": doing, "done": done},
+        execute_results=[
+            _FakeExecuteResult(items=[todo, doing, done]),
+            _FakeExecuteResult(rowcount=2),
+            _FakeExecuteResult(rowcount=1),
+        ],
+    )
+
+    result = await workflow_service.delete_workflow_state(session, "doing")
+
+    assert result is workflow
+    assert todo.position == 0
+    assert done.position == 1
+    assert workflow in session.added
+    assert session.commits == 1
+    assert session.rollbacks == 0
+
+
+@pytest.mark.asyncio
+async def test_delete_workflow_state_rejects_when_state_is_referenced_during_atomic_delete():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", position=0)
+    doing = WorkflowState(id="doing", workflow_id="wf-1", name="Doing", position=1)
+    done = WorkflowState(id="done", workflow_id="wf-1", name="Done", position=2)
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="doing")
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        states={"todo": todo, "doing": doing, "done": done},
+        tasks={"task-1": task},
+        execute_results=[
+            _FakeExecuteResult(items=[todo, doing, done]),
+            _FakeExecuteResult(rowcount=2),
+            _FakeExecuteResult(rowcount=0),
+            _FakeExecuteResult(items=[task]),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="ya está asignado a tareas"):
+        await workflow_service.delete_workflow_state(session, "doing")
+
+    assert session.commits == 0
+    assert session.rollbacks == 1
+
+
+@pytest.mark.asyncio
 async def test_delete_workflow_rejects_when_tasks_still_use_it():
     workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
     task = Task(id="task-1", workspace_id="ws-1", workflow_id="wf-1", current_state_id="todo")
     session = _FakeSession(
         workflows={"wf-1": workflow},
-        execute_results=[_FakeExecuteResult(items=[task])],
+        execute_results=[
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[task]),
+        ],
     )
 
     with pytest.raises(ValueError):
+        await workflow_service.delete_workflow(session, "wf-1")
+
+
+@pytest.mark.asyncio
+async def test_delete_workflow_rejects_when_boards_still_link_to_it():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
+    linked_board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-1",
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"id": "todo", "title": "Todo"}},
+        },
+    )
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        widgets={"board-1": linked_board},
+        execute_results=[
+            _FakeExecuteResult(items=[linked_board]),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="enlazado a boards"):
         await workflow_service.delete_workflow(session, "wf-1")
 
 

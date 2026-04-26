@@ -1,6 +1,5 @@
+import { BASE_API } from '../../lib/apiClient';
 import type { KanbanTaskEntity } from '../../types/widget';
-
-const BASE_API = 'http://localhost:8000/api';
 
 type KanbanTaskListResponse = {
   tasks: KanbanTaskEntity[];

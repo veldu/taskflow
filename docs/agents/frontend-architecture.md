@@ -168,7 +168,7 @@ El patrón actual es:
 2. persistir al backend después
 3. restaurar estado previo si falla
 
-Para `config` de widget hay debounce de 800 ms en `workspaceWidgetPersistence.ts`.
+Para `config` de widget hay debounce de 300 ms en `workspaceWidgetPersistence.ts`. Antes de cerrar la app, Electron intercepta `before-quit` y dispara `flush-pending-saves` por IPC para vaciar los pendientes.
 
 El foco temporal del workspace no se persiste en `Widget.config`; es estado de sesión y debe vivir en stores UI.
 

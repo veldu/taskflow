@@ -2,7 +2,6 @@ import logging
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from app.features.settings.schemas import AIExecutionMode
-from app.features.settings.service import get_runtime_ai_settings
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 from app.llm.provider import LLMProvider
 from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
@@ -19,6 +18,11 @@ from app.llm.types import (
 logger = logging.getLogger(__name__)
 
 LLM_PROVIDER_MLX = "mlx"
+
+
+async def _get_runtime_ai_settings():
+    from app.features.settings.service import get_runtime_ai_settings
+    return await get_runtime_ai_settings()
 LLM_PROVIDER_OPENAI_COMPATIBLE = "openai_compatible"
 
 
@@ -27,13 +31,13 @@ class LLMService:
         self._providers: Dict[str, LLMProvider] = {}
 
     async def get_provider_name(self) -> str:
-        runtime = await get_runtime_ai_settings()
+        runtime = await _get_runtime_ai_settings()
         if runtime.execution_mode == AIExecutionMode.CLOUD and runtime.cloud_provider is not None:
             return runtime.cloud_provider.value
         return LLM_PROVIDER_MLX
 
     async def get_model_name_for_role(self, role: LLMModelRole) -> str:
-        runtime = await get_runtime_ai_settings()
+        runtime = await _get_runtime_ai_settings()
         if runtime.execution_mode == AIExecutionMode.CLOUD:
             if role == LLMModelRole.CREATE:
                 return runtime.cloud_create_model or ""
@@ -44,7 +48,7 @@ class LLMService:
         return get_spotlight_model_name()
 
     async def _get_provider(self, runtime_settings=None) -> LLMProvider:
-        runtime = runtime_settings or await get_runtime_ai_settings()
+        runtime = runtime_settings or await _get_runtime_ai_settings()
 
         if runtime.execution_mode == AIExecutionMode.LOCAL:
             cached_provider = self._providers.get(LLM_PROVIDER_MLX)
@@ -99,7 +103,7 @@ class LLMService:
         max_tokens: int = 512,
         temperature: float = 0.1,
     ) -> LLMResult:
-        runtime = await get_runtime_ai_settings()
+        runtime = await _get_runtime_ai_settings()
         provider = await self._get_provider(runtime)
         request = await self.build_request(
             messages,
@@ -162,7 +166,7 @@ class LLMService:
         max_tokens: int = 512,
         temperature: float = 0.1,
     ) -> AsyncGenerator[LLMStreamChunk, None]:
-        runtime = await get_runtime_ai_settings()
+        runtime = await _get_runtime_ai_settings()
         provider = await self._get_provider(runtime)
         request = await self.build_request(
             messages,
@@ -189,7 +193,7 @@ class LLMService:
         role: Optional[LLMModelRole] = None,
         model_name: Optional[str] = None,
     ) -> None:
-        runtime = await get_runtime_ai_settings()
+        runtime = await _get_runtime_ai_settings()
         provider = await self._get_provider(runtime)
         resolved_model_name = model_name
         if resolved_model_name is None and role is not None:

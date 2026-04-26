@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
+from app.services.html_sanitizer import sanitize_rich_text_html
 from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 from app.services import kanban_service
@@ -19,12 +20,29 @@ def touch_widget(widget: Widget) -> Widget:
     return widget
 
 
+def _sanitize_widget_config(widget_type: str, config: Dict[str, Any]) -> Dict[str, Any]:
+    if widget_type != "notes" or not isinstance(config, dict):
+        return config
+
+    next_config = dict(config)
+    if "content" in next_config:
+        next_config["content"] = sanitize_rich_text_html(next_config.get("content"))
+    return next_config
+
+
+def _normalize_widget_layout(current_layout: Dict[str, Any], layout_patch: Dict[str, Any]) -> Dict[str, Any]:
+    next_layout = {**current_layout, **layout_patch}
+    if next_layout.get("minimized") is False:
+        next_layout["minimizedAt"] = None
+    return next_layout
+
+
 async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widget:
     widget = Widget(
         name=widget_in.name,
         type=widget_in.type,
         workspace_id=widget_in.workspace_id,
-        config=widget_in.config,
+        config=_sanitize_widget_config(widget_in.type, widget_in.config or {}),
         layout=widget_in.layout,
     )
     session.add(widget)
@@ -49,7 +67,7 @@ async def update_widget_layout(
 ) -> Dict[str, Any]:
     widget = await get_widget_or_raise(session, widget_id)
     current_layout = widget.layout or {}
-    widget.layout = {**current_layout, **layout_patch}
+    widget.layout = _normalize_widget_layout(current_layout, layout_patch)
     touch_widget(widget)
     session.add(widget)
     await session.commit()
@@ -62,7 +80,7 @@ async def update_widget_config(
     config: Dict[str, Any],
 ) -> Widget:
     widget = await get_widget_or_raise(session, widget_id)
-    widget.config = config
+    widget.config = _sanitize_widget_config(widget.type, config)
     touch_widget(widget)
     session.add(widget)
     if widget.type == "kanban":
