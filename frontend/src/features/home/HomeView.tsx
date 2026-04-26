@@ -157,6 +157,7 @@ export const HomeView = ({
                 icon={LayoutTemplate}
                 label="From Template"
                 description="Begin from a reusable structure designed for a familiar workflow."
+                badge="Soon"
                 onClick={onCreateFromTemplate}
               />
             </div>
@@ -220,11 +221,13 @@ const LauncherActionCard = ({
   icon: Icon,
   label,
   description,
+  badge,
   onClick,
 }: {
   icon: typeof FolderPlus;
   label: string;
   description: string;
+  badge?: string;
   onClick: () => void;
 }) => (
   <button
@@ -235,11 +238,25 @@ const LauncherActionCard = ({
       ...homeSurfaceStyles.panel,
     }}
   >
-    <div
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] transition-transform group-hover:scale-105"
-      style={homeSurfaceStyles.panelStrong}
-    >
-      <Icon size={20} className="text-[var(--text-primary)]" />
+    <div className="flex w-full items-start justify-between gap-3">
+      <div
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] transition-transform group-hover:scale-105"
+        style={homeSurfaceStyles.panelStrong}
+      >
+        <Icon size={20} className="text-[var(--text-primary)]" />
+      </div>
+      {badge ? (
+        <span
+          className="rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.16em]"
+          style={{
+            color: 'var(--accent-color)',
+            background: 'var(--accent-color-transparent)',
+            border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.22)',
+          }}
+        >
+          {badge}
+        </span>
+      ) : null}
     </div>
     <div className="min-w-0 mt-1">
       <div className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
