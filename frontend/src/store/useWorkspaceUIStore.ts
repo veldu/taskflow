@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { clampWorkspaceZoom } from '../features/workspace/workspaceZoom';
+import { clampWorkspaceZoom, DEFAULT_WORKSPACE_ZOOM } from '../features/workspace/workspaceZoom';
+import type { KanbanTaskTag } from '../types/widget';
 
 export type WorkspaceTaskFocusFilter =
   | {
@@ -17,37 +18,115 @@ export type WorkspaceTaskFocusFilter =
     type: 'tag';
     value: string;
     label: string;
+  }
+  | {
+    type: 'initiative';
+    value: string;
+    label: string;
   };
+
+export type EpicModalState =
+  | {
+    mode: 'create';
+    initiativeId: null;
+    sourceTaskId: string | null;
+    forTaskDraft: boolean;
+  }
+  | {
+    mode: 'edit';
+    initiativeId: string;
+    sourceTaskId: string | null;
+    forTaskDraft: boolean;
+  };
+
+export type PendingTaskInitiativeSelection = {
+  initiativeId: string;
+  taskId: string | null;
+  forTaskDraft: boolean;
+};
+
+export type TaskTypeModalState = {
+  sourceTaskId: string | null;
+  forTaskDraft: boolean;
+};
+
+export type PendingTaskTypeSelection = {
+  taskTypeId: string;
+  taskId: string | null;
+  forTaskDraft: boolean;
+};
+
+export type TaskCreationDraft = {
+  title?: string;
+  description?: string;
+  due_date?: string | null;
+  tags?: KanbanTaskTag[];
+  workflow_id?: string | null;
+  current_state_id?: string | null;
+  task_type_id?: string | null;
+  initiative_id?: string | null;
+  estimate_minutes?: number | null;
+};
+
+type FeedbackPillState = {
+  id: number;
+  message: string;
+};
+
+type WorkspaceViewport = {
+  x: number;
+  y: number;
+  zoom: number;
+};
 
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
-  workspaceZoom: number;
+  viewportOverviewRequestId: number;
+  viewportZoomRequest: { id: number; zoom: number } | null;
+  workspaceViewportById: Record<string, WorkspaceViewport>;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
+  feedbackPill: FeedbackPillState | null;
   openedTaskId: string | null;
+  epicModalState: EpicModalState | null;
+  returnEpicModalState: EpicModalState | null;
+  taskTypeModalState: TaskTypeModalState | null;
+  pendingTaskInitiativeSelection: PendingTaskInitiativeSelection | null;
+  pendingTaskTypeSelection: PendingTaskTypeSelection | null;
+  taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
   trackerActiveTaskId: string | null;
-  trackerRunning: boolean;
-  trackerStartedAt: string | null;
-  trackerAccumulatedMs: number;
   setFocusedWidgetId: (id: string | null) => void;
   setViewportTargetWidgetId: (id: string | null) => void;
-  setWorkspaceZoom: (zoom: number) => void;
+  requestWorkspaceOverview: () => void;
+  requestWorkspaceZoom: (zoom: number) => void;
+  setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
+  clearWorkspaceViewport: (workspaceId: string) => void;
+  setWorkspaceZoom: (workspaceId: string, zoom: number) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
   registerOpenedWorkspace: (workspaceId: string) => void;
   removeRecentWorkspace: (workspaceId: string) => void;
+  showFeedbackPill: (message: string) => void;
+  clearFeedbackPill: () => void;
   openTaskDetails: (taskId: string) => void;
+  openTaskDetailsFromEpic: (taskId: string) => void;
+  openTaskCreationDraft: (draft: TaskCreationDraft) => void;
+  openEpicCreateModal: (options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  openEpicEditModal: (initiativeId: string, options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  openEpicCreateFromTask: (options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  openEpicEditFromTask: (initiativeId: string, options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  closeEpicModal: () => void;
+  openTaskTypeModal: (options?: { sourceTaskId?: string | null; forTaskDraft?: boolean }) => void;
+  closeTaskTypeModal: () => void;
+  setPendingTaskInitiativeSelection: (selection: PendingTaskInitiativeSelection | null) => void;
+  setPendingTaskTypeSelection: (selection: PendingTaskTypeSelection | null) => void;
   closeTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
   setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
   clearTaskFocus: () => void;
   setTrackerActiveTaskId: (taskId: string | null) => void;
-  startTracker: () => void;
-  pauseTracker: () => void;
-  stopTracker: () => void;
-  clearTrackerAccumulated: () => void;
 };
 
 export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
@@ -55,19 +134,62 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
     (set) => ({
       focusedWidgetId: null,
       viewportTargetWidgetId: null,
-      workspaceZoom: 1,
+      viewportOverviewRequestId: 0,
+      viewportZoomRequest: null,
+      workspaceViewportById: {},
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
+      feedbackPill: null,
       openedTaskId: null,
+      epicModalState: null,
+      returnEpicModalState: null,
+      taskTypeModalState: null,
+      pendingTaskInitiativeSelection: null,
+      pendingTaskTypeSelection: null,
+      taskCreationDraft: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
       trackerActiveTaskId: null,
-      trackerRunning: false,
-      trackerStartedAt: null,
-      trackerAccumulatedMs: 0,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
-      setWorkspaceZoom: (zoom) => set({ workspaceZoom: clampWorkspaceZoom(zoom) }),
+      requestWorkspaceOverview: () => set((state) => ({ viewportOverviewRequestId: state.viewportOverviewRequestId + 1 })),
+      requestWorkspaceZoom: (zoom) => set({ viewportZoomRequest: { id: Date.now() + Math.random(), zoom: clampWorkspaceZoom(zoom) } }),
+      setWorkspaceViewport: (workspaceId, viewport) => set((state) => ({
+        workspaceViewportById: {
+          ...state.workspaceViewportById,
+          [workspaceId]: viewport,
+        },
+      })),
+      clearWorkspaceViewport: (workspaceId) => set((state) => {
+        if (!(workspaceId in state.workspaceViewportById)) {
+          return state;
+        }
+
+        const remainingViewports = { ...state.workspaceViewportById };
+        delete remainingViewports[workspaceId];
+        return {
+          workspaceViewportById: remainingViewports,
+        };
+      }),
+      setWorkspaceZoom: (workspaceId, zoom) => set((state) => {
+        const nextZoom = clampWorkspaceZoom(zoom);
+        const previousViewport = state.workspaceViewportById[workspaceId];
+
+        if (previousViewport && Math.abs(previousViewport.zoom - nextZoom) < 0.0001) {
+          return state;
+        }
+
+        return {
+          workspaceViewportById: {
+            ...state.workspaceViewportById,
+            [workspaceId]: {
+              x: previousViewport?.x ?? 0,
+              y: previousViewport?.y ?? 0,
+              zoom: nextZoom,
+            },
+          },
+        };
+      }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
       registerOpenedWorkspace: (workspaceId) => set((state) => ({
         lastActiveWorkspaceId: workspaceId,
@@ -77,64 +199,108 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         lastActiveWorkspaceId: state.lastActiveWorkspaceId === workspaceId ? null : state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds.filter((id) => id !== workspaceId),
       })),
-      openTaskDetails: (taskId) => set({ openedTaskId: taskId }),
-      closeTaskDetails: () => set({ openedTaskId: null }),
+      showFeedbackPill: (message) => set({
+        feedbackPill: {
+          id: Date.now() + Math.random(),
+          message,
+        },
+      }),
+      clearFeedbackPill: () => set({ feedbackPill: null }),
+      openTaskDetails: (taskId) => set({ openedTaskId: taskId, taskCreationDraft: null }),
+      openTaskDetailsFromEpic: (taskId) => set((state) => ({
+        openedTaskId: taskId,
+        taskCreationDraft: null,
+        returnEpicModalState: state.epicModalState,
+        epicModalState: null,
+      })),
+      openTaskCreationDraft: (draft) => set({ openedTaskId: null, taskCreationDraft: draft }),
+      openEpicCreateModal: (options) => set({
+        epicModalState: {
+          mode: 'create',
+          initiativeId: null,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      openEpicEditModal: (initiativeId, options) => set({
+        epicModalState: {
+          mode: 'edit',
+          initiativeId,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      openEpicCreateFromTask: (options) => set({
+        epicModalState: {
+          mode: 'create',
+          initiativeId: null,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      openEpicEditFromTask: (initiativeId, options) => set({
+        epicModalState: {
+          mode: 'edit',
+          initiativeId,
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      closeEpicModal: () => set({ epicModalState: null }),
+      openTaskTypeModal: (options) => set({
+        taskTypeModalState: {
+          sourceTaskId: options?.sourceTaskId ?? null,
+          forTaskDraft: options?.forTaskDraft ?? false,
+        },
+      }),
+      closeTaskTypeModal: () => set({ taskTypeModalState: null }),
+      setPendingTaskInitiativeSelection: (selection) => set({ pendingTaskInitiativeSelection: selection }),
+      setPendingTaskTypeSelection: (selection) => set({ pendingTaskTypeSelection: selection }),
+      closeTaskDetails: () => set((state) => ({
+        openedTaskId: null,
+        taskCreationDraft: null,
+        pendingTaskInitiativeSelection: null,
+        epicModalState: state.returnEpicModalState ?? state.epicModalState,
+        returnEpicModalState: null,
+      })),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
       setTrackerActiveTaskId: (taskId) => set({
         trackerActiveTaskId: taskId,
-        trackerRunning: false,
-        trackerStartedAt: null,
-        trackerAccumulatedMs: 0,
-      }),
-      startTracker: () => set((state) => {
-        if (!state.trackerActiveTaskId || state.trackerRunning) {
-          return state;
-        }
-
-        return {
-          trackerRunning: true,
-          trackerStartedAt: new Date().toISOString(),
-        };
-      }),
-      pauseTracker: () => set((state) => {
-        if (!state.trackerRunning || !state.trackerStartedAt) {
-          return state;
-        }
-
-        const elapsedMs = Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime());
-        return {
-          trackerRunning: false,
-          trackerStartedAt: null,
-          trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
-        };
-      }),
-      stopTracker: () => set((state) => {
-        const elapsedMs = state.trackerRunning && state.trackerStartedAt
-          ? Math.max(0, Date.now() - new Date(state.trackerStartedAt).getTime())
-          : 0;
-
-        return {
-          trackerRunning: false,
-          trackerStartedAt: null,
-          trackerAccumulatedMs: state.trackerAccumulatedMs + elapsedMs,
-        };
-      }),
-      clearTrackerAccumulated: () => set({
-        trackerRunning: false,
-        trackerStartedAt: null,
-        trackerAccumulatedMs: 0,
       }),
     }),
     {
       name: 'taskflow-workspace-ui',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
-        workspaceZoom: state.workspaceZoom,
+        workspaceViewportById: state.workspaceViewportById,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds,
       }),
+      merge: (persistedState, currentState) => {
+        const typedPersistedState = persistedState as Partial<WorkspaceUIStore> & {
+          workspaceZoom?: number;
+          workspaceViewportById?: Record<string, Partial<WorkspaceViewport>>;
+        };
+        const legacyZoom = clampWorkspaceZoom(typedPersistedState.workspaceZoom ?? DEFAULT_WORKSPACE_ZOOM);
+        const persistedViewports = typedPersistedState.workspaceViewportById ?? {};
+
+        return {
+          ...currentState,
+          ...typedPersistedState,
+          workspaceViewportById: Object.fromEntries(
+            Object.entries(persistedViewports).map(([workspaceId, viewport]) => [
+              workspaceId,
+              {
+                x: typeof viewport?.x === 'number' ? viewport.x : 0,
+                y: typeof viewport?.y === 'number' ? viewport.y : 0,
+                zoom: typeof viewport?.zoom === 'number' ? clampWorkspaceZoom(viewport.zoom) : legacyZoom,
+              },
+            ]),
+          ),
+        };
+      },
     },
   ),
 );

@@ -1,17 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pause, Play, Square, TimerReset } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Pause, Play, Search, X } from 'lucide-react';
 import type { TaskEntity, TrackerWidgetConfig } from '../../types/widget';
 import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
-import { formatTrackerDuration } from './trackerUtils';
+import { useCalendarStore } from '../../store/useCalendarStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
+import { formatTrackerDuration, normalizeTrackerConfig } from './trackerUtils';
 import { getWorkflowColumnsForTask } from '../tasks/taskWorkflowUtils';
-import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
-import {
-  formatMinutesAsHoursAndMinutes,
-  parseHoursMinutesToMinutes,
-  splitMinutesForInputs,
-} from '../../lib/taskTime';
+import { formatMinutesAsHoursAndMinutes } from '../../lib/taskTime';
 
 interface TrackerWidgetProps {
   widgetId: string;
@@ -20,31 +17,74 @@ interface TrackerWidgetProps {
 }
 
 const EMPTY_TASKS: TaskEntity[] = [];
+const EMPTY_INITIATIVES: ReturnType<typeof useInitiativeStore.getState>['initiativesByWorkspace'][string] = [];
 
-export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
+const parseBackendDateTime = (value: string): number => {
+  const trimmedValue = value.trim();
+  const normalizedValue = /([zZ]|[+-]\d{2}:\d{2})$/.test(trimmedValue)
+    ? trimmedValue
+    : `${trimmedValue.replace(' ', 'T')}Z`;
+  const parsedTimestamp = Date.parse(normalizedValue);
+
+  if (Number.isFinite(parsedTimestamp)) {
+    return parsedTimestamp;
+  }
+
+  return Date.parse(trimmedValue);
+};
+
+export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
+  const normalizedConfig = useMemo(() => normalizeTrackerConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
-  const tasksLoading = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
-  const tasksLoaded = useTaskStore((state) => activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
-  const updateTask = useTaskStore((state) => state.updateTask);
+  const workspaceTasks = useTaskStore((state) => (activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS));
+  const workspaceInitiatives = useInitiativeStore((state) => (activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES));
+  const tasksLoading = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadingByWorkspace[activeWorkspaceId] ?? false) : false));
+  const tasksLoaded = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false));
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
   const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
-  const trackerRunning = useWorkspaceUIStore((state) => state.trackerRunning);
-  const trackerStartedAt = useWorkspaceUIStore((state) => state.trackerStartedAt);
-  const trackerAccumulatedMs = useWorkspaceUIStore((state) => state.trackerAccumulatedMs);
   const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
-  const startTracker = useWorkspaceUIStore((state) => state.startTracker);
-  const pauseTracker = useWorkspaceUIStore((state) => state.pauseTracker);
-  const stopTracker = useWorkspaceUIStore((state) => state.stopTracker);
-  const clearTrackerAccumulated = useWorkspaceUIStore((state) => state.clearTrackerAccumulated);
+  const activeTimeEntry = useCalendarStore((state) => (activeWorkspaceId ? (state.activeTimeEntryByWorkspace[activeWorkspaceId] ?? null) : null));
+  const ensureTrackerBootstrap = useCalendarStore((state) => state.ensureTrackerBootstrap);
+  const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
+  const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
 
-  const [manualHours, setManualHours] = useState('0');
-  const [manualMinutes, setManualMinutes] = useState('15');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [taskQuery, setTaskQuery] = useState('');
+  const [isTaskPickerOpen, setIsTaskPickerOpen] = useState(false);
+  const taskPickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!trackerRunning) {
+    if (!activeWorkspaceId) {
+      return;
+    }
+
+    void ensureTrackerBootstrap(activeWorkspaceId);
+  }, [activeWorkspaceId, ensureTrackerBootstrap]);
+
+  useEffect(() => {
+    if (!activeTimeEntry || trackerActiveTaskId === activeTimeEntry.task_id) {
+      return;
+    }
+
+    setTrackerActiveTaskId(activeTimeEntry.task_id);
+  }, [activeTimeEntry, setTrackerActiveTaskId, trackerActiveTaskId]);
+
+  useEffect(() => {
+    if (activeTimeEntry) {
+      return;
+    }
+
+    const configuredTaskId = normalizedConfig.selectedTaskId ?? null;
+    if (trackerActiveTaskId === configuredTaskId) {
+      return;
+    }
+
+    setTrackerActiveTaskId(configuredTaskId);
+  }, [activeTimeEntry, normalizedConfig.selectedTaskId, setTrackerActiveTaskId, trackerActiveTaskId]);
+
+  useEffect(() => {
+    if (!activeTimeEntry) {
       return;
     }
 
@@ -53,227 +93,293 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = () => {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [trackerRunning]);
+  }, [activeTimeEntry]);
 
+  const selectedTaskId = activeTimeEntry?.task_id ?? trackerActiveTaskId;
   const activeTask = useMemo(
-    () => (trackerActiveTaskId ? workspaceTasks.find((task) => task.id === trackerActiveTaskId) ?? null : null),
-    [trackerActiveTaskId, workspaceTasks],
+    () => (selectedTaskId ? workspaceTasks.find((task) => task.id === selectedTaskId) ?? null : null),
+    [selectedTaskId, workspaceTasks],
   );
-  const runningElapsedMs = trackerRunning && trackerStartedAt
-    ? Math.max(0, nowMs - new Date(trackerStartedAt).getTime())
-    : 0;
-  const pendingTrackedMs = trackerAccumulatedMs + runningElapsedMs;
-  const pendingTrackedMinutes = Math.floor(pendingTrackedMs / 60000);
-  const displayDuration = formatTrackerDuration(pendingTrackedMs);
   const activeTaskState = activeTask ? getWorkflowColumnsForTask(activeTask)[activeTask.current_state_id] ?? null : null;
-  const taskOptions = useMemo<DropdownSelectItem[]>(() => ([
-    {
-      id: '',
-      label: tasksLoading || !tasksLoaded ? 'Loading tasks...' : 'No active task',
-      description: tasksLoading || !tasksLoaded ? 'Workspace tasks are still loading' : 'Clear tracker focus',
-    },
-    ...workspaceTasks.map((task) => ({
-      id: task.id,
-      label: task.title,
-      description: getWorkflowColumnsForTask(task)[task.current_state_id]?.title ?? 'Task',
-      color: getWorkflowColumnsForTask(task)[task.current_state_id]?.color,
-    })),
-  ]), [tasksLoaded, tasksLoading, workspaceTasks]);
+  const runningElapsedMs = activeTimeEntry
+    ? Math.max(0, nowMs - parseBackendDateTime(activeTimeEntry.started_at))
+    : 0;
+  const displayDuration = formatTrackerDuration(runningElapsedMs);
+  const trackerSummary = activeTask
+    ? `Total logged: ${formatMinutesAsHoursAndMinutes(activeTask.tracked_minutes)} | Estimate: ${formatMinutesAsHoursAndMinutes(activeTask.estimate_minutes, '--')}`
+    : 'Total logged: -- | Estimate: --';
+  const focusNote = normalizedConfig.focusNote?.trim() ?? '';
 
-  const persistTrackedMinutes = async (minutesToAdd: number) => {
-    if (!activeWorkspaceId || !activeTask || minutesToAdd <= 0) {
+  const visibleTaskOptions = useMemo(() => {
+    const query = taskQuery.trim().toLowerCase();
+    const normalizedTasks = workspaceTasks.map((task) => {
+      const workflowState = getWorkflowColumnsForTask(task)[task.current_state_id] ?? null;
+      const searchText = [
+        task.title,
+        task.description,
+        task.initiative_id
+          ? (workspaceInitiatives.find((initiative) => initiative.id === task.initiative_id)?.title ?? '')
+          : '',
+        workflowState?.title ?? '',
+        ...(task.tags.map((tag) => tag.label)),
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return { task, workflowState, searchText };
+    });
+
+    const filteredTasks = query
+      ? normalizedTasks.filter((entry) => entry.searchText.includes(query))
+      : normalizedTasks;
+
+    return filteredTasks.slice(0, 6);
+  }, [taskQuery, workspaceInitiatives, workspaceTasks]);
+
+  useEffect(() => {
+    if (!isTaskPickerOpen) {
       return;
     }
 
-    await updateTask(activeWorkspaceId, activeTask.id, {
-      tracked_minutes: activeTask.tracked_minutes + minutesToAdd,
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (taskPickerRef.current?.contains(target)) {
+        return;
+      }
+
+      setIsTaskPickerOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsTaskPickerOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isTaskPickerOpen]);
+
+  const handleTaskSelect = (task: TaskEntity) => {
+    setTrackerActiveTaskId(task.id);
+    setTaskQuery('');
+    setIsTaskPickerOpen(false);
+  };
+
+  const handleClearSelectedTask = () => {
+    setTrackerActiveTaskId(null);
+    setTaskQuery('');
+    setIsTaskPickerOpen(true);
+  };
+
+  const handleStart = async () => {
+    if (!activeWorkspaceId || !activeTask) {
+      return;
+    }
+
+    await createTimeEntry(activeWorkspaceId, {
+      taskId: activeTask.id,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      source: 'tracker',
+      notes: '',
+      metadata: {},
     });
   };
 
   const handlePause = async () => {
-    pauseTracker();
-    if (pendingTrackedMinutes > 0) {
-      await persistTrackedMinutes(pendingTrackedMinutes);
-      clearTrackerAccumulated();
-    }
-  };
-
-  const handleStop = async () => {
-    stopTracker();
-    if (pendingTrackedMinutes > 0) {
-      await persistTrackedMinutes(pendingTrackedMinutes);
-    }
-    clearTrackerAccumulated();
-  };
-
-  const handleManualLog = async () => {
-    const parsedMinutes = parseHoursMinutesToMinutes(manualHours, manualMinutes);
-    if (parsedMinutes === null || parsedMinutes <= 0) {
+    if (!activeWorkspaceId || !activeTimeEntry) {
       return;
     }
 
-    await persistTrackedMinutes(parsedMinutes);
-    const resetInputs = splitMinutesForInputs(15);
-    setManualHours(resetInputs.hours);
-    setManualMinutes(resetInputs.minutes);
+    await updateTimeEntry(activeWorkspaceId, activeTimeEntry.id, {
+      ended_at: new Date().toISOString(),
+    });
+  };
+
+  const isRunning = Boolean(activeTimeEntry);
+  const handleTrackerAction = async () => {
+    if (isRunning) {
+      await handlePause();
+      return;
+    }
+
+    await handleStart();
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       <section
-        className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+        ref={taskPickerRef}
+        className="relative rounded-[1.45rem] border p-4 shadow-[0_1px_0_rgba(255,255,255,0.04)]"
+        style={{
+          borderColor: 'var(--surface-border)',
+          background: 'linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.03))',
+        }}
       >
         <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
           Active Task
         </p>
-        <div className={trackerRunning ? 'mt-3 pointer-events-none opacity-60' : 'mt-3'}>
-          <DropdownSelect
-            menuTitle="Active Task"
-            items={taskOptions}
-            selectedId={trackerActiveTaskId ?? ''}
-            onSelect={(id) => setTrackerActiveTaskId(id || null)}
-            emptyLabel="No active task"
-          />
-        </div>
-      </section>
 
-      <section
-        className="rounded-[1.75rem] border p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-      >
-        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-          Session Timer
-        </p>
-        <div className="mt-3 text-4xl font-black tracking-[-0.04em] text-[var(--text-primary)]">
-          {displayDuration}
-        </div>
-        <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={() => startTracker()}
-            disabled={!activeTask || trackerRunning}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
-          >
-            <Play size={16} />
-            Start
-          </button>
-          <button
-            type="button"
-            onClick={() => void handlePause()}
-            disabled={!activeTask || !trackerRunning}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
-          >
-            <Pause size={16} />
-            Pause
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleStop()}
-            disabled={!activeTask || (!trackerRunning && trackerAccumulatedMs <= 0)}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
-          >
-            <Square size={16} />
-            Stop
-          </button>
-        </div>
-      </section>
+        {activeTask ? (
+          <div className={activeTimeEntry ? 'mt-3 min-h-8 pointer-events-none opacity-60' : 'mt-3 min-h-8'}>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openTaskDetails(activeTask.id)}
+                className="inline-flex min-w-0 flex-1 items-center gap-2 rounded-full border border-transparent px-0 py-1 text-left transition hover:text-[var(--text-primary)]"
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: activeTaskState?.color ?? 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' }}
+                />
+                <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                  {activeTask.title}
+                </span>
+              </button>
 
-      <section
-        className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-              Focus
-            </p>
-            <h3 className="mt-2 truncate text-lg font-black text-[var(--text-primary)]">
-              {activeTask?.title ?? 'Select a task'}
-            </h3>
-            {activeTaskState ? (
-              <div className="mt-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]" style={{ borderColor: `${activeTaskState.color}66`, color: 'var(--text-primary)' }}>
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: activeTaskState.color }} />
-                {activeTaskState.title}
-              </div>
+
+              <button
+                type="button"
+                onClick={() => openTaskDetails(activeTask.id)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-transparent text-[var(--text-secondary)] transition hover:bg-[rgba(255,255,255,0.06)] hover:text-[var(--text-primary)]"
+                aria-label="Open task"
+                title="Open task"
+              >
+                <ArrowUpRight size={14} strokeWidth={2.3} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClearSelectedTask}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-transparent text-[var(--text-secondary)] transition hover:bg-[rgba(255,255,255,0.06)] hover:text-[var(--text-primary)]"
+                aria-label="Clear selected task"
+                title="Clear selected task"
+              >
+                <X size={14} strokeWidth={2.3} />
+              </button>
+            </div>
+
+            {focusNote ? (
+              <p className="mt-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                {focusNote}
+              </p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => activeTask && openTaskDetails(activeTask.id)}
-            disabled={!activeTask}
-            className="rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.06)' }}
-          >
-            Open
-          </button>
-        </div>
+        ) : (
+          <div className={activeTimeEntry ? 'mt-3 min-h-8 pointer-events-none opacity-60' : 'mt-3 min-h-8'}>
+            <label
+              className="flex h-8 items-center gap-2 rounded-2xl border px-3 transition focus-within:border-[var(--surface-border)]"
+              style={{
+                borderColor: 'var(--surface-border)',
+                background: 'rgba(255,255,255,0.03)',
+              }}
+            >
+              <Search size={14} className="shrink-0 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={taskQuery}
+                onChange={(event) => {
+                  setTaskQuery(event.target.value);
+                  setIsTaskPickerOpen(true);
+                }}
+                onFocus={() => setIsTaskPickerOpen(true)}
+                placeholder={tasksLoading || !tasksLoaded ? 'Loading tasks...' : 'Search or select task...'}
+                disabled={tasksLoading || !tasksLoaded}
+                className="w-full bg-transparent text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)] disabled:cursor-not-allowed"
+              />
+            </label>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-[1.25rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
-            <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              Task Total
-            </p>
-            <p className="mt-2 text-2xl font-black text-[var(--text-primary)]">
-              {formatMinutesAsHoursAndMinutes(activeTask?.tracked_minutes ?? 0)}
-            </p>
+            {isTaskPickerOpen ? (
+              <div
+                className="absolute left-4 right-4 top-[calc(100%+0.5rem)] z-20 max-h-64 overflow-y-auto rounded-[1.2rem] border p-2 shadow-[0_20px_50px_rgba(0,0,0,0.22)]"
+                style={{
+                  borderColor: 'var(--surface-border)',
+                  background: 'color-mix(in srgb, rgb(var(--theme-r),var(--theme-g),var(--theme-b)) 88%, var(--text-primary) 12%)',
+                }}
+              >
+                {tasksLoading || !tasksLoaded ? (
+                  <div className="px-3 py-3 text-sm text-[var(--text-secondary)]">
+                    Loading tasks...
+                  </div>
+                ) : visibleTaskOptions.length > 0 ? (
+                  visibleTaskOptions.map(({ task, workflowState }) => (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => handleTaskSelect(task)}
+                      className="flex w-full items-start gap-3 rounded-[1rem] px-3 py-2.5 text-left transition hover:bg-[rgba(255,255,255,0.06)]"
+                    >
+                      <span
+                        className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: workflowState?.color ?? 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))' }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                          {task.title}
+                        </span>
+                        <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">
+                          {workflowState?.title ?? 'Task'}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-3 py-3 text-sm text-[var(--text-secondary)]">
+                    No matching tasks.
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {focusNote ? (
+              <p className="mt-3 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                {focusNote}
+              </p>
+            ) : null}
           </div>
-          <div className="rounded-[1.25rem] border p-3" style={{ borderColor: 'var(--surface-border)', background: 'rgba(255,255,255,0.04)' }}>
-            <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              Estimate
-            </p>
-            <p className="mt-2 text-2xl font-black text-[var(--text-primary)]">
-              {formatMinutesAsHoursAndMinutes(activeTask?.estimate_minutes, 'No estimate')}
-            </p>
-          </div>
-        </div>
+        )}
       </section>
 
       <section
-        className="rounded-[1.5rem] border p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+        className="rounded-[1.55rem] border p-4 shadow-[0_1px_0_rgba(255,255,255,0.04)]"
+        style={{
+          borderColor: 'var(--surface-border)',
+          background: 'var(--surface-1)',
+        }}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-          <label className="space-y-2">
-            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              Hours
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={manualHours}
-              onChange={(event) => setManualHours(event.target.value)}
-              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
-            />
-          </label>
-          <label className="space-y-2">
-            <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              Minutes
-            </span>
-            <input
-              type="number"
-              min="0"
-              step="5"
-              value={manualMinutes}
-              onChange={(event) => setManualMinutes(event.target.value)}
-              className="w-full rounded-2xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.56)] px-4 py-3 text-sm font-medium text-[var(--text-primary)] outline-none"
-            />
-          </label>
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+              Session Timer
+            </p>
+            <div className="mt-2 text-[2.8rem] font-black leading-none tracking-[-0.08em] text-[var(--text-primary)]">
+              {displayDuration}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => void handleManualLog()}
+            onClick={() => void handleTrackerAction()}
             disabled={!activeTask}
-            className="inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-black text-[var(--text-primary)] transition disabled:cursor-not-allowed disabled:opacity-40"
-            style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
+            className="inline-flex items-center justify-center gap-2 rounded-full px-1 py-1 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[rgba(255,255,255,0.06)] disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ background: 'transparent' }}
           >
-            <TimerReset size={16} />
-            Log Time
+            {isRunning ? <Pause size={16} /> : <Play size={16} />}
+            {isRunning ? 'Pause' : 'Start'}
           </button>
         </div>
+
+        <p className="mt-2.5 text-[12px] text-[var(--text-secondary)]">
+          {trackerSummary}
+        </p>
       </section>
     </div>
   );

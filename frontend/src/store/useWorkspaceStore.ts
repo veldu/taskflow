@@ -4,12 +4,13 @@ import type { Workspace } from '../types/workspace';
 import {
   createWorkspacePatch,
 } from './workspaceStoreUtils';
-import { useKanbanStore } from './useKanbanStore';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
 import { useWorkflowStore } from './useWorkflowStore';
+import { useInitiativeStore } from './useInitiativeStore';
 import { flushPendingWidgetSaves } from './workspaceWidgetPersistence';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
+import { useCalendarStore } from './useCalendarStore';
 
 export type WorkspaceStore = {
   workspaces: Workspace[];
@@ -17,8 +18,9 @@ export type WorkspaceStore = {
   isLoading: boolean;
   error?: string;
   clearError: () => void;
-  loadWorkspaces: () => Promise<void>;
+  loadWorkspaces: (preferredWorkspaceId?: string | null) => Promise<void>;
   setActiveWorkspace: (id: string | null) => void;
+  hydrateWorkspace: (workspace: Workspace) => Promise<void>;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
@@ -30,6 +32,8 @@ const preloadWorkspaceResources = async (workspaceId: string) => {
     useTaskStore.getState().loadWorkspaceTasks(workspaceId),
     useTaskTypeStore.getState().loadWorkspaceTaskTypes(workspaceId),
     useWorkflowStore.getState().loadWorkspaceWorkflows(workspaceId),
+    useInitiativeStore.getState().loadWorkspaceInitiatives(workspaceId),
+    useCalendarStore.getState().ensureTrackerBootstrap(workspaceId),
   ]);
 };
 
@@ -41,14 +45,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     error: undefined,
     clearError: () => set({ error: undefined }),
 
-    loadWorkspaces: async () => {
+    loadWorkspaces: async (preferredWorkspaceId = null) => {
       set({ isLoading: true, error: undefined });
       await flushPendingWidgetSaves();
       try {
         const workspaces = await apiRequest<Workspace[]>('/workspaces/');
         const previousActiveWorkspaceId = get().activeWorkspaceId;
         const lastActiveWorkspaceId = useWorkspaceUIStore.getState().lastActiveWorkspaceId;
-        const preferredActiveWorkspaceId = previousActiveWorkspaceId ?? lastActiveWorkspaceId;
+        const preferredActiveWorkspaceId = preferredWorkspaceId ?? previousActiveWorkspaceId ?? lastActiveWorkspaceId;
         const activeWorkspaceId = workspaces.some((ws) => ws.id === preferredActiveWorkspaceId)
           ? (preferredActiveWorkspaceId ?? null)
           : (workspaces[0]?.id ?? null);
@@ -67,10 +71,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         } else {
           useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         }
-        useKanbanStore.getState().resetKanbanCachePreservingRequestVersions();
-      } catch (error: any) {
+      } catch (error) {
         console.error(error);
-        set({ isLoading: false, error: error?.message ?? 'Error desconocido' });
+        const message = error instanceof Error ? error.message : 'Error desconocido';
+        set({ isLoading: false, error: message });
       }
     },
 
@@ -83,6 +87,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       if (!id) {
         useWorkspaceUIStore.getState().setFocusedWidgetId(null);
         useWorkspaceUIStore.getState().closeTaskDetails();
+        useWorkspaceUIStore.getState().closeEpicModal();
         useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         set({ activeWorkspaceId: null });
         return;
@@ -90,6 +95,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
       useWorkspaceUIStore.getState().closeTaskDetails();
+      useWorkspaceUIStore.getState().closeEpicModal();
       useWorkspaceUIStore.getState().registerOpenedWorkspace(id);
       set({ activeWorkspaceId: id });
 
@@ -97,6 +103,29 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         await flushPendingWidgetSaves();
         await preloadWorkspaceResources(id);
       })();
+    },
+
+    hydrateWorkspace: async (workspace) => {
+      useWorkspaceUIStore.getState().setFocusedWidgetId(null);
+      useWorkspaceUIStore.getState().closeTaskDetails();
+      useWorkspaceUIStore.getState().closeEpicModal();
+      await preloadWorkspaceResources(workspace.id);
+
+      set((state) => {
+        const existingWorkspace = state.workspaces.find((item) => item.id === workspace.id);
+        const nextWorkspaces = existingWorkspace
+          ? state.workspaces.map((item) => (item.id === workspace.id ? workspace : item))
+          : [...state.workspaces, workspace];
+
+        return {
+          workspaces: nextWorkspaces,
+          activeWorkspaceId: workspace.id,
+          isLoading: false,
+          error: undefined,
+        };
+      });
+
+      useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
     },
 
     createWorkspace: async (name = 'Espacio de Trabajo') => {
@@ -123,10 +152,12 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       const previousFocusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
 
       set({ error: undefined });
-      useKanbanStore.getState().clearKanbanCache();
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
       useTaskTypeStore.getState().removeWorkspaceTaskTypeCache(workspaceId);
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
+      useInitiativeStore.getState().removeWorkspaceInitiativeCache(workspaceId);
+      useCalendarStore.getState().invalidateWorkspaceCalendar(workspaceId);
+      useWorkspaceUIStore.getState().clearWorkspaceViewport(workspaceId);
       const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
       const nextActiveWorkspaceId =
         previousActiveWorkspaceId === workspaceId

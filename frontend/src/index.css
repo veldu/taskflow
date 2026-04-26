@@ -7,6 +7,7 @@
 
 :root {
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  color-scheme: light dark;
 
   /* Dynamic Theme: Base RGB values (space-separated for Tailwind opacity modifiers) */
   --theme-r: 255;
@@ -35,8 +36,48 @@
   --accent-r: 59;
   --accent-g: 130;
   --accent-b: 246;
+  --calendar-event-bg: rgb(229, 236, 248);
+  --calendar-event-border: rgb(156, 179, 223);
+  --calendar-event-label: rgb(70, 96, 156);
+  --calendar-planned-r: 147;
+  --calendar-planned-g: 101;
+  --calendar-planned-b: 191;
+  --calendar-tracked-r: 74;
+  --calendar-tracked-g: 163;
+  --calendar-tracked-b: 184;
+  --calendar-planned-bg: rgb(239, 232, 247);
+  --calendar-planned-border: rgb(191, 165, 219);
+  --calendar-planned-label: rgb(108, 78, 140);
+  --calendar-tracked-bg: rgb(230, 240, 243);
+  --calendar-tracked-border: rgb(154, 184, 192);
+  --calendar-tracked-label: rgb(74, 108, 118);
   --accent-foreground: #ffffff;
   --accent-soft-bg: rgba(59, 130, 246, 0.18);
+
+  /* Semantic aliases for UI components */
+  --bg-surface: var(--surface-1);
+  --bg-surface-hover: var(--surface-2);
+  --border-color: var(--surface-border);
+  --accent-color: rgb(var(--accent-r), var(--accent-g), var(--accent-b));
+  --accent-color-transparent: var(--accent-soft-bg);
+  --radius-md: 8px;
+
+  /* Startup splash follows the OS appearance before app settings finish hydrating. */
+  --startup-splash-bg: rgb(249, 250, 252);
+  --startup-splash-halo: radial-gradient(
+    circle at center,
+    rgba(99, 120, 255, 0.14) 0%,
+    rgba(120, 140, 255, 0.07) 24%,
+    rgba(249, 250, 252, 0.9) 66%,
+    rgb(249, 250, 252) 100%
+  );
+  --startup-splash-orb: radial-gradient(
+    circle,
+    rgba(99, 120, 255, 0.18) 0%,
+    rgba(99, 120, 255, 0.07) 34%,
+    rgba(99, 120, 255, 0.02) 58%,
+    transparent 74%
+  );
 }
 
 body {
@@ -45,6 +86,26 @@ body {
   overflow: hidden;
   /* Importante para Canvas Infinito */
   background-color: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --startup-splash-bg: rgb(10, 12, 18);
+    --startup-splash-halo: radial-gradient(
+      circle at center,
+      rgba(99, 120, 255, 0.14) 0%,
+      rgba(99, 120, 255, 0.06) 26%,
+      rgba(10, 12, 18, 0.94) 64%,
+      rgb(10, 12, 18) 100%
+    );
+    --startup-splash-orb: radial-gradient(
+      circle,
+      rgba(99, 120, 255, 0.16) 0%,
+      rgba(99, 120, 255, 0.07) 34%,
+      rgba(99, 120, 255, 0.02) 58%,
+      transparent 74%
+    );
+  }
 }
 
 .card {
@@ -85,5 +146,66 @@ body {
     180deg,
     rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.95),
     rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.62)
+  );
+}
+
+.kanban-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.kanban-scrollbar.is-scrolling {
+  scrollbar-color: rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.38) transparent;
+}
+
+.kanban-scrollbar::-webkit-scrollbar {
+  height: 6px;
+}
+
+.kanban-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kanban-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+
+.kanban-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    90deg,
+    rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.72),
+    rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.28)
+  );
+}
+
+.calendar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.calendar-scrollbar.is-scrolling {
+  scrollbar-color: rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.38) transparent;
+}
+
+.calendar-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+
+.calendar-scrollbar.is-scrolling::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--accent-r), var(--accent-g), var(--accent-b), 0.72),
+    rgba(var(--theme-r), var(--theme-g), var(--theme-b), 0.28)
   );
 }

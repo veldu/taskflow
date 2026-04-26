@@ -5,50 +5,68 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
 import { TitleBar } from './TitleBar';
 import { Sidebar } from './Sidebar';
-import { StartupSplash, STARTUP_SPLASH_TRANSITION } from './StartupSplash';
+import { StartupSplash } from './StartupSplash';
+import { STARTUP_SPLASH_TRANSITION } from './startupSplashTransition';
 import { HomeView } from '../../features/home/HomeView';
+import { CreateWithAIView } from '../../features/workspaceCreation/CreateWithAIView';
 import { WorkspaceView } from '../../features/workspace/WorkspaceView';
 import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost';
+import { EpicModalHost } from '../../features/epics/EpicModalHost';
+import { TaskTypeModalHost } from '../../features/taskTypes/TaskTypeModalHost';
 import { AlertModal } from '../ui/AlertModal';
 import { CreateWorkspaceModal, type WorkspaceCreationMode } from '../ui/CreateWorkspaceModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
 import { ErrorToast } from '../ui/ErrorToast';
+import { AIStatusBanner } from '../ui/AIStatusBanner';
+import { FloatingFeedbackPill } from '../ui/FloatingFeedbackPill';
 import { SettingsModal } from '../ui/SettingsModal';
 import { useAICommandController } from '../../features/ai/useAICommandController';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
+import type { Workspace } from '../../types/workspace';
 
 export const MainLayout = () => {
-  const [appView, setAppView] = useState<'home' | 'workspace'>('home');
+  const [appView, setAppView] = useState<'home' | 'create_with_ai' | 'workspace'>('home');
   const [showSplash, setShowSplash] = useState(true);
   const sidebarOpenOnLaunch = useSettingsStore((state) => state.settings.interface.sidebarOpenOnLaunch);
   const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
   const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
-  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank'> | null>(null);
+  const [createWithAISourceView, setCreateWithAISourceView] = useState<'home' | 'workspace'>('home');
+  const [createWithAISourceWorkspaceId, setCreateWithAISourceWorkspaceId] = useState<string | null>(null);
+  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank' | 'ai'> | null>(null);
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
+  const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const viewportCenterRef = useRef<{ x: number; y: number } | null>({ x: 500, y: 400 });
+  const viewportCenterRef = useRef<{ x: number; y: number } | null>(DEFAULT_WORKSPACE_VIEWPORT_CENTER);
+  const aiInputBarRestoreRef = useRef(false);
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const isLoading = useWorkspaceStore((state) => state.isLoading);
   const error = useWorkspaceStore((state) => state.error);
   const recentWorkspaceIds = useWorkspaceUIStore((state) => state.recentWorkspaceIds);
+  const feedbackPill = useWorkspaceUIStore((state) => state.feedbackPill);
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
+  const hydrateWorkspace = useWorkspaceStore((state) => state.hydrateWorkspace);
+  const loadAISettings = useAISettingsStore((state) => state.loadSettings);
+  const aiSettings = useAISettingsStore((state) => state.settings);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
   const togglePin = useWorkspaceStore((state) => state.togglePin);
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
   const setActiveWorkspace = useWorkspaceStore((state) => state.setActiveWorkspace);
   const clearError = useWorkspaceStore((state) => state.clearError);
+  const clearFeedbackPill = useWorkspaceUIStore((state) => state.clearFeedbackPill);
   const addWidget = useWidgetStore((state) => state.addWidget);
   const getViewportCenter = useCallback(() => viewportCenterRef.current, []);
   const handleViewportCenterChange = useCallback((center: { x: number; y: number }) => {
@@ -60,6 +78,10 @@ export const MainLayout = () => {
   useEffect(() => {
     loadWorkspaces();
   }, [loadWorkspaces]);
+
+  useEffect(() => {
+    loadAISettings();
+  }, [loadAISettings]);
 
   useEffect(() => {
     setIsSidebarOpen(sidebarOpenOnLaunch);
@@ -88,6 +110,12 @@ export const MainLayout = () => {
 
   const homeSourceWorkspace = workspaces.find((workspace) => workspace.id === homeSourceWorkspaceId) ?? null;
 
+  const openCreateWithAI = useCallback(() => {
+    setCreateWithAISourceView(appView === 'workspace' ? 'workspace' : 'home');
+    setCreateWithAISourceWorkspaceId(appView === 'workspace' ? activeWorkspaceId : null);
+    setAppView('create_with_ai');
+  }, [activeWorkspaceId, appView]);
+
   const openWorkspace = useCallback((workspaceId: string) => {
     setActiveWorkspace(workspaceId);
     setHomeSourceWorkspaceId(null);
@@ -95,6 +123,11 @@ export const MainLayout = () => {
   }, [setActiveWorkspace]);
 
   const handleOpenHome = useCallback(() => {
+    if (appView === 'create_with_ai') {
+      setAppView('home');
+      return;
+    }
+
     if (appView === 'home') {
       const workspaceToRestore = homeSourceWorkspaceId ?? activeWorkspaceId;
       if (!workspaceToRestore) {
@@ -140,8 +173,29 @@ export const MainLayout = () => {
       return;
     }
 
+    if (mode === 'ai') {
+      openCreateWithAI();
+      return;
+    }
+
     setCreationNoticeMode(mode);
   };
+
+  const handleBackFromCreateWithAI = useCallback(() => {
+    if (createWithAISourceView === 'workspace' && createWithAISourceWorkspaceId) {
+      setActiveWorkspace(createWithAISourceWorkspaceId);
+      setAppView('workspace');
+      return;
+    }
+
+    setAppView('home');
+  }, [createWithAISourceView, createWithAISourceWorkspaceId, setActiveWorkspace]);
+
+  const handleWorkspaceCreatedFromAI = useCallback(async (workspace: Workspace) => {
+    await hydrateWorkspace(workspace);
+    setCreateWithAISourceWorkspaceId(null);
+    setAppView('workspace');
+  }, [hydrateWorkspace]);
 
   const handleDeleteWorkspace = async (workspaceId: string) => {
     const remainingWorkspaces = workspaces.filter((workspace) => workspace.id !== workspaceId);
@@ -170,8 +224,27 @@ export const MainLayout = () => {
     await addWidget(widgetType, getViewportCenter() ?? undefined);
   };
 
+  const handleOpenWidgetSelector = useCallback(() => {
+    aiInputBarRestoreRef.current = isAIInputBarVisible;
+    if (isAIInputBarVisible) {
+      setIsAIInputBarVisible(false);
+    }
+    setIsWidgetSelectorOpen(true);
+  }, [isAIInputBarVisible]);
+
+  const handleCloseWidgetSelector = useCallback(() => {
+    setIsWidgetSelectorOpen(false);
+  }, []);
+
+  const handleWidgetSelectorExitComplete = useCallback(() => {
+    if (aiInputBarRestoreRef.current) {
+      setIsAIInputBarVisible(true);
+    }
+    aiInputBarRestoreRef.current = false;
+  }, []);
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-transparent font-sans">
+    <div className="relative z-[100] h-screen w-screen overflow-hidden bg-transparent font-sans">
       <motion.div
         className="h-full w-full"
         initial={false}
@@ -186,7 +259,9 @@ export const MainLayout = () => {
         <TitleBar
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-          onAddWidget={() => setIsWidgetSelectorOpen(true)}
+          onAddWidget={handleOpenWidgetSelector}
+          isAIInputBarVisible={isAIInputBarVisible}
+          onToggleAIInputBar={() => setIsAIInputBarVisible((current) => !current)}
           onGoHome={handleOpenHome}
           onOpenSettings={() => setIsSettingsOpen(true)}
           isHomeActive={appView === 'home'}
@@ -198,9 +273,17 @@ export const MainLayout = () => {
           <AnimatePresence>
             {error && (
               <ErrorToast
-                isSidebarOpen={appView === 'workspace' && isSidebarOpen}
                 message={error}
                 onDismiss={clearError}
+              />
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready' && (
+              <AIStatusBanner
+                isSidebarOpen={appView === 'workspace' && isSidebarOpen}
+                onOpenSettings={() => setIsSettingsOpen(true)}
               />
             )}
           </AnimatePresence>
@@ -220,7 +303,7 @@ export const MainLayout = () => {
           </AnimatePresence>
 
           <main
-            className={`absolute inset-0 w-full h-full z-10 ${appView === 'home' ? 'overflow-y-auto' : 'overflow-hidden'}`}
+            className="absolute inset-0 z-10 h-full w-full overflow-hidden"
             style={{ background: 'transparent' }}
           >
             {appView === 'home' ? (
@@ -231,9 +314,14 @@ export const MainLayout = () => {
                 homeSourceWorkspaceName={homeSourceWorkspace?.name ?? null}
                 onOpenWorkspace={openWorkspace}
                 onCreateBlankWorkspace={handleCreateWorkspace}
-                onCreateWithAI={() => setCreationNoticeMode('ai')}
+                onCreateWithAI={openCreateWithAI}
                 onCreateFromTemplate={() => setCreationNoticeMode('template')}
                 onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
+              />
+            ) : appView === 'create_with_ai' ? (
+              <CreateWithAIView
+                onBack={handleBackFromCreateWithAI}
+                onWorkspaceCreated={handleWorkspaceCreatedFromAI}
               />
             ) : (
               <WorkspaceView
@@ -244,10 +332,20 @@ export const MainLayout = () => {
           </main>
 
           {appView === 'workspace' ? (
-            <AIInputBar
-              isSidebarOpen={isSidebarOpen}
-              onSubmit={submitPrompt}
-            />
+            <>
+              <FloatingFeedbackPill
+                isSidebarOpen={isSidebarOpen}
+                isInputBarVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
+                message={feedbackPill?.message ?? null}
+                messageKey={feedbackPill?.id ?? null}
+                onDismiss={clearFeedbackPill}
+              />
+              <AIInputBar
+                isSidebarOpen={isSidebarOpen}
+                isVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
+                onSubmit={submitPrompt}
+              />
+            </>
           ) : null}
         </div>
 
@@ -266,10 +364,8 @@ export const MainLayout = () => {
           isOpen={creationNoticeMode !== null}
           onClose={() => setCreationNoticeMode(null)}
           onConfirm={() => setCreationNoticeMode(null)}
-          title={creationNoticeMode === 'ai' ? 'AI workspace creation is coming soon' : 'Templates are coming soon'}
-          description={creationNoticeMode === 'ai'
-            ? 'The conversational setup flow will live here next, but for now the Home and sidebar already reserve its place in the product.'
-            : 'The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again.'}
+          title="Templates are coming soon"
+          description="The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again."
           confirmLabel="Close"
         />
 
@@ -286,8 +382,9 @@ export const MainLayout = () => {
 
       <WidgetSelectorModal
         isOpen={isWidgetSelectorOpen}
-        onClose={() => setIsWidgetSelectorOpen(false)}
+        onClose={handleCloseWidgetSelector}
         onSelect={handleAddWidget}
+        onExitComplete={handleWidgetSelectorExitComplete}
       />
 
       <SettingsModal
@@ -296,6 +393,8 @@ export const MainLayout = () => {
       />
 
       <TaskDetailsModalHost />
+      <EpicModalHost />
+      <TaskTypeModalHost />
 
       <AnimatePresence>
         {undoToast && appView === 'workspace' && (

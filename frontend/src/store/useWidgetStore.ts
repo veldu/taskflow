@@ -7,15 +7,18 @@ import {
   removeWidgetFromWorkspaces,
   updateWidgetInWorkspaces,
 } from './workspaceDomainHelpers';
-import { useKanbanStore } from './useKanbanStore';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
-import { getDefaultWidgetConfig } from './workspaceStoreUtils';
+import {
+  DEFAULT_WORKSPACE_VIEWPORT_CENTER,
+  getDefaultWidgetConfig,
+} from './workspaceStoreUtils';
 import {
   flushPendingWidgetSaves,
   updateWidgetConfigWithPersistence,
 } from './workspaceWidgetPersistence';
 import type { Workspace } from '../types/workspace';
+import { useWorkflowStore } from './useWorkflowStore';
 
 type WidgetStore = {
   addWidget: (type: string, center?: { x: number; y: number }) => Promise<WidgetInstance | null>;
@@ -24,7 +27,7 @@ type WidgetStore = {
   minimizeWidget: (widgetId: string) => Promise<void>;
   moveWidget: (widgetId: string, layout: WidgetLayout) => Promise<void>;
   restoreMinimizedWidget: (widgetId: string) => Promise<void>;
-  updateWidgetConfig: (widgetId: string, configPatch: Record<string, unknown>) => void;
+  updateWidgetConfig: (widgetId: string, configPatch: object) => void;
   renameWidget: (widgetId: string, name: string) => Promise<void>;
   restoreWidget: (widgetId: string) => Promise<void>;
   flushPendingWidgetSaves: () => Promise<void>;
@@ -57,6 +60,14 @@ const updateWidgetInDomainStore = (
 
 const reportWorkspaceError = (message: string) => {
   useWorkspaceStore.setState({ error: message });
+};
+
+const syncKanbanWorkflowInStore = async (workspaceId: string | null | undefined, widgetId: string) => {
+  if (!workspaceId) {
+    return;
+  }
+
+  await useWorkflowStore.getState().syncWorkflowInWorkspace(workspaceId, widgetId);
 };
 
 const patchWidgetLayoutOptimistically = async (
@@ -237,10 +248,11 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
     if (!widgetDef) return null;
 
+    const targetCenter = center ?? DEFAULT_WORKSPACE_VIEWPORT_CENTER;
     const nextZIndex = getTopZIndex(getWorkspaceWidgets(activeWorkspaceId)) + 1;
     const layout = {
-      x: center ? center.x - widgetDef.defaultWidth / 2 : 100 + Math.random() * 50,
-      y: center ? center.y - widgetDef.defaultHeight / 2 : 100 + Math.random() * 50,
+      x: targetCenter.x - widgetDef.defaultWidth / 2,
+      y: targetCenter.y - widgetDef.defaultHeight / 2,
       w: widgetDef.defaultWidth,
       h: widgetDef.defaultHeight,
       zIndex: nextZIndex,
@@ -261,6 +273,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       useWorkspaceStore.setState((state) => ({
         workspaces: appendWidgetToWorkspace(state.workspaces, activeWorkspaceId, widget),
       }));
+      if (type === 'kanban') {
+        await syncKanbanWorkflowInStore(activeWorkspaceId, widget.id);
+      }
       return widget;
     } catch (error) {
       console.error(error);
@@ -273,7 +288,6 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     const wasFocused = useWorkspaceUIStore.getState().focusedWidgetId === widgetId;
     const widget = getWidgetById(widgetId);
 
-    useKanbanStore.getState().removeKanbanBoardCache(widgetId);
     useWorkspaceStore.setState((state) => ({
       workspaces: removeWidgetFromWorkspaces(state.workspaces, widgetId),
     }));
@@ -286,6 +300,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
 
     try {
       await apiRequest(`/widgets/${widgetId}/archive`, { method: 'PATCH' });
+      if (widget?.type === 'kanban') {
+        useWorkflowStore.getState().removeWorkflowFromWorkspace(widget.workspace_id ?? '', widget.id);
+      }
     } catch (error) {
       console.error('Error archivando widget', error);
       useWorkspaceStore.setState({ workspaces: previousState });
@@ -362,6 +379,11 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
   },
 
   moveWidget: async (widgetId, layout) => {
+    const widget = getWidgetById(widgetId);
+    if (!widget) {
+      return;
+    }
+
     useWorkspaceStore.setState({ error: undefined });
     let previousLayout: WidgetLayout | undefined;
 
@@ -404,11 +426,15 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
 
   updateWidgetConfig: (widgetId, configPatch) => {
     useWorkspaceStore.setState({ error: undefined });
+    const widget = getWidgetById(widgetId);
     updateWidgetConfigWithPersistence(
       widgetId,
       configPatch,
       updateWidgetInDomainStore,
       reportWorkspaceError,
+      widget?.type === 'kanban'
+        ? () => syncKanbanWorkflowInStore(widget.workspace_id, widget.id)
+        : undefined,
     );
   },
 
@@ -435,6 +461,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
         method: 'PATCH',
         body: { name: trimmedName },
       });
+      if (previousWidget.type === 'kanban') {
+        await syncKanbanWorkflowInStore(previousWidget.workspace_id, previousWidget.id);
+      }
     } catch (error) {
       console.error('Error renombrando widget', error);
       useWorkspaceStore.setState({
@@ -454,6 +483,9 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       useWorkspaceStore.setState((state) => ({
         workspaces: appendWidgetToWorkspace(state.workspaces, widget.workspace_id ?? '', widget),
       }));
+      if (widget.type === 'kanban') {
+        await syncKanbanWorkflowInStore(widget.workspace_id, widget.id);
+      }
     } catch (error) {
       console.error('Error restaurando widget', error);
     }

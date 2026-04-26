@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   EditorContent,
   NodeViewContent,
+  type NodeViewProps,
   NodeViewWrapper,
   ReactNodeViewRenderer,
   useEditor,
@@ -16,6 +17,7 @@ import { ChevronDown, Code, Heading1, Heading2, Heading3, Minus, Quote, Search, 
 import { all, createLowlight } from 'lowlight';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
+import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface RichTextEditorProps {
   value: string;
@@ -40,9 +42,10 @@ const normalizeText = (text: string) => (
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 );
 
-const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, extension }: any) => {
+const CodeBlockComponent = ({ node, updateAttributes, extension }: NodeViewProps) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const language = typeof node.attrs.language === 'string' ? node.attrs.language : null;
   const languages = extension.options.lowlight.listLanguages();
 
   const filteredLanguages = languages.filter((lang: string) =>
@@ -69,6 +72,7 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
           {isDropdownOpen ? (
             <div
               className="absolute right-0 mt-2 flex w-48 origin-top-right flex-col overflow-hidden rounded-xl border shadow-2xl"
+              {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
               style={{
                 borderColor: 'var(--surface-border)',
                 background: 'var(--surface-3)',
@@ -137,7 +141,11 @@ const CodeBlockComponent = ({ node: { attrs: { language } }, updateAttributes, e
       </pre>
 
       {isDropdownOpen ? (
-        <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setIsDropdownOpen(false)}
+          {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+        />
       ) : null}
     </NodeViewWrapper>
   );
@@ -153,6 +161,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const slashQueryRef = useRef('');
 
   const filteredCommands = SLASH_COMMANDS.filter((command) => {
     const normalizedQuery = normalizeText(slashState.query);
@@ -166,10 +175,6 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     return labelWords.some((word) => word.startsWith(normalizedQuery))
       || descWords.some((word) => word.startsWith(normalizedQuery));
   });
-
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [slashState.query]);
 
   useEffect(() => {
     if (slashState.isOpen && itemRefs.current[selectedIndex]) {
@@ -260,10 +265,15 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         const query = match[1];
         const from = $head.pos - query.length - 1;
         const to = $head.pos;
+        if (slashQueryRef.current !== query) {
+          slashQueryRef.current = query;
+          setSelectedIndex(0);
+        }
         setSlashState({ isOpen: true, query, range: { from, to } });
         return;
       }
 
+      slashQueryRef.current = '';
       setSlashState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
     },
     onUpdate: ({ editor: currentEditor }) => {

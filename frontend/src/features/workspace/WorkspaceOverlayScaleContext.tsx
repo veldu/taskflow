@@ -1,7 +1,8 @@
-import React, { createContext, useContext } from 'react';
-
-const WorkspaceOverlayScaleContext = createContext<number>(1);
-const WorkspaceOverlayZIndexContext = createContext<number>(1000);
+import React from 'react';
+import {
+  WorkspaceOverlayScaleContext,
+  WorkspaceOverlayZIndexContext,
+} from './workspaceOverlayContext';
 
 interface WorkspaceOverlayScaleProviderProps {
   value: number;
@@ -16,10 +17,6 @@ export const WorkspaceOverlayScaleProvider: React.FC<WorkspaceOverlayScaleProvid
     {children}
   </WorkspaceOverlayScaleContext.Provider>
 );
-
-export const useWorkspaceOverlayScale = (): number => useContext(WorkspaceOverlayScaleContext);
-
-export const useWorkspaceOverlayZIndex = (): number => useContext(WorkspaceOverlayZIndexContext);
 
 interface WorkspaceOverlayLayerProviderProps {
   zIndex: number;

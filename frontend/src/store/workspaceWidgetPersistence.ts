@@ -1,4 +1,5 @@
 import { apiRequest } from '../lib/apiClient';
+import { deepClone } from '../lib/deepClone';
 import type { WidgetInstance } from '../types/widget';
 
 type UpdateWidgetInStore = (
@@ -14,6 +15,7 @@ type PendingWidgetSave = {
   rollbackConfig: Record<string, unknown>;
   updateWidgetInStore: UpdateWidgetInStore;
   reportError?: PersistErrorReporter;
+  onPersisted?: () => void | Promise<void>;
 };
 
 const pendingWidgetSaves = new Map<string, PendingWidgetSave>();
@@ -37,6 +39,7 @@ const saveWidgetConfig = async (widgetId: string, pendingSave: PendingWidgetSave
       method: 'PATCH',
       body: { config: pendingSave.config },
     });
+    await pendingSave.onPersisted?.();
     return true;
   } catch (error) {
     rollbackPendingSave(widgetId, pendingSave, error);
@@ -57,12 +60,20 @@ export const flushPendingWidgetSaves = async () => {
 
 export const updateWidgetConfigWithPersistence = (
   widgetId: string,
-  configPatch: Record<string, unknown>,
+  configPatch: object,
   updateWidgetInStore: UpdateWidgetInStore,
   reportError?: PersistErrorReporter,
+  onPersisted?: () => void | Promise<void>,
 ) => {
   updateWidgetInStore(widgetId, (widget) => {
-    const updatedConfig = { ...widget.config, ...configPatch };
+    const currentConfig = widget.config && typeof widget.config === 'object'
+      ? deepClone(widget.config as Record<string, unknown>)
+      : {};
+    const nextPatch = deepClone(configPatch as Record<string, unknown>);
+    const updatedConfig = {
+      ...currentConfig,
+      ...nextPatch,
+    };
 
     const existing = pendingWidgetSaves.get(widgetId);
     if (existing) {
@@ -75,14 +86,15 @@ export const updateWidgetConfigWithPersistence = (
 
       await saveWidgetConfig(widgetId, pendingSave);
       pendingWidgetSaves.delete(widgetId);
-    }, 800);
+    }, 300);
 
     pendingWidgetSaves.set(widgetId, {
       timeout,
-      config: updatedConfig,
-      rollbackConfig: existing?.rollbackConfig ?? { ...(widget.config ?? {}) },
+      config: deepClone(updatedConfig),
+      rollbackConfig: existing?.rollbackConfig ?? currentConfig,
       updateWidgetInStore,
       reportError,
+      onPersisted,
     });
 
     return { ...widget, config: updatedConfig };

@@ -1,45 +1,31 @@
 import React, { useState } from 'react';
 import type { TaskListWidgetConfig } from '../../types/widget';
-import { TaskListActiveChips } from './TaskListActiveChips';
 import { TaskListFilterPanel } from './TaskListFilterPanel';
-import { TaskListQuickCreate } from './TaskListQuickCreate';
 import { TaskListRow } from './TaskListRow';
 import { TaskListToolbar } from './TaskListToolbar';
 import { useTaskListViewModel } from './useTaskListViewModel';
 
 interface TaskListWidgetProps {
-  widgetId: string;
   config?: unknown;
   onConfigChange: (config: TaskListWidgetConfig) => void;
 }
 
-export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widgetId, config, onConfigChange }) => {
+export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfigChange }) => {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const {
     activeWorkspaceId,
-    activeFilterChips,
     activeWidgetFilterCount,
     canCreateTask,
-    clearAllFilters,
     clearWidgetFilters,
-    createDestinationOptions,
-    createTitle,
-    createWorkflowContext,
     exactStateOptions,
-    filteredCreateTaskTypeId,
     filteredTasks,
-    handleCreateTask,
+    handleOpenCreateTask,
     handleToggleTaskComplete,
-    hasAnyActiveFilters,
+    initiativeById,
+    initiativeOptions,
     isWorkspaceDataLoading,
     openTaskDetails,
-    selectedCreateTaskTypeId,
-    selectedCreateWorkflowId,
-    selectedWorkflowId,
-    setCreateTitle,
     setExactStateFilter,
-    setSelectedCreateTaskTypeId,
-    setSelectedCreateWorkflowId,
     setTaskFocusFilter,
     setTaskSearchQuery,
     stateTypeOptions,
@@ -50,10 +36,12 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
     taskTypeOptions,
     toggleStateTypeFilter,
     toggleTagFilter,
+    toggleInitiativeFilter,
     toggleTaskTypeFilter,
     toggleWorkflowFilter,
     updateConfig,
     updateFilters,
+    workflowDefinitionsById,
     workflowLabelById,
     workflowOptions,
   } = useTaskListViewModel({
@@ -66,7 +54,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
   }
 
   return (
-    <div className="h-full space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {isWorkspaceDataLoading ? (
         <div
           className="rounded-[1.35rem] border px-4 py-3 text-sm text-[var(--text-secondary)]"
@@ -76,57 +64,45 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
         </div>
       ) : null}
 
-      <TaskListQuickCreate
-        canCreateTask={canCreateTask}
-        createDestinationOptions={createDestinationOptions}
-        createTitle={createTitle}
-        createWorkflowContext={createWorkflowContext}
-        filteredCreateTaskTypeId={filteredCreateTaskTypeId}
-        onCreate={handleCreateTask}
-        onCreateTitleChange={setCreateTitle}
-        onSelectedTaskTypeIdChange={setSelectedCreateTaskTypeId}
-        onSelectedWorkflowIdChange={setSelectedCreateWorkflowId}
-        selectedCreateTaskTypeId={selectedCreateTaskTypeId}
-        selectedCreateWorkflowId={selectedCreateWorkflowId}
-        taskTypeOptions={taskTypeOptions}
-      />
-
       <TaskListToolbar
         activeWidgetFilterCount={activeWidgetFilterCount}
-        hasAnyActiveFilters={hasAnyActiveFilters}
+        canCreateTask={canCreateTask}
+        filterPanel={isFilterPanelOpen ? (
+          <TaskListFilterPanel
+            filters={taskListConfig.filters}
+            onSetCompletion={(completion) => updateFilters({ completion })}
+            onSetDate={(date) => updateFilters({ date })}
+            onSetExactState={setExactStateFilter}
+            onSetInitiativeIds={(initiativeIds) => updateFilters({ initiativeIds })}
+            onSetStateTypes={(stateTypes) => updateFilters({ stateTypes })}
+            onSetTagIds={(tagIds) => updateFilters({ tagIds })}
+            onSetTaskTypeIds={(taskTypeIds) => updateFilters({ taskTypeIds })}
+            onSetWorkflowIds={(workflowIds) => updateFilters({ workflowIds })}
+            onToggleInitiative={toggleInitiativeFilter}
+            onToggleStateType={toggleStateTypeFilter}
+            onToggleTag={toggleTagFilter}
+            onToggleTaskType={toggleTaskTypeFilter}
+            onToggleWorkflow={toggleWorkflowFilter}
+            exactStateOptions={exactStateOptions}
+            initiativeOptions={initiativeOptions}
+            stateTypeOptions={stateTypeOptions}
+            tagOptions={tagOptions}
+            taskTypeOptions={taskTypeOptions}
+            workflowOptions={workflowOptions}
+          />
+        ) : null}
         isFilterPanelOpen={isFilterPanelOpen}
-        onClearFilters={clearAllFilters}
+        onClearWidgetFilters={clearWidgetFilters}
+        onOpenCreateTask={handleOpenCreateTask}
         onSearchChange={setTaskSearchQuery}
         onSortChange={(sort) => updateConfig({ sort })}
         onToggleFilters={() => setIsFilterPanelOpen((current) => !current)}
         sort={taskListConfig.sort}
-        taskCount={filteredTasks.length}
         taskSearchQuery={taskSearchQuery}
       />
 
-      {isFilterPanelOpen ? (
-        <TaskListFilterPanel
-          filters={taskListConfig.filters}
-          onClearWidgetFilters={clearWidgetFilters}
-          onSetCompletion={(completion) => updateFilters({ completion })}
-          onSetDate={(date) => updateFilters({ date })}
-          onSetExactState={setExactStateFilter}
-          onToggleStateType={toggleStateTypeFilter}
-          onToggleTag={toggleTagFilter}
-          onToggleTaskType={toggleTaskTypeFilter}
-          onToggleWorkflow={toggleWorkflowFilter}
-          exactStateOptions={exactStateOptions}
-          selectedWorkflowId={selectedWorkflowId}
-          stateTypeOptions={stateTypeOptions}
-          tagOptions={tagOptions}
-          taskTypeOptions={taskTypeOptions}
-          workflowOptions={workflowOptions}
-        />
-      ) : null}
-
-      <TaskListActiveChips chips={activeFilterChips} />
-
-      <div className="space-y-2">
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="space-y-2">
         {filteredTasks.length === 0 ? (
           <div
             className="rounded-[1.35rem] border border-dashed p-6 text-sm text-[var(--text-secondary)]"
@@ -138,15 +114,19 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ widgetId: _widge
           filteredTasks.map((task) => (
             <TaskListRow
               key={task.id}
+              display={taskListConfig.display}
               onOpenTaskDetails={openTaskDetails}
               onSetTaskFocusFilter={setTaskFocusFilter}
               onToggleTaskComplete={handleToggleTaskComplete}
               task={task}
               taskType={task.task_type_id ? taskTypeById.get(task.task_type_id) ?? null : null}
+              initiative={task.initiative_id ? initiativeById.get(task.initiative_id) ?? null : null}
+              workflowDefinitionsById={workflowDefinitionsById}
               workflowLabel={workflowLabelById.get(task.workflow_id) ?? 'Workflow'}
             />
           ))
         )}
+        </div>
       </div>
     </div>
   );

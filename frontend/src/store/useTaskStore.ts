@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { createTaskRequest, fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
+import { normalizeTaskEntity } from '../features/tasks/taskEntity';
+import { createWorkflowDefinitionsById } from '../features/workflows/workflowDefinition';
 import type { TaskEntity } from '../types/widget';
+import { useWorkflowStore } from './useWorkflowStore';
+import { useWorkspaceStore } from './useWorkspaceStore';
 
 const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => {
   const filtered = tasks.filter((task) => task.id !== nextTask.id);
@@ -10,6 +14,28 @@ const upsertTask = (tasks: TaskEntity[], nextTask: TaskEntity): TaskEntity[] => 
 
 const removeTask = (tasks: TaskEntity[], taskId: string): TaskEntity[] =>
   tasks.filter((task) => task.id !== taskId);
+
+const getOptimisticWorkflowSnapshot = (
+  workspaceId: string,
+  targetTask: TaskEntity,
+  nextWorkflowId: string,
+): TaskEntity['workflow'] => {
+  const workspace = useWorkspaceStore.getState().workspaces.find((item) => item.id === workspaceId);
+  const workspaceWidgets = workspace?.widgets ?? [];
+  const workspaceWorkflows = useWorkflowStore.getState().workflowsByWorkspace[workspaceId] ?? [];
+  const workflowDefinition = createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets).get(nextWorkflowId);
+
+  if (!workflowDefinition) {
+    return targetTask.workflow;
+  }
+
+  return {
+    id: nextWorkflowId,
+    column_order: workflowDefinition.columnOrder,
+    columns: workflowDefinition.columns,
+    completion_mode: workflowDefinition.completionMode,
+  };
+};
 
 type TaskStore = {
   tasksByWorkspace: Record<string, TaskEntity[]>;
@@ -29,6 +55,7 @@ type TaskStore = {
       tags?: TaskEntity['tags'];
       workflow_id?: string | null;
       task_type_id?: string | null;
+      initiative_id?: string | null;
       estimate_minutes?: number | null;
     },
   ) => Promise<TaskEntity>;
@@ -44,6 +71,7 @@ type TaskStore = {
       workflow_id?: string;
       current_state_id?: string;
       task_type_id?: string | null;
+      initiative_id?: string | null;
       estimate_minutes?: number | null;
       tracked_minutes?: number;
     },
@@ -97,7 +125,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
 
     try {
-      const tasks = await fetchWorkspaceTasks(workspaceId);
+      const tasks = (await fetchWorkspaceTasks(workspaceId)).map((task) => normalizeTaskEntity(task));
       if (requestVersionByWorkspace.get(workspaceId) !== requestVersion) {
         return;
       }
@@ -131,10 +159,11 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
   },
 
   upsertTaskInWorkspace: (workspaceId, task) => {
+    const normalizedTask = normalizeTaskEntity(task);
     set((state) => ({
       tasksByWorkspace: {
         ...state.tasksByWorkspace,
-        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], task),
+        [workspaceId]: upsertTask(state.tasksByWorkspace[workspaceId] ?? [], normalizedTask),
       },
       tasksLoadedByWorkspace: {
         ...state.tasksLoadedByWorkspace,
@@ -154,10 +183,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
 
   createTask: async (workspaceId, payload) => {
     const createdTask = await createTaskRequest(workspaceId, payload);
-    const normalizedTask: TaskEntity = {
-      ...createdTask,
-      column_id: createdTask.current_state_id,
-    };
+    const normalizedTask = normalizeTaskEntity(createdTask);
     set((state) => ({
       tasksByWorkspace: {
         ...state.tasksByWorkspace,
@@ -178,13 +204,19 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
       return;
     }
 
+    const nextWorkflowId = patch.workflow_id ?? targetTask.workflow_id;
+    const optimisticWorkflow = getOptimisticWorkflowSnapshot(workspaceId, targetTask, nextWorkflowId);
+
     const optimisticTask: TaskEntity = {
       ...targetTask,
       ...patch,
+      board_widget_id: nextWorkflowId,
+      workflow: optimisticWorkflow,
       workflow_id: patch.workflow_id ?? targetTask.workflow_id,
       column_id: patch.current_state_id ?? targetTask.column_id,
       current_state_id: patch.current_state_id ?? targetTask.current_state_id,
       task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
+      initiative_id: patch.initiative_id === undefined ? targetTask.initiative_id : patch.initiative_id,
       updated_at: new Date().toISOString(),
     };
 
@@ -196,10 +228,7 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
     }));
     try {
       const updatedTask = await updateTaskRequest(taskId, patch);
-      const normalizedTask: TaskEntity = {
-        ...updatedTask,
-        column_id: updatedTask.current_state_id,
-      };
+      const normalizedTask = normalizeTaskEntity(updatedTask);
       set((state) => ({
         tasksByWorkspace: {
           ...state.tasksByWorkspace,

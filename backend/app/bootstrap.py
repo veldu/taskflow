@@ -16,6 +16,37 @@ async def ensure_database_ready(db_engine) -> None:
         await conn.run_sync(SQLModel.metadata.create_all)
 
 
+async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
+    cleanup_statements = (
+        "DELETE FROM tasktimeentry WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = tasktimeentry.workspace_id)",
+        "DELETE FROM taskscheduleblock WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = taskscheduleblock.workspace_id)",
+        "DELETE FROM task WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = task.workspace_id)",
+        "DELETE FROM kanbantask WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = kanbantask.workspace_id)",
+        "DELETE FROM event WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = event.workspace_id)",
+        "DELETE FROM initiative WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = initiative.workspace_id)",
+        "DELETE FROM tasktype WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = tasktype.workspace_id)",
+        "DELETE FROM chathistory WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = chathistory.workspace_id)",
+        "DELETE FROM widget WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = widget.workspace_id)",
+        "DELETE FROM workspacecreationsession WHERE created_workspace_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacecreationsession.created_workspace_id)",
+        "DELETE FROM workspacetag WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacetag.workspace_id)",
+        "DELETE FROM workflowtransition WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowtransition.workflow_id)",
+        "DELETE FROM workflowstate WHERE NOT EXISTS (SELECT 1 FROM workflow JOIN workspace ON workspace.id = workflow.workspace_id WHERE workflow.id = workflowstate.workflow_id)",
+        "DELETE FROM workflow WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workflow.workspace_id)",
+    )
+
+    deleted_rows = 0
+    async with db_engine.begin() as conn:
+        for statement in cleanup_statements:
+            result = await conn.execute(text(statement))
+            deleted_rows += result.rowcount or 0
+
+    if deleted_rows > 0:
+        logger.info(
+            "Limpieza de dominio huérfano: %s fila(s) eliminadas tras detectar referencias a workspaces borrados.",
+            deleted_rows,
+        )
+
+
 async def ensure_sqlite_schema_compatibility(db_engine) -> None:
     async with db_engine.begin() as conn:
         result = await conn.execute(text("PRAGMA table_info('kanbantask')"))
@@ -40,6 +71,10 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             )
             logger.info("Migración SQLite: añadida columna task.completed.")
 
+        if "completed_at" not in task_columns:
+            await conn.execute(text("ALTER TABLE task ADD COLUMN completed_at DATETIME"))
+            logger.info("Migración SQLite: añadida columna task.completed_at.")
+
         if "estimate_minutes" not in task_columns:
             await conn.execute(text("ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"))
             logger.info("Migración SQLite: añadida columna task.estimate_minutes.")
@@ -53,6 +88,17 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
         if "task_type_id" not in task_columns:
             await conn.execute(text("ALTER TABLE task ADD COLUMN task_type_id TEXT"))
             logger.info("Migración SQLite: añadida columna task.task_type_id.")
+
+        if "initiative_id" not in task_columns:
+            await conn.execute(text("ALTER TABLE task ADD COLUMN initiative_id TEXT"))
+            logger.info("Migración SQLite: añadida columna task.initiative_id.")
+
+        history_result = await conn.execute(text("PRAGMA table_info('chathistory')"))
+        history_columns = {row[1] for row in history_result.fetchall()}
+
+        if "assistant_response" not in history_columns:
+            await conn.execute(text("ALTER TABLE chathistory ADD COLUMN assistant_response TEXT"))
+            logger.info("Migración SQLite: añadida columna chathistory.assistant_response.")
 
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
@@ -75,6 +121,10 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
         boards = list(widgets_result.scalars().all())
 
         for board in boards:
+            if board.is_archived:
+                await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
+                continue
+
             board_config = await kanban_service.sync_board_workflow(session, board)
             workflow_id = kanban_service.get_board_workflow_id(board)
 
@@ -125,22 +175,30 @@ async def purge_archived_widgets(db_engine, retention_days: int = 7) -> int:
         return result.rowcount or 0
 
 
-async def warmup_model(llm_engine) -> None:
-    try:
-        logger.info("Warm-up: precargando modelo de IA...")
-        await llm_engine.warmup()
-        logger.info("Warm-up: modelo listo en memoria.")
-    except Exception as exc:
-        logger.warning(
-            "Warm-up: fallo al precargar el modelo. La app seguirá arrancando. Motivo: %s",
-            exc,
+async def purge_old_chat_history(db_engine, keep_per_workspace: int = 50) -> int:
+    """Mantiene solo los últimos `keep_per_workspace` registros de chat por workspace."""
+    async with db_engine.begin() as conn:
+        result = await conn.execute(
+            text(
+                "DELETE FROM chathistory "
+                "WHERE id IN ("
+                "  SELECT id FROM ("
+                "    SELECT id, ROW_NUMBER() OVER "
+                "      (PARTITION BY workspace_id ORDER BY created_at DESC) as rn"
+                "    FROM chathistory"
+                "  ) WHERE rn > :keep"
+                ")"
+            ),
+            {"keep": keep_per_workspace},
         )
+        return result.rowcount or 0
 
 
-async def run_startup_tasks(db_engine, llm_engine) -> None:
+async def run_startup_tasks(db_engine) -> None:
     logger.info("Iniciando conexión a la base de datos...")
     await ensure_database_ready(db_engine)
     await ensure_sqlite_schema_compatibility(db_engine)
+    await cleanup_orphan_workspace_domain_rows(db_engine)
     await ensure_task_domain_compatibility(db_engine)
     logger.info("Base de datos lista.")
 
@@ -153,4 +211,11 @@ async def run_startup_tasks(db_engine, llm_engine) -> None:
     else:
         logger.info("Auto-purge: no hay widgets obsoletos que purgar.")
 
-    await warmup_model(llm_engine)
+    history_purged = await purge_old_chat_history(db_engine)
+    if history_purged > 0:
+        logger.info(
+            "Auto-purge: %s entrada(s) de historial de chat antiguo eliminadas.",
+            history_purged,
+        )
+    else:
+        logger.info("Auto-purge: historial de chat dentro del límite.")

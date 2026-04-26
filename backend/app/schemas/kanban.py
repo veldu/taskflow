@@ -35,10 +35,12 @@ class KanbanTaskRead(BaseModel):
     current_state_id: str
     workflow_id: str
     task_type_id: Optional[str] = None
+    initiative_id: Optional[str] = None
     allowed_transition_state_ids: List[str]
     title: str
     description: str = Field(description="Rich text HTML persisted for the task description.")
     completed: bool = False
+    completed_at: Optional[datetime] = None
     due_date: Optional[date] = None
     tags: List[KanbanTaskTag]
     estimate_minutes: Optional[int] = None

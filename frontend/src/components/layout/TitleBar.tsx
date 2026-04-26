@@ -1,16 +1,19 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useEffect, useRef, useState } from "react";
-import { House, Minus, PanelLeft, Palette, Plus, Settings } from "lucide-react";
+import { House, Minus, PanelBottom, PanelLeft, Palette, Plus, ScanSearch, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
+import { ActiveTimeTrackingPill } from "./ActiveTimeTrackingPill";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
+import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
-import { useTheme } from "../../context/ThemeContext";
+import { useTheme } from "../../context/theme-context";
 import {
   clampWorkspaceZoom,
+  DEFAULT_WORKSPACE_ZOOM,
   MAX_WORKSPACE_ZOOM,
   MIN_WORKSPACE_ZOOM,
   WORKSPACE_ZOOM_STEP,
@@ -21,6 +24,8 @@ interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   onAddWidget: () => void;
+  isAIInputBarVisible?: boolean;
+  onToggleAIInputBar?: () => void;
   onGoHome?: () => void;
   onOpenSettings?: () => void;
   isHomeActive?: boolean;
@@ -32,6 +37,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isSidebarOpen,
   onToggleSidebar,
   onAddWidget,
+  isAIInputBarVisible = true,
+  onToggleAIInputBar,
   onGoHome,
   onOpenSettings,
   isHomeActive = false,
@@ -42,14 +49,19 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [themeDraft, setThemeDraft] = useState(() => useSettingsStore.getState().settings.appearance.themeColor);
   const persistThemeTimerRef = useRef<number | null>(null);
   const latestThemeDraftRef = useRef(themeDraft);
-  const workspaceZoom = useWorkspaceUIStore((state) => state.workspaceZoom);
-  const setWorkspaceZoom = useWorkspaceUIStore((state) => state.setWorkspaceZoom);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const workspaceZoom = useWorkspaceUIStore((state) => (
+    activeWorkspaceId
+      ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+      : DEFAULT_WORKSPACE_ZOOM
+  ));
+  const requestWorkspaceZoom = useWorkspaceUIStore((state) => state.requestWorkspaceZoom);
+  const requestWorkspaceOverview = useWorkspaceUIStore((state) => state.requestWorkspaceOverview);
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
   const { setHsva } = useTheme();
   const { showZoomControls, showThemePicker } = settings.interface;
 
-  const zoomPercentage = Math.round(workspaceZoom * 100);
   const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
 
@@ -75,11 +87,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     };
     updateSettings(nextSettings);
   };
-
-  useEffect(() => {
-    setThemeDraft(settings.appearance.themeColor);
-    latestThemeDraftRef.current = settings.appearance.themeColor;
-  }, [settings.appearance.themeColor]);
 
   useEffect(() => () => {
     if (persistThemeTimerRef.current !== null) {
@@ -119,6 +126,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         <div className="w-[70px] h-full shrink-0" />
+
+        {showWorkspaceActions ? (
+          <ActiveTimeTrackingPill isSidebarOpen={isSidebarOpen} />
+        ) : null}
 
         <div
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
@@ -160,36 +171,42 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {showWorkspaceActions && showZoomControls ? (
-            <div className="flex items-center gap-1 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] px-1.5 py-1 backdrop-blur-xl shadow-lg">
-              <GlassIconButton
-                size="sm"
+            <div className="flex h-9 items-center overflow-hidden rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] text-[var(--text-secondary)] backdrop-blur-xl shadow-lg">
+              <button
+                type="button"
                 disabled={!canZoomOut}
-                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
+                onClick={() => activeWorkspaceId && requestWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP))}
+                className="flex h-full w-10 items-center justify-center rounded-l-full transition-colors hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] hover:text-[var(--text-primary)] disabled:cursor-default disabled:text-[var(--text-secondary)]/45 disabled:hover:bg-transparent"
                 aria-label="Zoom out workspace"
                 title="Zoom out"
               >
                 <Minus size={14} strokeWidth={2.2} />
-              </GlassIconButton>
+              </button>
+
+              <span className="h-3.5 w-px bg-current opacity-30" aria-hidden="true" />
 
               <button
                 type="button"
-                className="min-w-[54px] rounded-full px-2 py-1 text-[11px] font-black tracking-[0.12em] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                onClick={() => setWorkspaceZoom(MAX_WORKSPACE_ZOOM)}
-                title="Reset zoom"
-                aria-label="Reset zoom"
+                onClick={requestWorkspaceOverview}
+                className="flex h-full w-10 items-center justify-center transition-colors hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] hover:text-[var(--text-primary)]"
+                aria-label="Fit workspace overview"
+                title="Fit workspace"
               >
-                {zoomPercentage}%
+                <ScanSearch size={14} strokeWidth={2.2} />
               </button>
 
-              <GlassIconButton
-                size="sm"
+              <span className="h-3.5 w-px bg-current opacity-30" aria-hidden="true" />
+
+              <button
+                type="button"
                 disabled={!canZoomIn}
-                onClick={() => setWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
+                onClick={() => activeWorkspaceId && requestWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP))}
+                className="flex h-full w-10 items-center justify-center rounded-r-full transition-colors hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] hover:text-[var(--text-primary)] disabled:cursor-default disabled:text-[var(--text-secondary)]/45 disabled:hover:bg-transparent"
                 aria-label="Zoom in workspace"
                 title="Zoom in"
               >
                 <Plus size={14} strokeWidth={2.2} />
-              </GlassIconButton>
+              </button>
             </div>
           ) : null}
 
@@ -242,6 +259,15 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               isActive={isSidebarOpen}
             >
               <PanelLeft size={14} strokeWidth={2} />
+            </GlassIconButton>
+          ) : null}
+
+          {showWorkspaceActions && onToggleAIInputBar ? (
+            <GlassIconButton
+              onClick={onToggleAIInputBar}
+              isActive={isAIInputBarVisible}
+            >
+              <PanelBottom size={14} strokeWidth={2} />
             </GlassIconButton>
           ) : null}
         </div>

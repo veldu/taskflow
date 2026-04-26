@@ -1,137 +1,90 @@
-import asyncio
-import time
-import logging
-from typing import Optional, Any, Union, List, Dict
+from typing import Any, Dict, List, Optional, Union
 
-# mlx_lm genera outputs síncronos, por lo que bloquea el hilo principal si no se aísla
-from mlx_lm import load, generate
-from mlx_lm.sample_utils import make_sampler
+from app.llm.providers.mlx import (
+    DEFAULT_CREATE_MODEL_NAME as DEFAULT_CREATE_MODEL_PATH,
+    DEFAULT_SPOTLIGHT_MODEL_NAME as DEFAULT_SPOTLIGHT_MODEL_PATH,
+    MLXProvider,
+    get_create_model_name,
+    get_spotlight_model_name,
+)
+from app.llm.types import LLMGenerationOptions, LLMMessage, LLMRequest
 
-logger = logging.getLogger(__name__)
 
-class MLXEngine:
-    """
-    Singleton que gestiona el ciclo de vida del modelo LLM usando Apple MLX.
-    Implementa un TTL (Time-To-Live) con recolección de basura segura 
-    gracias a un asyncio.Lock para prevenir Segmentation Faults o cuelgues del kernel.
-    """
-    _instance: Optional['MLXEngine'] = None
-    
-    def __new__(cls, *args, **kwargs):
-        if not cls._instance:
-            cls._instance = super(MLXEngine, cls).__new__(cls, *args, **kwargs)
-        return cls._instance
-        
-    def __init__(self):
-        # Evitamos la reinicialización involuntaria del Singleton
-        if hasattr(self, "_initialized") and self._initialized:
-            return
-            
-        self._initialized = True
-        self.model_path = "mlx-community/Qwen2.5-7B-Instruct-4bit"
-        self.model: Optional[Any] = None
-        self.tokenizer: Optional[Any] = None
-        
-        self.last_used_time: float = 0.0
-        self.ttl_seconds: int = 600  # 10 minutos
-        
-        # Lock crucial para evitar la descarga de VRAM mientras se procesa inferencia
-        self.lock = asyncio.Lock()
-        
-        self.ttl_task: Optional[asyncio.Task] = None
+def get_spotlight_model_path() -> str:
+    return get_spotlight_model_name()
 
-    async def _load_model_if_needed(self):
-        """
-        Carga el modelo en memoria VRAM de Apple Silicon si no está cargado.
-        Inicia la tarea de monitoreo TTL si no existe.
-        """
-        if self.model is None or self.tokenizer is None:
-            logger.info(f"Cargando el modelo {self.model_path} en memoria unificada (MLX)...")
-            # to_thread es vital ya que load() puede ser lento y es bloqueante
-            self.model, self.tokenizer = await asyncio.to_thread(load, self.model_path)
-            logger.info("Modelo cargado exitosamente.")
-            
-            task_is_done = self.ttl_task.done() if self.ttl_task else True
-            if self.ttl_task is None or task_is_done:
-                self.ttl_task = asyncio.create_task(self._ttl_monitor())
 
-    async def _ttl_monitor(self):
-        """
-        Tarea en segundo plano que monitorea el tiempo inactivo.
-        Si se supera el TTL, adquiere el Lock y descarga el modelo para liberar VRAM.
-        """
-        while True:
-            await asyncio.sleep(60)  # Verificamos cada minuto
-            
-            # Adquirimos el lock para no interferir con inferencias en curso
-            async with self.lock:
-                if self.model is not None:
-                    idle_time = time.time() - self.last_used_time
-                    if idle_time > self.ttl_seconds:
-                        logger.info(f"Modelo inactivo por {idle_time:.1f}s. Descargando de VRAM.")
-                        self.model = None
-                        self.tokenizer = None
-                        self.ttl_task = None
-                        # Python Garbage Collector liberará los objetos, 
-                        # y por ende MLX liberará la VRAM en Apple Silicon de inmediato.
-                        break
+def get_create_model_path() -> str:
+    return get_create_model_name()
+
+
+class MLXEngineRegistry:
+    def __init__(self, ttl_seconds: int = 600):
+        self._provider = MLXProvider(ttl_seconds=ttl_seconds)
+
+    @property
+    def _engines(self):
+        return self._provider._engines
+
+    @_engines.setter
+    def _engines(self, value):
+        self._provider._engines = value
+
+    async def _get_engine(self, model_path: Optional[str] = None):
+        return await self._provider._get_engine(model_path or get_spotlight_model_path())
 
     async def generate_response(
-        self, 
-        prompt: Union[str, List[Dict[str, str]]], 
-        max_tokens: int = 512, 
-        temperature: float = 0.1
+        self,
+        prompt: Union[str, List[Dict[str, str]]],
+        max_tokens: int = 512,
+        temperature: float = 0.1,
+        model_path: Optional[str] = None,
     ) -> str:
-        """
-        Genera una respuesta en base a un prompt, bloqueando de forma segura
-        la concurrencia y delegando el cómputo pesado a un thread externo (to_thread).
-        Si el prompt es una lista de roles (dict), usa el tokenizer para aplicarle
-        la plantilla nativa (apply_chat_template).
-        """
-        # Protegemos la carga, inferencia y posible descarga con un Lock
-        async with self.lock:
-            await self._load_model_if_needed()
-            self.last_used_time = time.time()
-            
-            # Si nos pasan mensajes estructurados, delegamos al tokenizer
-            if isinstance(prompt, list):
-                prompt = self.tokenizer.apply_chat_template(
-                    prompt, 
-                    tokenize=False, 
-                    add_generation_prompt=True
-                )
-            
-            def _sync_generate():
-                return generate(
-                    self.model, 
-                    self.tokenizer, 
-                    prompt=prompt, 
-                    max_tokens=max_tokens, 
-                    sampler=make_sampler(temp=temperature)
-                )
-            
-            response = ""
-            try:
-                # La inferencia dura varios segundos. DEBE ir a un hilo del threadpool 
-                # para que FastAPI siga despachando el Event Loop principal, 
-                # evitando el colapso del servidor.
-                response = await asyncio.to_thread(_sync_generate)
-            finally:
-                # Renovamos el timestamp de último uso tras acabar la inferencia
-                self.last_used_time = time.time()
-                
-            return response
+        if isinstance(prompt, str):
+            messages = [LLMMessage(role="user", content=prompt)]
+        else:
+            messages = [LLMMessage.model_validate(message) for message in prompt]
+        request = LLMRequest(
+            messages=messages,
+            model_name=(model_path or get_spotlight_model_path()).strip() or get_spotlight_model_path(),
+            options=LLMGenerationOptions(
+                max_tokens=max_tokens,
+                temperature=temperature,
+            ),
+        )
+        result = await self._provider.generate(request)
+        return result.text
 
-    async def warmup(self):
-        """
-        Ejecuta una inferencia mínima para precargar el modelo y reducir la latencia
-        del primer prompt real del usuario.
-        """
-        warmup_messages = [
-            {"role": "system", "content": "You are performing a model warmup. Reply with a single token."},
-            {"role": "user", "content": "Warm up."}
-        ]
-        await self.generate_response(warmup_messages, max_tokens=1, temperature=0.0)
+    async def generate_response_with_fallback(
+        self,
+        prompt: Union[str, List[Dict[str, str]]],
+        *,
+        max_tokens: int = 512,
+        temperature: float = 0.1,
+        primary_model_path: str,
+        fallback_model_path: Optional[str] = None,
+    ) -> str:
+        try:
+            return await self.generate_response(
+                prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                model_path=primary_model_path,
+            )
+        except Exception:
+            clean_fallback = (fallback_model_path or "").strip()
+            if not clean_fallback or clean_fallback == primary_model_path:
+                raise
+            return await self.generate_response(
+                prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                model_path=clean_fallback,
+            )
 
-# Creamos y exportamos la instancia global (Singleton)
-engine = MLXEngine()
+    async def unload_model(self, model_path: Optional[str]) -> None:
+        await self._provider.release(model_path)
+
+
+engine = MLXEngineRegistry()
+

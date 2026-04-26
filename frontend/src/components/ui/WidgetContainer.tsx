@@ -1,5 +1,5 @@
 // Ruta: /frontend/src/components/ui/WidgetContainer.tsx
-import React, { forwardRef, useEffect, useState } from 'react';
+import React, { forwardRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { cn } from '../../lib/utils'; 
 
@@ -8,6 +8,7 @@ interface WidgetContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   onClose?: () => void;
   onMinimize?: () => void;
   onPointerDownHeader?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onDoubleClickHeader?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onTitleChange?: (title: string) => void | Promise<void>;
   hasSettings?: boolean;
   settingsContent?: React.ReactNode;
@@ -24,6 +25,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
     onClose,
     onMinimize,
     onPointerDownHeader,
+    onDoubleClickHeader,
     onTitleChange,
     hasSettings = false,
     settingsContent,
@@ -34,18 +36,6 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [draftTitle, setDraftTitle] = useState(title);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-
-    useEffect(() => {
-      if (!isEditingTitle) {
-        setDraftTitle(title);
-      }
-    }, [isEditingTitle, title]);
-
-    useEffect(() => {
-      if (!hasSettings) {
-        setIsSettingsOpen(false);
-      }
-    }, [hasSettings]);
 
     const commitTitle = () => {
       const trimmedTitle = draftTitle.trim();
@@ -72,6 +62,7 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
         {/* HEADER */}
         <div 
           onPointerDown={isEditingTitle ? undefined : onPointerDownHeader}
+          onDoubleClick={isEditingTitle ? undefined : onDoubleClickHeader}
           className={cn(
             "drag-handle relative flex items-center justify-between px-4 py-3 border-b border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.1)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]",
             isEditingTitle ? "cursor-text" : "cursor-grab active:cursor-grabbing",
@@ -93,7 +84,6 @@ export const WidgetContainer = forwardRef<HTMLDivElement, WidgetContainerProps>(
               aria-label="Minimize widget"
               title="Minimize widget"
             />
-            <div className="w-3 h-3 rounded-full bg-[var(--text-secondary)] opacity-20" />
           </div>
           <div className="flex min-w-0 flex-1 justify-center px-2">
             {isEditingTitle ? (

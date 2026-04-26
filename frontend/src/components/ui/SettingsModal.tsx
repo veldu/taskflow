@@ -9,20 +9,32 @@ import {
   MonitorCog,
   Paintbrush,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
 import { ThemePicker } from './ThemePicker';
+import { DropdownSelect, type DropdownSelectItem } from './DropdownSelect';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { DEFAULT_APP_SETTINGS, type AppSettings, type SettingsSectionId } from '../../types/settings';
+import type { AIConnectionStatus, AIExecutionMode, AISettingsUpdate, AIStatusReason } from '../../types/aiSettings';
+import {
+  DEFAULT_APP_SETTINGS,
+  type AppSettings,
+  type SettingsSectionId,
+  type WorkspaceKeyboardNavigationPreset,
+} from '../../types/settings';
 import {
   THEME_PRESETS,
   WORKSPACE_PATTERNS,
   getPresetIdForColor,
   getWorkspacePatternStyle,
 } from '../../lib/appearance';
+import { TIMEZONE_DROPDOWN_ITEMS } from '../../lib/timezones';
 import { cn } from '../../lib/utils';
+import {
+  WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE,
+  WORKSPACE_KEYBOARD_PRESETS,
+} from '../../features/workspace/workspaceKeyboardNavigation';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -74,7 +86,7 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'ai',
     label: 'AI',
-    description: 'Assistant preferences',
+    description: 'Connection mode and cloud provider',
     icon: Bot,
   },
   {
@@ -92,15 +104,77 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
 ];
 
 const profileFieldClassName =
-  'w-full rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+  'w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] placeholder:text-[var(--text-secondary)] focus:border-[var(--accent-color)]';
 
 const selectFieldClassName =
-  'w-full appearance-none rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+  'w-full appearance-none rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-2.5 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-[border-color,background-color,color] focus:border-[var(--accent-color)]';
 
-const textareaFieldClassName =
-  'min-h-[112px] w-full rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-secondary)] focus:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)]';
+const sectionCardClassName =
+  'rounded-[20px] border border-[var(--border-color)] bg-[var(--bg-surface)] p-5';
+
+const liquidSectionCardClassName =
+  'rounded-[20px] p-5 !border-[var(--border-color)] !bg-[var(--bg-surface)] !shadow-none';
+
+const workspaceKeyboardPresetItems: DropdownSelectItem[] = (
+  Object.entries(WORKSPACE_KEYBOARD_PRESETS) as Array<
+    [WorkspaceKeyboardNavigationPreset, (typeof WORKSPACE_KEYBOARD_PRESETS)[WorkspaceKeyboardNavigationPreset]]
+  >
+).map(([id, preset]) => ({
+  id,
+  label: preset.label,
+  description: preset.description,
+}));
 
 const cloneSettings = (settings: AppSettings): AppSettings => structuredClone(settings);
+
+const SettingsSectionCard = ({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) => <LiquidContainer className={cn(liquidSectionCardClassName, className)}>{children}</LiquidContainer>;
+
+const SettingsActionButton = ({
+  children,
+  onClick,
+  disabled = false,
+  variant = 'neutral',
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: 'neutral' | 'primary';
+}) => (
+  <LiquidContainer
+    as="button"
+    isInteractive={!disabled}
+    onClick={disabled ? undefined : onClick}
+    aria-disabled={disabled}
+    className={cn(
+      'inline-flex items-center justify-center rounded-full px-4 py-2.5 text-[13px] font-bold transition-colors',
+      disabled
+        ? 'cursor-default text-[var(--text-secondary)] opacity-55 pointer-events-none'
+        : variant === 'primary'
+          ? 'text-[var(--text-primary)]'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
+    )}
+    style={
+      variant === 'primary'
+        ? {
+          background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.7)',
+          borderColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.84)',
+          boxShadow: 'inset 0 0 0 1px rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.62)',
+        }
+        : {
+          background: 'var(--bg-surface)',
+          borderColor: 'var(--border-color)',
+        }
+    }
+  >
+    {children}
+  </LiquidContainer>
+);
 
 const SettingField = ({
   label,
@@ -112,7 +186,7 @@ const SettingField = ({
   children: React.ReactNode;
 }) => (
   <label className="flex flex-col gap-2">
-    <span className="text-[12px] font-bold tracking-[0.08em] uppercase text-[var(--text-secondary)]">
+    <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[var(--text-secondary)]">
       {label}
     </span>
     {children}
@@ -121,20 +195,16 @@ const SettingField = ({
 );
 
 const PlaceholderPanel = ({ label }: { label: string }) => (
-  <LiquidContainer className="rounded-[28px] p-6">
+  <SettingsSectionCard>
     <div className="space-y-3">
       <div>
         <p className="text-[15px] font-bold text-[var(--text-primary)]">{label}</p>
-        <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-[var(--text-secondary)]">
-          This section is already wired into the settings system, but in this first version only the
-          profile tab is functional so the structure and persistence are in place.
-        </p>
       </div>
-      <div className="rounded-2xl border border-dashed border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
-        The real controls for this section will be added next.
+      <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
+        The controls for this section will be added next.
       </div>
     </div>
-  </LiquidContainer>
+  </SettingsSectionCard>
 );
 
 const ProfilePanel = ({
@@ -143,14 +213,28 @@ const ProfilePanel = ({
 }: {
   draft: AppSettings;
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
-}) => (
-  <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+}) => {
+  const timezoneItems = useMemo(() => {
+    if (TIMEZONE_DROPDOWN_ITEMS.some((item) => item.id === draft.profile.timezone)) {
+      return TIMEZONE_DROPDOWN_ITEMS;
+    }
+
+    return [
+      {
+        id: draft.profile.timezone,
+        label: draft.profile.timezone,
+        description: 'Saved custom timezone',
+        keywords: [draft.profile.timezone.replace(/_/g, ' ')],
+      },
+      ...TIMEZONE_DROPDOWN_ITEMS,
+    ];
+  }, [draft.profile.timezone]);
+
+  return (
+    <div className="space-y-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Base user identity. Account actions stay visible as placeholders for future integrations.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -198,16 +282,32 @@ const ProfilePanel = ({
         </SettingField>
 
         <SettingField label="Timezone">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.timezone}
-            onChange={(event) =>
+          <DropdownSelect
+            menuTitle="Select timezone"
+            items={timezoneItems}
+            selectedId={draft.profile.timezone}
+            onSelect={(value) => {
+              if (!value) {
+                return;
+              }
+
               onChange((current) => ({
                 ...current,
-                profile: { ...current.profile, timezone: event.target.value },
-              }))
-            }
-            placeholder="Europe/Madrid"
+                profile: { ...current.profile, timezone: value },
+              }));
+            }}
+            emptyLabel="Select timezone"
+            searchable
+            searchPlaceholder="Search timezone..."
+            triggerAriaLabel="Select timezone"
+            overlayZIndex={1300}
+            clearable={false}
+            triggerClassName="rounded-full px-4 py-2.5 text-[13px]"
+            triggerStyle={{
+              borderColor: 'var(--border-color)',
+              background: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+            }}
           />
         </SettingField>
 
@@ -246,79 +346,9 @@ const ProfilePanel = ({
           </select>
         </SettingField>
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
 
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
-        <p className="text-[16px] font-bold text-[var(--text-primary)]">Personal context for AI</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Explicit and useful information that can later be shared with the AI for more personalized
-          responses.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <SettingField label="How AI should address you">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.aiDisplayName}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, aiDisplayName: event.target.value },
-              }))
-            }
-            placeholder="Name, nickname, or preferred form of address"
-          />
-        </SettingField>
-
-        <SettingField label="Professional context">
-          <input
-            className={profileFieldClassName}
-            value={draft.profile.professionalContext}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, professionalContext: event.target.value },
-              }))
-            }
-            placeholder="What you do or what you work on"
-          />
-        </SettingField>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4">
-        <SettingField label="Goals or preferred style">
-          <textarea
-            className={textareaFieldClassName}
-            value={draft.profile.preferredStyle}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, preferredStyle: event.target.value },
-              }))
-            }
-            placeholder="How you like to work, what kind of answers you want, or what goals you have"
-          />
-        </SettingField>
-
-        <SettingField label="Persistent instructions">
-          <textarea
-            className={textareaFieldClassName}
-            value={draft.profile.persistentInstructions}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                profile: { ...current.profile, persistentInstructions: event.target.value },
-              }))
-            }
-            placeholder="Example: be concise, prioritize visual solutions, always respond in English..."
-          />
-        </SettingField>
-      </div>
-    </LiquidContainer>
-
-    <LiquidContainer className="rounded-[28px] p-6">
+    <SettingsSectionCard>
       <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Account actions</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
@@ -332,16 +362,17 @@ const ProfilePanel = ({
             key={label}
             type="button"
             disabled
-            className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-left text-[13px] font-bold text-[var(--text-secondary)] opacity-70"
+            className="rounded-[var(--radius-md)] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3 text-left text-[13px] font-bold text-[var(--text-secondary)] opacity-70"
           >
             {label}
             <span className="mt-1 block text-[12px] font-medium">Available later</span>
           </button>
         ))}
       </div>
-    </LiquidContainer>
-  </div>
-);
+    </SettingsSectionCard>
+    </div>
+  );
+};
 
 const ToggleField = ({
   label,
@@ -357,23 +388,26 @@ const ToggleField = ({
   <button
     type="button"
     onClick={() => onChange(!checked)}
-    className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-4 text-left transition-colors hover:bg-[var(--surface-2)]"
+    className="flex w-full items-center justify-between gap-4 rounded-[14px] border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-surface-hover)]"
   >
     <div>
       <p className="text-[14px] font-bold text-[var(--text-primary)]">{label}</p>
-      <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{description}</p>
+      {description ? (
+        <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">{description}</p>
+      ) : null}
     </div>
     <div
       className={cn(
         'relative h-7 w-12 rounded-full border transition-colors',
         checked
-          ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.45)] bg-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.9)]'
-          : 'border-[var(--surface-border)] bg-[var(--surface-2)]',
+          ? 'border-[var(--accent-color)] bg-[var(--accent-color)]'
+          : 'border-[var(--border-color)] bg-[var(--bg-surface-hover)]',
       )}
     >
       <span
         className={cn(
-          'absolute top-[3px] h-5 w-5 rounded-full bg-white shadow-sm transition-transform',
+          'absolute top-[3px] h-5 w-5 rounded-full transition-transform',
+          checked ? 'bg-[var(--accent-foreground)]' : 'bg-[var(--text-primary)]',
           checked ? 'translate-x-6' : 'translate-x-[3px]',
         )}
       />
@@ -392,13 +426,9 @@ const AppearancePanel = ({
 
   return (
     <div className="space-y-5">
-      <LiquidContainer className="rounded-[28px] p-6">
-        <div className="mb-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Theme</p>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Choose the default visual identity of the app. Presets and the custom picker both write to
-            the same stored theme color.
-          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -423,14 +453,14 @@ const AppearancePanel = ({
                       }))
                     }
                     className={cn(
-                      'rounded-[22px] border p-3 text-left transition-all',
+                      'rounded-[14px] border p-3 text-left transition-colors',
                       isActive
-                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
-                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                        ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                        : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <div
-                      className="h-14 rounded-2xl border"
+                      className="h-14 rounded-[12px] border"
                       style={{
                         background: `linear-gradient(135deg, rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.95), rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.42))`,
                         borderColor: `rgba(${presetColor.r}, ${presetColor.g}, ${presetColor.b}, 0.4)`,
@@ -460,9 +490,9 @@ const AppearancePanel = ({
             />
           </div>
 
-          <LiquidContainer className="rounded-[24px] p-3">
+          <SettingsSectionCard className="p-3">
             <div
-              className="rounded-[22px] border p-4"
+              className="rounded-[16px] border p-4"
               style={{
                 background: `linear-gradient(145deg, rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.94), rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.56))`,
                 borderColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.35)`,
@@ -483,12 +513,12 @@ const AppearancePanel = ({
                 }
               />
             </div>
-          </LiquidContainer>
+          </SettingsSectionCard>
         </div>
-      </LiquidContainer>
+      </SettingsSectionCard>
 
-      <LiquidContainer className="rounded-[28px] p-6">
-        <div className="mb-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
           <p className="text-[16px] font-bold text-[var(--text-primary)]">Workspace surface</p>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
             Define the default workspace background texture and the strength of the glass material.
@@ -515,10 +545,10 @@ const AppearancePanel = ({
                       }))
                     }
                     className={cn(
-                      'rounded-[22px] border px-4 py-4 text-left transition-all',
+                      'rounded-[14px] border px-4 py-3.5 text-left transition-colors',
                       isActive
-                        ? 'border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.38)] bg-[var(--surface-2)]'
-                        : 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:bg-[var(--surface-2)]',
+                        ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                        : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
                     )}
                   >
                     <span className="block text-[13px] font-bold text-[var(--text-primary)]">{pattern.label}</span>
@@ -575,12 +605,12 @@ const AppearancePanel = ({
             </SettingField>
           </div>
 
-          <div className="rounded-[28px] border border-[var(--surface-border)] bg-[var(--surface-1)] p-4">
-            <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+          <div className={cn(sectionCardClassName, 'p-4')}>
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
               Preview
             </p>
             <div
-              className="mt-3 h-[220px] rounded-[24px] border border-[var(--surface-border)] p-4"
+              className="mt-3 h-[220px] rounded-[16px] border border-[var(--border-color)] p-4"
               style={{
                 backgroundColor: `rgba(${previewColor.r}, ${previewColor.g}, ${previewColor.b}, 0.18)`,
                 backdropFilter: `blur(${draft.appearance.glassBlur}px)`,
@@ -591,18 +621,18 @@ const AppearancePanel = ({
                 ),
               }}
             >
-              <div className="rounded-[20px] border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+              <div className="rounded-[14px] border border-white/20 bg-white/10 p-4 backdrop-blur-md">
                 <div className="h-3 w-20 rounded-full bg-white/30" />
-                <div className="mt-3 h-10 rounded-2xl bg-white/12" />
+                <div className="mt-3 h-10 rounded-[12px] bg-white/12" />
                 <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div className="h-16 rounded-2xl bg-white/10" />
-                  <div className="h-16 rounded-2xl bg-white/10" />
+                  <div className="h-16 rounded-[12px] bg-white/10" />
+                  <div className="h-16 rounded-[12px] bg-white/10" />
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </LiquidContainer>
+      </SettingsSectionCard>
     </div>
   );
 };
@@ -615,8 +645,8 @@ const InterfacePanel = ({
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
 }) => (
   <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Title bar controls</p>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Choose which controls stay visible in the top bar.
@@ -626,7 +656,7 @@ const InterfacePanel = ({
       <div className="space-y-3">
         <ToggleField
           label="Show zoom controls"
-          description="Display the workspace zoom widget in the title bar."
+          description=""
           checked={draft.interface.showZoomControls}
           onChange={(checked) =>
             onChange((current) => ({
@@ -640,7 +670,7 @@ const InterfacePanel = ({
         />
         <ToggleField
           label="Show theme picker"
-          description="Display the quick theme picker popover in the title bar."
+          description=""
           checked={draft.interface.showThemePicker}
           onChange={(checked) =>
             onChange((current) => ({
@@ -654,7 +684,7 @@ const InterfacePanel = ({
         />
         <ToggleField
           label="Keep sidebar open on launch"
-          description="Start the app with the workspace sidebar already expanded."
+          description=""
           checked={draft.interface.sidebarOpenOnLaunch}
           onChange={(checked) =>
             onChange((current) => ({
@@ -667,7 +697,7 @@ const InterfacePanel = ({
           }
         />
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
   </div>
 );
 
@@ -679,13 +709,9 @@ const WorkspacePanel = ({
   onChange: (updater: (current: AppSettings) => AppSettings) => void;
 }) => (
   <div className="space-y-5">
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
+    <SettingsSectionCard>
+      <div className="mb-4">
         <p className="text-[16px] font-bold text-[var(--text-primary)]">Canvas behavior</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Workspace navigation uses the original interaction model: scroll wheel zooms, trackpad pinch zooms,
-          and moving around the canvas happens by click-and-drag.
-        </p>
       </div>
 
       <div className="space-y-4">
@@ -703,22 +729,62 @@ const WorkspacePanel = ({
             }))
           }
         />
-      </div>
-    </LiquidContainer>
 
-    <LiquidContainer className="rounded-[28px] p-6">
-      <div className="mb-5">
-        <p className="text-[16px] font-bold text-[var(--text-primary)]">Defaults for new spaces</p>
-        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          These values are used when you create a new workspace from the sidebar.
-        </p>
+        <div className={cn(sectionCardClassName, 'space-y-4 p-4')}>
+          <div>
+            <p className="text-[14px] font-bold text-[var(--text-primary)]">Keyboard navigation</p>
+          </div>
+
+          <ToggleField
+            label="Enable keyboard navigation"
+            description="Move around the canvas with game-style controls without interfering with writing or modal workflows."
+            checked={draft.workspace.keyboardNavigationEnabled}
+            onChange={(checked) =>
+              onChange((current) => ({
+                ...current,
+                workspace: {
+                  ...current.workspace,
+                  keyboardNavigationEnabled: checked,
+                },
+              }))
+            }
+          />
+
+          <SettingField label="Control layout">
+            <DropdownSelect
+              menuTitle="Keyboard navigation layout"
+              items={workspaceKeyboardPresetItems}
+              selectedId={draft.workspace.keyboardNavigationPreset}
+              onSelect={(value) => {
+                if (!value) {
+                  return;
+                }
+
+                onChange((current) => ({
+                  ...current,
+                  workspace: {
+                    ...current.workspace,
+                    keyboardNavigationPreset: value as WorkspaceKeyboardNavigationPreset,
+                  },
+                }));
+              }}
+              disabled={!draft.workspace.keyboardNavigationEnabled}
+              triggerAriaLabel="Select keyboard navigation layout"
+              overlayZIndex={1300}
+              clearable={false}
+            />
+          </SettingField>
+        </div>
+      </div>
+    </SettingsSectionCard>
+
+    <SettingsSectionCard>
+      <div className="mb-4">
+        <p className="text-[16px] font-bold text-[var(--text-primary)]">Default workspace name</p>
       </div>
 
       <div className="space-y-4">
-        <SettingField
-          label="Default workspace name"
-          hint="If left empty, TaskFlow falls back to Untitled Space."
-        >
+        <SettingField label="">
           <input
             className={profileFieldClassName}
             value={draft.workspace.defaultWorkspaceName}
@@ -735,14 +801,316 @@ const WorkspacePanel = ({
           />
         </SettingField>
       </div>
-    </LiquidContainer>
+    </SettingsSectionCard>
   </div>
 );
+
+const AI_STATUS_META: Record<AIConnectionStatus, { label: string; className: string }> = {
+  ready: {
+    label: 'Ready',
+    className: 'border-emerald-500/30 bg-emerald-500/12 text-emerald-100',
+  },
+  incomplete: {
+    label: 'Incomplete',
+    className: 'border-amber-500/30 bg-amber-500/12 text-amber-100',
+  },
+  invalid: {
+    label: 'Invalid',
+    className: 'border-rose-500/30 bg-rose-500/12 text-rose-100',
+  },
+};
+
+const AI_REASON_COPY: Record<AIStatusReason, string> = {
+  missing_api_key: 'Cloud mode needs an API key before AI actions can run.',
+  missing_cloud_config: 'Cloud mode still needs a base URL and both role models.',
+  provider_validation_failed: 'The last validation failed. Check the API key, endpoint and model names.',
+};
+
+const AIConnectionPanel = () => {
+  const settings = useAISettingsStore((state) => state.settings);
+  const isLoading = useAISettingsStore((state) => state.isLoading);
+  const isSavingSettings = useAISettingsStore((state) => state.isSavingSettings);
+  const isSavingKey = useAISettingsStore((state) => state.isSavingKey);
+  const isTestingConnection = useAISettingsStore((state) => state.isTestingConnection);
+  const error = useAISettingsStore((state) => state.error);
+  const loadSettings = useAISettingsStore((state) => state.loadSettings);
+  const saveSettings = useAISettingsStore((state) => state.saveSettings);
+  const saveApiKey = useAISettingsStore((state) => state.saveApiKey);
+  const deleteApiKey = useAISettingsStore((state) => state.deleteApiKey);
+  const testConnection = useAISettingsStore((state) => state.testConnection);
+  const clearError = useAISettingsStore((state) => state.clearError);
+
+  const [executionMode, setExecutionMode] = useState<AIExecutionMode>('local');
+  const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1');
+  const [spotlightModel, setSpotlightModel] = useState('');
+  const [createModel, setCreateModel] = useState('');
+  const [apiKeyDraft, setApiKeyDraft] = useState('');
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    void loadSettings().then((loadedSettings) => {
+      if (!loadedSettings || isCancelled) {
+        return;
+      }
+
+      setExecutionMode(loadedSettings.execution_mode);
+      setBaseUrl(loadedSettings.cloud_base_url ?? 'https://api.openai.com/v1');
+      setSpotlightModel(loadedSettings.cloud_spotlight_model ?? '');
+      setCreateModel(loadedSettings.cloud_create_model ?? '');
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [loadSettings]);
+
+  const statusMeta = settings ? AI_STATUS_META[settings.connection_status] : AI_STATUS_META.incomplete;
+  const statusReasonText = settings?.status_reason ? AI_REASON_COPY[settings.status_reason] : null;
+  const visibleFeedbackMessage = feedbackMessage ?? error;
+
+  const hasConfigChanges = useMemo(() => {
+    if (!settings) {
+      return false;
+    }
+
+    return JSON.stringify({
+      execution_mode: executionMode,
+      cloud_provider: 'openai_compatible',
+      cloud_base_url: baseUrl.trim() || null,
+      cloud_spotlight_model: spotlightModel.trim() || null,
+      cloud_create_model: createModel.trim() || null,
+    }) !== JSON.stringify({
+      execution_mode: settings.execution_mode,
+      cloud_provider: settings.cloud_provider,
+      cloud_base_url: settings.cloud_base_url,
+      cloud_spotlight_model: settings.cloud_spotlight_model,
+      cloud_create_model: settings.cloud_create_model,
+    });
+  }, [baseUrl, createModel, executionMode, settings, spotlightModel]);
+
+  const handleSaveSettings = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const payload: AISettingsUpdate = {
+      execution_mode: executionMode,
+      cloud_provider: 'openai_compatible',
+      cloud_base_url: baseUrl.trim() || null,
+      cloud_spotlight_model: spotlightModel.trim() || null,
+      cloud_create_model: createModel.trim() || null,
+    };
+
+    const result = await saveSettings(payload);
+    if (result) {
+      setFeedbackMessage(
+        result.execution_mode === 'cloud' && result.connection_status !== 'ready'
+          ? 'Cloud mode was saved, but it still needs a valid key or complete model configuration.'
+          : 'AI execution settings saved.',
+      );
+    }
+  };
+
+  const handleSaveKey = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await saveApiKey(apiKeyDraft);
+    if (result) {
+      setApiKeyDraft('');
+      setFeedbackMessage('Cloud API key saved securely on this device.');
+    }
+  };
+
+  const handleDeleteKey = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await deleteApiKey();
+    if (result) {
+      setApiKeyDraft('');
+      setFeedbackMessage('Cloud API key removed. Cloud mode stays selected until you switch it back or reconfigure it.');
+    }
+  };
+
+  const handleTestConnection = async () => {
+    clearError();
+    setFeedbackMessage(null);
+
+    const result = await testConnection();
+    if (result) {
+      setFeedbackMessage(result.message);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <SettingsSectionCard>
+        <div className="mb-4">
+          <p className="text-[16px] font-bold text-[var(--text-primary)]">Execution mode</p>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            TaskFlow can run AI locally with MLX or against a cloud provider.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {([
+            {
+              id: 'local',
+              title: 'Local',
+              description: 'Run AI on-device with the local backend and MLX.',
+            },
+            {
+              id: 'cloud',
+              title: 'Cloud',
+              description: 'Use a remote provider through an API key and explicit model routing.',
+            },
+          ] as const).map((option) => {
+            const isActive = executionMode === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setExecutionMode(option.id)}
+                className={cn(
+                  'rounded-[16px] border px-4 py-4 text-left transition-colors',
+                  isActive
+                    ? 'border-[var(--accent-color)] bg-[var(--accent-color-transparent)]'
+                    : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)]',
+                )}
+              >
+                <span className="block text-[14px] font-bold text-[var(--text-primary)]">{option.title}</span>
+                <span className="mt-1 block text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  {option.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <SettingsActionButton
+            onClick={handleSaveSettings}
+            disabled={isSavingSettings || !hasConfigChanges}
+            variant="primary"
+          >
+            {isSavingSettings ? 'Saving…' : 'Save settings'}
+          </SettingsActionButton>
+        </div>
+
+        {executionMode !== 'cloud' && visibleFeedbackMessage ? (
+          <div className="mt-4 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[13px] text-[var(--text-secondary)]">
+            {visibleFeedbackMessage}
+          </div>
+        ) : null}
+      </SettingsSectionCard>
+
+      {executionMode === 'cloud' ? (
+        <SettingsSectionCard>
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[16px] font-bold text-[var(--text-primary)]">Cloud connection</p>
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                The first cloud target is OpenAI-compatible, with one model for `spotlight` and another for `create`.
+              </p>
+            </div>
+            <div className={cn('rounded-full border px-3 py-1 text-[12px] font-bold', statusMeta.className)}>
+              {settings ? statusMeta.label : 'Loading'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <SettingField label="Provider" hint="Fixed for this phase of the architecture.">
+              <input
+                className={profileFieldClassName}
+                value="OpenAI-compatible"
+                disabled
+              />
+            </SettingField>
+
+            <SettingField label="Cloud status" hint={statusReasonText ?? 'Local mode is always considered ready.'}>
+              <input
+                className={profileFieldClassName}
+                value={settings ? statusMeta.label : (isLoading ? 'Loading…' : 'Unknown')}
+                disabled
+              />
+            </SettingField>
+
+            <SettingField label="Base URL" hint="Default OpenAI endpoint. Compatible servers can change this later.">
+              <input
+                className={profileFieldClassName}
+                value={baseUrl}
+                onChange={(event) => setBaseUrl(event.target.value)}
+                placeholder="https://api.openai.com/v1"
+              />
+            </SettingField>
+
+            <SettingField label="API key" hint={settings?.has_api_key ? 'A secure key is already stored on this device.' : 'The key is stored securely and never written to localStorage.'}>
+              <input
+                className={profileFieldClassName}
+                type="password"
+                value={apiKeyDraft}
+                onChange={(event) => setApiKeyDraft(event.target.value)}
+                placeholder={settings?.has_api_key ? 'Stored securely' : 'Paste your cloud API key'}
+              />
+            </SettingField>
+
+            <SettingField label="Spotlight model" hint="Used for the existing workspace assistant/tool-calling flow.">
+              <input
+                className={profileFieldClassName}
+                value={spotlightModel}
+                onChange={(event) => setSpotlightModel(event.target.value)}
+                placeholder="gpt-4.1-mini"
+              />
+            </SettingField>
+
+            <SettingField label="Create model" hint="Used for Create With AI and its internal strategy/enrichment flow.">
+              <input
+                className={profileFieldClassName}
+                value={createModel}
+                onChange={(event) => setCreateModel(event.target.value)}
+                placeholder="gpt-4.1"
+              />
+            </SettingField>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <SettingsActionButton
+              onClick={handleSaveKey}
+              disabled={isSavingKey || apiKeyDraft.trim().length === 0}
+            >
+              {isSavingKey ? 'Saving key…' : 'Save key'}
+            </SettingsActionButton>
+            <SettingsActionButton
+              onClick={handleDeleteKey}
+              disabled={isSavingKey || !settings?.has_api_key}
+            >
+              Remove key
+            </SettingsActionButton>
+            <SettingsActionButton
+              onClick={handleTestConnection}
+              disabled={isTestingConnection}
+            >
+              {isTestingConnection ? 'Testing…' : 'Test connection'}
+            </SettingsActionButton>
+          </div>
+
+          {visibleFeedbackMessage ? (
+            <div className="mt-4 rounded-[16px] border border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[13px] text-[var(--text-secondary)]">
+              {visibleFeedbackMessage}
+            </div>
+          ) : null}
+        </SettingsSectionCard>
+      ) : null}
+    </div>
+  );
+};
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('profile');
   const [draftSettings, setDraftSettings] = useState<AppSettings>(() => cloneSettings(settings));
 
@@ -751,11 +1119,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       return;
     }
 
-    setDraftSettings(cloneSettings(settings));
-    setActiveSection('profile');
+    const frame = window.requestAnimationFrame(() => {
+      setDraftSettings(cloneSettings(settings));
+      setActiveSection('profile');
+      modalRef.current?.focus();
+    });
 
-    const timer = window.setTimeout(() => closeButtonRef.current?.focus(), 60);
-    return () => window.clearTimeout(timer);
+    return () => window.cancelAnimationFrame(frame);
   }, [isOpen, settings]);
 
   useEffect(() => {
@@ -788,6 +1158,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   };
 
   const handleReset = () => {
+    if (activeSection === 'ai') {
+      return;
+    }
+
     const sectionKey = SETTINGS_SECTION_TO_KEY[activeSection];
     const defaultSettings = cloneSettings(DEFAULT_APP_SETTINGS);
 
@@ -812,6 +1186,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="absolute inset-0 bg-black/28 backdrop-blur-[16px]"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
             style={{
               backdropFilter: 'blur(16px) saturate(1.02)',
               WebkitBackdropFilter: 'blur(16px) saturate(1.02)',
@@ -820,14 +1195,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           />
 
           <motion.div
+            ref={modalRef}
             initial={{ opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0"
+            role="dialog"
+            aria-modal="true"
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+            tabIndex={-1}
+            className="relative z-10 h-[min(760px,calc(100vh-40px))] w-[min(1180px,calc(100vw-32px))] min-h-0 outline-none"
           >
             <LiquidContainer
-              className="h-full min-h-0 rounded-[34px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
+              className="h-full min-h-0 rounded-[28px] shadow-[0_48px_140px_-32px_rgba(0,0,0,0.44)] !bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.85)]"
               contentClassName="flex h-full min-h-0"
               style={{
                 borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.36)',
@@ -835,8 +1215,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 WebkitBackdropFilter: 'none',
               }}
             >
-              <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--surface-border)] px-4 py-4">
-                <div className="mb-4 flex items-start justify-between gap-3 px-2 pt-2">
+              <aside className="flex w-[290px] min-h-0 flex-col border-r border-[var(--border-color)] px-4 py-4">
+                <div className="mb-4 px-2 pt-2">
                   <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[var(--text-secondary)]">
                       TaskFlow
@@ -848,16 +1228,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       Global app and user preferences.
                     </p>
                   </div>
-
-                  <button
-                    ref={closeButtonRef}
-                    type="button"
-                    onClick={onClose}
-                    className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                    aria-label="Close settings"
-                  >
-                    <X size={16} strokeWidth={2.4} />
-                  </button>
                 </div>
 
                 <nav className="settings-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-3 pr-2">
@@ -871,25 +1241,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         type="button"
                         onClick={() => setActiveSection(section.id)}
                         className={cn(
-                          'w-full rounded-[24px] border px-4 py-3 text-left transition-all',
+                          'w-full rounded-[16px] border px-4 py-3 text-left transition-colors',
                           isActive
-                            ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.42)] bg-[var(--surface-3)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                            : 'border-transparent bg-transparent hover:border-[var(--surface-border)] hover:bg-[var(--surface-1)]',
+                            ? 'border-[var(--text-secondary)] bg-[var(--bg-surface-hover)] text-[var(--text-secondary)]'
+                            : 'border-transparent bg-transparent hover:border-[var(--border-color)] hover:bg-[var(--bg-surface)]',
                         )}
                       >
                         <div className="flex items-start gap-3">
                           <div
                             className={cn(
-                              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border',
+                              'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border transition-colors',
                               isActive
-                                ? 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.24)] text-[var(--text-primary)]'
-                                : 'border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-secondary)]',
+                                ? 'border-[var(--text-secondary)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                                : 'border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
                             )}
                           >
                             <Icon size={17} strokeWidth={2.2} />
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[14px] font-bold text-[var(--text-primary)]">{section.label}</p>
+                            <p className="text-[14px] font-bold text-[var(--text-primary)]">
+                              {section.label}
+                            </p>
                             <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                               {section.description}
                             </p>
@@ -901,8 +1273,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 </nav>
               </aside>
 
-              <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <header className="shrink-0 border-b border-[var(--surface-border)] px-8 py-6">
+              <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                <header className="shrink-0 px-7 py-5">
                   <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[var(--text-secondary)]">
                     {activeSectionMeta.label}
                   </p>
@@ -916,14 +1288,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                       </p>
                     </div>
                     {hasUnsavedChanges ? (
-                      <div className="rounded-full border border-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.24)] bg-[var(--accent-soft-bg)] px-3 py-1 text-[12px] font-bold text-[var(--text-primary)]">
+                      <div className="rounded-full border border-[var(--accent-color)] bg-[var(--accent-color-transparent)] px-3 py-1 text-[12px] font-bold text-[var(--accent-color)]">
                         Unsaved changes
                       </div>
                     ) : null}
                   </div>
                 </header>
 
-                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-8 py-6">
+                <div className="settings-scrollbar min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-5">
                   {activeSection === 'profile' ? (
                     <ProfilePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'appearance' ? (
@@ -932,36 +1304,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     <WorkspacePanel draft={draftSettings} onChange={handleDraftChange} />
                   ) : activeSection === 'interface' ? (
                     <InterfacePanel draft={draftSettings} onChange={handleDraftChange} />
+                  ) : activeSection === 'ai' ? (
+                    <AIConnectionPanel />
                   ) : (
                     <PlaceholderPanel label={activeSectionMeta.label} />
                   )}
                 </div>
 
-                <footer className="shrink-0 flex items-center justify-between gap-3 border-t border-[var(--surface-border)] px-8 py-5">
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="rounded-2xl px-4 py-3 text-[13px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]"
-                  >
-                    Reset
-                  </button>
+                <footer className="shrink-0 border-t border-[var(--border-color)] px-7 py-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <SettingsActionButton onClick={handleReset} disabled={activeSection === 'ai'}>Reset</SettingsActionButton>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] px-4 py-3 text-[13px] font-bold text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSave}
-                      disabled={!hasUnsavedChanges}
-                      className="rounded-2xl bg-[rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.92)] px-5 py-3 text-[13px] font-black text-[var(--accent-foreground)] shadow-lg transition-transform hover:scale-[1.01] disabled:cursor-default disabled:opacity-55 disabled:hover:scale-100"
-                    >
-                      Save changes
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <SettingsActionButton onClick={onClose}>Cancel</SettingsActionButton>
+                      <SettingsActionButton
+                        onClick={handleSave}
+                        disabled={!hasUnsavedChanges}
+                        variant="primary"
+                      >
+                        Save changes
+                      </SettingsActionButton>
+                    </div>
                   </div>
                 </footer>
               </section>

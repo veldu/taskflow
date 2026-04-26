@@ -2,34 +2,17 @@ import { create } from 'zustand';
 import {
   createKanbanTaskRequest,
   deleteKanbanTaskRequest,
-  fetchKanbanTasks,
   moveKanbanTaskRequest,
 } from '../features/KanbanWidget/kanbanApi';
-import {
-  applyTaskMoveLocally,
-  removeKanbanTask,
-  upsertKanbanTask,
-} from '../features/KanbanWidget/kanbanStoreHelpers';
+import { applyTaskMoveLocally } from '../features/KanbanWidget/kanbanStoreHelpers';
+import { normalizeKanbanConfig } from '../features/KanbanWidget/kanbanUtils';
 import { updateTaskRequest } from '../features/tasks/taskApi';
+import { getResolvedBoardWorkflowId, selectTasksForBoard } from '../features/workflows/workflowDefinition';
 import type { TaskEntity } from '../types/widget';
 import { useTaskStore } from './useTaskStore';
+import { useWorkspaceStore } from './useWorkspaceStore';
 
 export type KanbanStore = {
-  kanbanTasksByBoard: Record<string, TaskEntity[]>;
-  kanbanTasksLoadingByBoard: Record<string, boolean>;
-  kanbanTasksLoadedByBoard: Record<string, boolean>;
-  clearKanbanCache: () => void;
-  removeKanbanBoardCache: (boardId: string) => void;
-  resetKanbanCachePreservingRequestVersions: () => {
-    kanbanTasksByBoard: Record<string, TaskEntity[]>;
-    kanbanTasksLoadingByBoard: Record<string, boolean>;
-    kanbanTasksLoadedByBoard: Record<string, boolean>;
-  };
-  setKanbanTasksForBoard: (
-    boardId: string,
-    updater: (tasks: TaskEntity[]) => TaskEntity[],
-  ) => void;
-  loadKanbanTasks: (boardId: string, force?: boolean) => Promise<void>;
   createKanbanTask: (boardId: string, columnId: string, taskTypeId?: string | null) => Promise<void>;
   updateKanbanTask: (
     taskId: string,
@@ -55,263 +38,153 @@ export type KanbanStore = {
   deleteKanbanTask: (taskId: string, boardId: string) => Promise<void>;
 };
 
-const kanbanRequestVersionByBoard = new Map<string, number>();
+type BoardContext = {
+  workspaceId: string;
+  tasks: TaskEntity[];
+};
 
-export const useKanbanStore = create<KanbanStore>()((set, get) => {
-  const setKanbanTasksForBoard = (
-    boardId: string,
-    updater: (tasks: TaskEntity[]) => TaskEntity[],
-  ) => {
-    set((state) => ({
-      kanbanTasksByBoard: {
-        ...state.kanbanTasksByBoard,
-        [boardId]: updater(state.kanbanTasksByBoard[boardId] ?? []),
-      },
-    }));
-  };
+const getBoardContext = (boardId: string): BoardContext | null => {
+  const workspaces = useWorkspaceStore.getState().workspaces;
 
-  return {
-    kanbanTasksByBoard: {},
-    kanbanTasksLoadingByBoard: {},
-    kanbanTasksLoadedByBoard: {},
+  for (const workspace of workspaces) {
+    const board = workspace.widgets.find((widget) => widget.id === boardId);
+    if (!board || board.type !== 'kanban') {
+      continue;
+    }
 
-    clearKanbanCache: () => {
-      kanbanRequestVersionByBoard.clear();
-      set({
-        kanbanTasksByBoard: {},
-        kanbanTasksLoadingByBoard: {},
-        kanbanTasksLoadedByBoard: {},
+    const boardConfig = normalizeKanbanConfig(board.config);
+    const workflowId = getResolvedBoardWorkflowId(board.id, boardConfig);
+    const workspaceTasks = useTaskStore.getState().tasksByWorkspace[workspace.id] ?? [];
+    return {
+      workspaceId: workspace.id,
+      tasks: selectTasksForBoard(workspaceTasks, workflowId, boardConfig.taskTypeIds),
+    };
+  }
+
+  return null;
+};
+
+export const useKanbanStore = create<KanbanStore>()(() => ({
+  createKanbanTask: async (boardId, columnId, taskTypeId = null) => {
+    try {
+      const task = await createKanbanTaskRequest(boardId, {
+        column_id: columnId,
+        title: 'Untitled Task',
+        description: '',
+        task_type_id: taskTypeId,
       });
-    },
+      useTaskStore.getState().upsertTaskInWorkspace(task.workspace_id, task);
+    } catch (error) {
+      console.error('Error creando tarea kanban', error);
+    }
+  },
 
-    removeKanbanBoardCache: (boardId: string) => {
-      kanbanRequestVersionByBoard.delete(boardId);
-      set((state) => ({
-        kanbanTasksByBoard: Object.fromEntries(
-          Object.entries(state.kanbanTasksByBoard).filter(([currentBoardId]) => currentBoardId !== boardId),
-        ),
-        kanbanTasksLoadingByBoard: Object.fromEntries(
-          Object.entries(state.kanbanTasksLoadingByBoard).filter(([currentBoardId]) => currentBoardId !== boardId),
-        ),
-        kanbanTasksLoadedByBoard: Object.fromEntries(
-          Object.entries(state.kanbanTasksLoadedByBoard).filter(([currentBoardId]) => currentBoardId !== boardId),
-        ),
-      }));
-    },
+  updateKanbanTask: async (taskId, boardId, patch) => {
+    const boardContext = getBoardContext(boardId);
+    const targetTask = boardContext?.tasks.find((task) => task.id === taskId);
+    if (!boardContext || !targetTask) {
+      return;
+    }
 
-    resetKanbanCachePreservingRequestVersions: () => {
-      kanbanRequestVersionByBoard.clear();
-      const nextState = {
-        kanbanTasksByBoard: {},
-        kanbanTasksLoadingByBoard: {},
-        kanbanTasksLoadedByBoard: {},
-      };
-      set(nextState);
-      return nextState;
-    },
+    const nextStateId = patch.current_state_id ?? targetTask.current_state_id;
+    const isStateChange = nextStateId !== targetTask.current_state_id;
+    const metadataPatch = {
+      title: patch.title,
+      description: patch.description,
+      completed: patch.completed,
+      due_date: patch.due_date,
+      tags: patch.tags,
+      task_type_id: patch.task_type_id,
+      estimate_minutes: patch.estimate_minutes,
+      tracked_minutes: patch.tracked_minutes,
+    };
+    const hasMetadataChanges = Object.values(metadataPatch).some((value) => value !== undefined);
 
-    setKanbanTasksForBoard,
+    const optimisticTask: TaskEntity = {
+      ...targetTask,
+      ...patch,
+      column_id: nextStateId,
+      current_state_id: nextStateId,
+      task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
+      updated_at: new Date().toISOString(),
+    };
 
-    loadKanbanTasks: async (boardId: string, force = false) => {
-      if (!force && get().kanbanTasksLoadedByBoard[boardId]) {
-        return;
-      }
+    useTaskStore.getState().upsertTaskInWorkspace(boardContext.workspaceId, optimisticTask);
 
-      const requestVersion = (kanbanRequestVersionByBoard.get(boardId) ?? 0) + 1;
-      kanbanRequestVersionByBoard.set(boardId, requestVersion);
+    try {
+      let serverTask: TaskEntity = optimisticTask;
 
-      set((state) => ({
-        kanbanTasksLoadingByBoard: {
-          ...state.kanbanTasksLoadingByBoard,
-          [boardId]: true,
-        },
-      }));
-
-      try {
-        const tasks = await fetchKanbanTasks(boardId);
-        if (kanbanRequestVersionByBoard.get(boardId) !== requestVersion) {
-          return;
-        }
-
-        set((state) => ({
-          kanbanTasksByBoard: {
-            ...state.kanbanTasksByBoard,
-            [boardId]: tasks,
-          },
-          kanbanTasksLoadingByBoard: {
-            ...state.kanbanTasksLoadingByBoard,
-            [boardId]: false,
-          },
-          kanbanTasksLoadedByBoard: {
-            ...state.kanbanTasksLoadedByBoard,
-            [boardId]: true,
-          },
-        }));
-      } catch (error) {
-        console.error('Error cargando tareas kanban', error);
-        if (kanbanRequestVersionByBoard.get(boardId) !== requestVersion) {
-          return;
-        }
-        set((state) => ({
-          kanbanTasksLoadingByBoard: {
-            ...state.kanbanTasksLoadingByBoard,
-            [boardId]: false,
-          },
-        }));
-      }
-    },
-
-    createKanbanTask: async (boardId: string, columnId: string, taskTypeId = null) => {
-      try {
-        const task = await createKanbanTaskRequest(boardId, {
-          column_id: columnId,
-          title: 'Nueva tarea',
-          description: '',
-          task_type_id: taskTypeId,
-        });
-        setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, task));
-        useTaskStore.getState().upsertTaskInWorkspace(task.workspace_id, task);
-        set((state) => ({
-          kanbanTasksLoadedByBoard: {
-            ...state.kanbanTasksLoadedByBoard,
-            [boardId]: true,
-          },
-        }));
-      } catch (error) {
-        console.error('Error creando tarea kanban', error);
-      }
-    },
-
-    updateKanbanTask: async (taskId, boardId, patch) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
-      const targetTask = previousTasks.find((task) => task.id === taskId);
-      if (!targetTask) {
-        return;
-      }
-
-      const nextStateId = patch.current_state_id ?? targetTask.current_state_id;
-      const isStateChange = nextStateId !== targetTask.current_state_id;
-      const metadataPatch = {
-        title: patch.title,
-        description: patch.description,
-        completed: patch.completed,
-        due_date: patch.due_date,
-        tags: patch.tags,
-        task_type_id: patch.task_type_id,
-        estimate_minutes: patch.estimate_minutes,
-        tracked_minutes: patch.tracked_minutes,
-      };
-      const hasMetadataChanges = Object.values(metadataPatch).some((value) => value !== undefined);
-
-      const optimisticTask: TaskEntity = {
-        ...targetTask,
-        ...patch,
-        column_id: nextStateId,
-        current_state_id: nextStateId,
-        task_type_id: patch.task_type_id === undefined ? targetTask.task_type_id : patch.task_type_id,
-        updated_at: new Date().toISOString(),
-      };
-
-      setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, optimisticTask));
-      useTaskStore.getState().upsertTaskInWorkspace(targetTask.workspace_id, optimisticTask);
-
-      try {
-        let serverTask: TaskEntity = optimisticTask;
-
-        if (isStateChange) {
-          const targetIndex = previousTasks.filter((task) => task.id !== taskId && task.column_id === nextStateId).length;
-          const movedTask = await moveKanbanTaskRequest(taskId, {
-            target_column_id: nextStateId,
-            target_index: targetIndex,
-          });
-          serverTask = {
-            ...movedTask,
-            column_id: movedTask.current_state_id,
-          };
-        }
-
-        if (hasMetadataChanges) {
-          const updatedTask = await updateTaskRequest(taskId, metadataPatch);
-          serverTask = {
-            ...updatedTask,
-            column_id: updatedTask.current_state_id,
-          };
-        }
-
-        setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, serverTask));
-        useTaskStore.getState().upsertTaskInWorkspace(serverTask.workspace_id, serverTask);
-      } catch (error) {
-        console.error('Error actualizando tarea kanban', error);
-        set((state) => ({
-          kanbanTasksByBoard: {
-            ...state.kanbanTasksByBoard,
-            [boardId]: previousTasks,
-          },
-        }));
-        await useTaskStore.getState().loadWorkspaceTasks(targetTask.workspace_id, true);
-      }
-    },
-
-    moveKanbanTask: async (taskId, boardId, targetColumnId, targetIndex) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
-      const optimisticTasks = applyTaskMoveLocally(previousTasks, taskId, targetColumnId, targetIndex);
-
-      set((state) => ({
-        kanbanTasksByBoard: {
-          ...state.kanbanTasksByBoard,
-          [boardId]: optimisticTasks,
-        },
-      }));
-      const movedTask = optimisticTasks.find((task) => task.id === taskId);
-      if (movedTask) {
-        useTaskStore.getState().upsertTaskInWorkspace(movedTask.workspace_id, movedTask);
-      }
-
-      try {
-        const updatedTask = await moveKanbanTaskRequest(taskId, {
-          target_column_id: targetColumnId,
+      if (isStateChange) {
+        const targetIndex = boardContext.tasks.filter((task) => task.id !== taskId && task.column_id === nextStateId).length;
+        const movedTask = await moveKanbanTaskRequest(taskId, {
+          target_column_id: nextStateId,
           target_index: targetIndex,
         });
-        setKanbanTasksForBoard(boardId, (tasks) => upsertKanbanTask(tasks, updatedTask));
-        useTaskStore.getState().upsertTaskInWorkspace(updatedTask.workspace_id, updatedTask);
-      } catch (error) {
-        console.error('Error moviendo tarea kanban', error);
-        set((state) => ({
-          kanbanTasksByBoard: {
-            ...state.kanbanTasksByBoard,
-            [boardId]: previousTasks,
-          },
-        }));
-        const previousTask = previousTasks.find((task) => task.id === taskId);
-        if (previousTask) {
-          await useTaskStore.getState().loadWorkspaceTasks(previousTask.workspace_id, true);
-        }
-        await get().loadKanbanTasks(boardId, true);
-      }
-    },
-
-    deleteKanbanTask: async (taskId, boardId) => {
-      const previousTasks = get().kanbanTasksByBoard[boardId] ?? [];
-      const targetTask = previousTasks.find((task) => task.id === taskId);
-      setKanbanTasksForBoard(boardId, (tasks) => removeKanbanTask(tasks, taskId));
-      if (targetTask) {
-        useTaskStore.getState().removeTaskFromWorkspace(targetTask.workspace_id, taskId);
+        serverTask = {
+          ...movedTask,
+          column_id: movedTask.current_state_id,
+        };
       }
 
-      try {
-        await deleteKanbanTaskRequest(taskId);
-      } catch (error) {
-        console.error('Error borrando tarea kanban', error);
-        set((state) => ({
-          kanbanTasksByBoard: {
-            ...state.kanbanTasksByBoard,
-            [boardId]: previousTasks,
-          },
-        }));
-        if (targetTask) {
-          await useTaskStore.getState().loadWorkspaceTasks(targetTask.workspace_id, true);
-        }
+      if (hasMetadataChanges) {
+        const updatedTask = await updateTaskRequest(taskId, metadataPatch);
+        serverTask = {
+          ...updatedTask,
+          column_id: updatedTask.current_state_id,
+        };
       }
-    },
-  };
-});
+
+      useTaskStore.getState().upsertTaskInWorkspace(boardContext.workspaceId, serverTask);
+    } catch (error) {
+      console.error('Error actualizando tarea kanban', error);
+      await useTaskStore.getState().loadWorkspaceTasks(boardContext.workspaceId, true);
+    }
+  },
+
+  moveKanbanTask: async (taskId, boardId, targetColumnId, targetIndex) => {
+    const boardContext = getBoardContext(boardId);
+    if (!boardContext) {
+      return;
+    }
+
+    const optimisticTasks = applyTaskMoveLocally(boardContext.tasks, taskId, targetColumnId, targetIndex);
+    const movedTask = optimisticTasks.find((task) => task.id === taskId);
+    if (!movedTask) {
+      return;
+    }
+
+    useTaskStore.getState().upsertTaskInWorkspace(boardContext.workspaceId, movedTask);
+
+    try {
+      const updatedTask = await moveKanbanTaskRequest(taskId, {
+        target_column_id: targetColumnId,
+        target_index: targetIndex,
+      });
+      useTaskStore.getState().upsertTaskInWorkspace(boardContext.workspaceId, updatedTask);
+    } catch (error) {
+      console.error('Error moviendo tarea kanban', error);
+      await useTaskStore.getState().loadWorkspaceTasks(boardContext.workspaceId, true);
+    }
+  },
+
+  deleteKanbanTask: async (taskId, boardId) => {
+    const boardContext = getBoardContext(boardId);
+    if (!boardContext) {
+      return;
+    }
+
+    const targetTask = boardContext.tasks.find((task) => task.id === taskId);
+    if (!targetTask) {
+      return;
+    }
+
+    useTaskStore.getState().removeTaskFromWorkspace(boardContext.workspaceId, taskId);
+
+    try {
+      await deleteKanbanTaskRequest(taskId);
+    } catch (error) {
+      console.error('Error borrando tarea kanban', error);
+      await useTaskStore.getState().loadWorkspaceTasks(boardContext.workspaceId, true);
+    }
+  },
+}));

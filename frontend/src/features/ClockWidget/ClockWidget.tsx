@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { ClockMode, ClockWidgetConfig } from '../../types/widget';
 import {
   formatClockDate,
   formatClockTime,
+  formatClockTimeZoneLabel,
   formatDuration,
   getCountdownRemainingMs,
   getPomodoroPhaseDurationMs,
@@ -11,10 +12,13 @@ import {
   getStopwatchElapsedMs,
   normalizeClockConfig,
 } from './clockUtils';
+import { useSettingsStore } from '../../store/useSettingsStore';
 
 interface ClockWidgetProps {
   widgetId: string;
   config: unknown;
+  widgetWidth?: number;
+  widgetHeight?: number;
   onConfigChange: (config: ClockWidgetConfig) => void;
 }
 
@@ -45,10 +49,6 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
   const [countdownDraftMinutes, setCountdownDraftMinutes] = useState(
     Math.round(clockConfig.countdownDurationMs / 60000),
   );
-
-  useEffect(() => {
-    setCountdownDraftMinutes(Math.round(clockConfig.countdownDurationMs / 60000));
-  }, [clockConfig.countdownDurationMs]);
 
   const updateConfig = (patch: Partial<ClockWidgetConfig>) => {
     onConfigChange({ ...clockConfig, ...patch });
@@ -159,12 +159,20 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
 export const ClockWidget: React.FC<ClockWidgetProps> = ({
   widgetId,
   config,
+  widgetWidth = 360,
+  widgetHeight = 360,
   onConfigChange,
 }) => {
   void widgetId;
 
   const clockConfig = useMemo(() => normalizeClockConfig(config), [config]);
+  const userTimezone = useSettingsStore((state) => state.settings.profile.timezone);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [measuredSize, setMeasuredSize] = useState(() => ({
+    width: widgetWidth,
+    height: widgetHeight,
+  }));
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -172,6 +180,31 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
     }, 250);
 
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const rootElement = rootRef.current;
+    if (!rootElement) {
+      return;
+    }
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) {
+        return;
+      }
+
+      setMeasuredSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      });
+    });
+
+    resizeObserver.observe(rootElement);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -222,6 +255,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   };
 
   const nowDate = new Date(nowMs);
+  const currentTimeZoneLabel = formatClockTimeZoneLabel(nowDate, userTimezone);
   const countdownRemainingMs = getCountdownRemainingMs(clockConfig, nowMs);
   const stopwatchElapsedMs = getStopwatchElapsedMs(clockConfig, nowMs);
   const pomodoroRemainingMs = getPomodoroRemainingMs(clockConfig, nowMs);
@@ -239,7 +273,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
       return formatDuration(pomodoroRemainingMs);
     }
 
-    return formatClockTime(nowDate);
+    return formatClockTime(nowDate, userTimezone);
   })();
 
   const secondaryLabel = (() => {
@@ -257,11 +291,16 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
         : `Break · ${clockConfig.pomodoroCompletedCycles} cycles`;
     }
 
-    return formatClockDate(nowDate);
+    return `${formatClockDate(nowDate, userTimezone)} · ${currentTimeZoneLabel}`;
   })();
+  const areaScale = Math.sqrt(
+    (measuredSize.width * measuredSize.height) / (360 * 360),
+  );
+  const displayScale = 1 + Math.max(0, areaScale - 1) * 1.9;
+  const primaryFontSize = `${Math.min(9.5, 2.6 * displayScale)}rem`;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex items-center justify-start gap-2">
         <button
           type="button"
@@ -281,7 +320,10 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
             {secondaryLabel}
           </p>
-          <div className="mt-3 text-[2.6rem] font-black tracking-[-0.06em] text-[var(--text-primary)]">
+          <div
+            className="mt-3 font-black tracking-[-0.06em] text-[var(--text-primary)]"
+            style={{ fontSize: primaryFontSize }}
+          >
             {primaryDisplay}
           </div>
         </section>

@@ -1,9 +1,12 @@
 import { useCallback, useState } from 'react';
-import { apiRequest } from '../../lib/apiClient';
+import { APIError, apiRequest } from '../../lib/apiClient';
+import { useAISettingsStore } from '../../store/useAISettingsStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import { applyAIOperation } from '../../store/workspaceAIOperations';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
+import type { AICommandResponse } from '../../types/widget';
 
 const UNRECOGNIZED_AI_INTENT_MESSAGE = 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.';
 
@@ -30,18 +33,23 @@ export const useAICommandController = (
       return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
     }
 
+    const aiSettings = useAISettingsStore.getState().settings;
+    if (aiSettings?.execution_mode === 'cloud' && aiSettings.connection_status !== 'ready') {
+      return {
+        unrecognizedMessage: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+      };
+    }
+
     try {
-      const data = await apiRequest<{
-        status: string;
-        mutations?: Array<{ operation: string; widget_id: string; patch: Record<string, any> }>;
-        error_message?: string;
-      }>('/ai_input/', {
+      const userTimezone = useSettingsStore.getState().settings.profile.timezone;
+      const data = await apiRequest<AICommandResponse>('/ai_input/', {
         method: 'POST',
         body: {
           prompt: text,
           workspace_id: activeWorkspaceId,
           focused_widget_id: focusedWidgetId,
           viewport_center: getViewportCenter(),
+          user_timezone: userTimezone,
         },
       });
 
@@ -75,11 +83,20 @@ export const useAICommandController = (
         return;
       }
 
+      if (data.status === 'success' && data.ai_message) {
+        return { aiMessage: data.ai_message };
+      }
+
       if (data.status === 'error' || !hasMutations) {
         return { unrecognizedMessage: data.error_message || UNRECOGNIZED_AI_INTENT_MESSAGE };
       }
     } catch (error) {
       console.error('Failed to connect to AI backend:', error);
+      if (error instanceof APIError && error.code === 'cloud_mode_not_ready') {
+        return {
+          unrecognizedMessage: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
+        };
+      }
       return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
     }
   }, [activeWorkspaceId, focusedWidgetId, getViewportCenter]);

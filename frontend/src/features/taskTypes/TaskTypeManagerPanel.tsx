@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { DropdownSelect, type DropdownSelectItem } from '../../components/ui/DropdownSelect';
 import { ColorPickerPopover } from '../../components/ui/ColorPickerPopover';
-import { TASK_TYPE_ICON_OPTIONS, TaskTypeIcon } from '../../lib/taskTypeIcons';
+import { TaskTypeIcon } from '../../lib/taskTypeIcons';
+import { TASK_TYPE_ICON_OPTIONS } from '../../lib/taskTypeIconOptions';
 import { useTaskTypeStore } from '../../store/useTaskTypeStore';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { WorkflowEntity } from '../../types/workflow';
@@ -11,18 +12,185 @@ interface TaskTypeManagerPanelProps {
   workspaceId: string;
   taskTypes: TaskTypeEntity[];
   workflows: WorkflowEntity[];
+  onCreated?: (taskTypeId: string) => void;
 }
+
+type TaskTypeCardProps = {
+  workspaceId: string;
+  taskType: TaskTypeEntity;
+  workflowOptions: DropdownSelectItem[];
+  iconOptions: DropdownSelectItem[];
+  updateTaskType: ReturnType<typeof useTaskTypeStore.getState>['updateTaskType'];
+  deleteTaskType: ReturnType<typeof useTaskTypeStore.getState>['deleteTaskType'];
+  setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+};
+
+const TaskTypeCard: React.FC<TaskTypeCardProps> = ({
+  workspaceId,
+  taskType,
+  workflowOptions,
+  iconOptions,
+  updateTaskType,
+  deleteTaskType,
+  setErrorMessage,
+}) => {
+  const [nameDraft, setNameDraft] = useState(taskType.name);
+
+  const commitName = async () => {
+    const nextName = nameDraft.trim();
+    if (!nextName || nextName === taskType.name) {
+      setNameDraft(taskType.name);
+      return;
+    }
+
+    try {
+      setErrorMessage(null);
+      await updateTaskType(workspaceId, taskType.id, { name: nextName });
+    } catch (error) {
+      console.error('Error updating task type name', error);
+      setErrorMessage('The task type name could not be saved.');
+      setNameDraft(taskType.name);
+    }
+  };
+
+  const handleSelectIcon = async (icon: string) => {
+    if (icon === taskType.icon) {
+      return;
+    }
+
+    try {
+      setErrorMessage(null);
+      await updateTaskType(workspaceId, taskType.id, { icon });
+    } catch (error) {
+      console.error('Error updating task type icon', error);
+      setErrorMessage('The task type icon could not be saved.');
+    }
+  };
+
+  const handleDeleteTaskType = async () => {
+    try {
+      setErrorMessage(null);
+      await deleteTaskType(workspaceId, taskType.id);
+    } catch (error) {
+      console.error('Error deleting task type', error);
+      setErrorMessage('The task type could not be deleted. It may still be used by tasks.');
+    }
+  };
+
+  const handleSelectDefaultWorkflow = async (workflowId: string) => {
+    try {
+      setErrorMessage(null);
+      await updateTaskType(workspaceId, taskType.id, {
+        default_workflow_id: workflowId || null,
+      });
+    } catch (error) {
+      console.error('Error updating default workflow', error);
+      setErrorMessage('The default workflow could not be saved.');
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <ColorPickerPopover
+        color={taskType.color}
+        onChange={(color) => {
+          void updateTaskType(workspaceId, taskType.id, { color })
+            .then(() => setErrorMessage(null))
+            .catch((error) => {
+              console.error('Error updating task type color', error);
+              setErrorMessage('The task type color could not be saved.');
+            });
+        }}
+        title="Select task type color"
+        className="shrink-0"
+      />
+
+      <div className="relative z-20 shrink-0">
+        <DropdownSelect
+          menuTitle="Task Type Icon"
+          items={iconOptions}
+          selectedId={taskType.icon}
+          onSelect={(icon) => {
+            if (!icon) {
+              return;
+            }
+            void handleSelectIcon(icon);
+          }}
+          searchable
+          searchPlaceholder="Search icons..."
+          emptyLabel="No icon"
+          triggerAriaLabel="Select task type icon"
+          triggerClassName="h-10 w-12 rounded-[999px] px-2 py-0"
+          clearable={false}
+          renderTriggerContent={({ isOpen }) => (
+            <span className="flex w-full items-center justify-center gap-1 text-[var(--text-primary)]">
+              <TaskTypeIcon iconId={taskType.icon} size={17} />
+              <ChevronDown
+                size={14}
+                className={`shrink-0 text-[var(--text-secondary)] transition-transform ${isOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+          )}
+        />
+      </div>
+
+      <input
+        value={nameDraft}
+        onChange={(event) => {
+          setNameDraft(event.target.value);
+        }}
+        onBlur={() => void commitName()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            (event.currentTarget as HTMLInputElement).blur();
+          }
+        }}
+        className="min-w-[12rem] flex-[1_1_15rem] rounded-[999px] border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
+        style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
+        placeholder="Task type name"
+      />
+
+      <div className="min-w-[10rem] flex-none">
+        <DropdownSelect
+          menuTitle="Select default workflow"
+          items={workflowOptions}
+          selectedId={taskType.default_workflow_id ?? ''}
+          onSelect={(workflowId) => {
+            if (workflowId === null) {
+              return;
+            }
+            void handleSelectDefaultWorkflow(workflowId);
+          }}
+          emptyLabel="Select default workflow"
+          triggerAriaLabel="Select default workflow"
+          triggerClassName="min-h-11 rounded-[999px] px-3 py-2.5"
+          clearable={false}
+        />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => void handleDeleteTaskType()}
+        className="shrink-0 rounded-[999px] p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
+        title="Delete task type"
+      >
+        <Trash2 size={16} />
+      </button>
+    </div>
+  );
+};
 
 export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
   workspaceId,
   taskTypes,
   workflows,
+  onCreated,
 }) => {
   const createTaskType = useTaskTypeStore((state) => state.createTaskType);
   const updateTaskType = useTaskTypeStore((state) => state.updateTaskType);
   const deleteTaskType = useTaskTypeStore((state) => state.deleteTaskType);
 
-  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const reusableWorkflows = useMemo(
@@ -32,7 +200,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
   const workflowOptions = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
-      label: 'No default workflow',
+      label: 'No workflow',
       description: 'This type does not suggest a workflow.',
     },
     ...reusableWorkflows.map((workflow) => ({
@@ -51,70 +219,18 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
     }))
   ), []);
 
-  useEffect(() => {
-    setNameDrafts(
-      Object.fromEntries(taskTypes.map((taskType) => [taskType.id, taskType.name])),
-    );
-  }, [taskTypes]);
-
   const handleCreateTaskType = async () => {
     try {
       setErrorMessage(null);
-      await createTaskType(workspaceId, {
+      const created = await createTaskType(workspaceId, {
         name: 'New Type',
         icon: 'square',
         color: '#64748b',
       });
+      onCreated?.(created.id);
     } catch (error) {
       console.error('Error creating task type', error);
       setErrorMessage('The task type could not be created.');
-    }
-  };
-
-  const commitName = async (taskType: TaskTypeEntity) => {
-    const nextName = (nameDrafts[taskType.id] ?? '').trim();
-    if (!nextName || nextName === taskType.name) {
-      setNameDrafts((current) => ({
-        ...current,
-        [taskType.id]: taskType.name,
-      }));
-      return;
-    }
-
-    try {
-      setErrorMessage(null);
-      await updateTaskType(workspaceId, taskType.id, { name: nextName });
-    } catch (error) {
-      console.error('Error updating task type name', error);
-      setErrorMessage('The task type name could not be saved.');
-      setNameDrafts((current) => ({
-        ...current,
-        [taskType.id]: taskType.name,
-      }));
-    }
-  };
-
-  const handleSelectIcon = async (taskType: TaskTypeEntity, icon: string) => {
-    if (icon === taskType.icon) {
-      return;
-    }
-
-    try {
-      setErrorMessage(null);
-      await updateTaskType(workspaceId, taskType.id, { icon });
-    } catch (error) {
-      console.error('Error updating task type icon', error);
-      setErrorMessage('The task type icon could not be saved.');
-    }
-  };
-
-  const handleDeleteTaskType = async (taskTypeId: string) => {
-    try {
-      setErrorMessage(null);
-      await deleteTaskType(workspaceId, taskTypeId);
-    } catch (error) {
-      console.error('Error deleting task type', error);
-      setErrorMessage('The task type could not be deleted. It may still be used by tasks.');
     }
   };
 
@@ -132,7 +248,7 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
         <button
           type="button"
           onClick={() => void handleCreateTaskType()}
-          className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
+          className="inline-flex items-center gap-2 rounded-[999px] border px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-[var(--text-primary)] transition"
           style={{ borderColor: 'var(--surface-border)', background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)' }}
         >
           <Plus size={14} />
@@ -161,103 +277,16 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
       <div className="space-y-3">
         {taskTypes.map((taskType) => {
           return (
-            <div
+            <TaskTypeCard
               key={taskType.id}
-              className="space-y-3 rounded-[1.5rem] border p-4"
-              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
-            >
-              <div className="flex items-center gap-3">
-                <ColorPickerPopover
-                  color={taskType.color}
-                  onChange={(color) => {
-                    void updateTaskType(workspaceId, taskType.id, { color })
-                      .then(() => setErrorMessage(null))
-                      .catch((error) => {
-                        console.error('Error updating task type color', error);
-                        setErrorMessage('The task type color could not be saved.');
-                      });
-                  }}
-                  title="Select task type color"
-                />
-                <div
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border text-[var(--text-primary)]"
-                  style={{ borderColor: `${taskType.color}55`, background: `${taskType.color}22` }}
-                >
-                  <TaskTypeIcon iconId={taskType.icon} size={18} />
-                </div>
-                <input
-                  value={nameDrafts[taskType.id] ?? taskType.name}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setNameDrafts((current) => ({
-                      ...current,
-                      [taskType.id]: value,
-                    }));
-                  }}
-                  onBlur={() => void commitName(taskType)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      (event.currentTarget as HTMLInputElement).blur();
-                    }
-                  }}
-                  className="min-w-0 flex-1 rounded-2xl border px-4 py-3 text-sm font-semibold text-[var(--text-primary)] outline-none"
-                  style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
-                  placeholder="Task type name"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteTaskType(taskType.id)}
-                  className="shrink-0 rounded-xl p-2 text-[var(--text-secondary)] transition hover:bg-red-500/10 hover:text-red-500"
-                  title="Delete task type"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-[minmax(0,0.55fr)_minmax(0,1fr)]">
-                <div>
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Icon
-                  </label>
-                  <div className="relative z-20">
-                    <DropdownSelect
-                      menuTitle="Task Type Icon"
-                      items={iconOptions}
-                      selectedId={taskType.icon}
-                      onSelect={(icon) => {
-                        void handleSelectIcon(taskType, icon);
-                      }}
-                      searchable
-                      searchPlaceholder="Search icons..."
-                      emptyLabel="No icon"
-                    />
-                  </div>
-                </div>
-
-                <div className="relative z-20">
-                  <label className="mb-2 block text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-                    Default workflow
-                  </label>
-                  <DropdownSelect
-                    menuTitle="Default Workflow"
-                    items={workflowOptions}
-                    selectedId={taskType.default_workflow_id ?? ''}
-                    onSelect={(workflowId) => {
-                      void updateTaskType(workspaceId, taskType.id, {
-                        default_workflow_id: workflowId || null,
-                      })
-                        .then(() => setErrorMessage(null))
-                        .catch((error) => {
-                          console.error('Error updating default workflow', error);
-                          setErrorMessage('The default workflow could not be saved.');
-                        });
-                    }}
-                    emptyLabel="No reusable workflows"
-                  />
-                </div>
-              </div>
-            </div>
+              workspaceId={workspaceId}
+              taskType={taskType}
+              workflowOptions={workflowOptions}
+              iconOptions={iconOptions}
+              updateTaskType={updateTaskType}
+              deleteTaskType={deleteTaskType}
+              setErrorMessage={setErrorMessage}
+            />
           );
         })}
       </div>

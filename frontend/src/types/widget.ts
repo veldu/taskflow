@@ -1,9 +1,13 @@
 // Ruta: /frontend/src/types/widget.ts
 
 import type { WorkflowStateCategory } from './workflow';
+import type { CalendarView, CalendarVisibleLayer } from './temporal';
+import type { EventEntity, InitiativeEntity, TaskTimeEntryEntity } from './temporal';
+import type { TaskTypeEntity } from './taskType';
+import type { WorkflowEntity } from './workflow';
 
 export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
 export type RichTextHtml = string;
 
 export interface WidgetLayout {
@@ -50,11 +54,13 @@ export interface TaskEntity {
   current_state_id: string;
   workflow_id: string;
   task_type_id: string | null;
+  initiative_id: string | null;
   allowed_transition_state_ids: string[];
   title: string;
   // Contract target: rich text HTML, even if some UI flows still need migration in later phases.
   description: RichTextHtml;
   completed: boolean;
+  completed_at: string | null;
   due_date: string | null;
   tags: KanbanTaskTag[];
   estimate_minutes: number | null;
@@ -100,11 +106,12 @@ export interface ChecklistWidgetConfig {
 
 export type TaskCompletionFilter = 'all' | 'open' | 'completed';
 export type TaskDateFilter = 'all' | 'overdue' | 'today' | 'this_week' | 'unscheduled';
-export type TaskSortMode = 'updated_desc' | 'due_date_asc';
+export type TaskSortMode = 'created_desc' | 'due_date_asc';
 
 export interface TaskFilterConfig {
   workflowIds: string[];
   taskTypeIds: string[];
+  initiativeIds: string[];
   stateTypes: WorkflowStateCategory[];
   stateId: string | null;
   tagIds: string[];
@@ -112,19 +119,52 @@ export interface TaskFilterConfig {
   date: TaskDateFilter;
 }
 
+export interface TaskListDisplayConfig {
+  showCompleteButton: boolean;
+  showState: boolean;
+  showWorkflow: boolean;
+  showTaskType: boolean;
+  showDueDate: boolean;
+  showEpic: boolean;
+  showTags: boolean;
+}
+
 export interface TaskListWidgetConfig {
-  version: 4;
+  version: 6;
   filters: TaskFilterConfig;
   sort: TaskSortMode;
+  display: TaskListDisplayConfig;
 }
 
 export interface TrackerWidgetConfig {
   version: 1;
+  focusNote?: string;
+  selectedTaskId?: string | null;
+}
+
+export interface CalendarWidgetConfig {
+  version: 1;
+  view: CalendarView;
+  focusDate: string | null;
+  timelineZoom: number;
+  visibleLayers: CalendarVisibleLayer[];
+  filters: {
+    workflowIds: string[];
+    taskTypeIds: string[];
+    initiativeIds: string[];
+    includeCompletedTasks: boolean;
+  };
+  showWeekends: boolean;
 }
 
 export interface WorkflowBuilderWidgetConfig {
   version: 1;
   selectedWorkflowId: string | null;
+}
+
+export interface EpicWidgetConfig {
+  version: 1;
+  showCompleted: boolean;
 }
 
 export type ClockMode = 'current_time' | 'countdown' | 'stopwatch' | 'pomodoro';
@@ -147,13 +187,59 @@ export interface ClockWidgetConfig {
   pomodoroCompletedCycles: number;
 }
 
+export type WidgetConfig =
+  | NotesWidgetConfig
+  | KanbanWidgetConfig
+  | ChecklistWidgetConfig
+  | TaskListWidgetConfig
+  | TrackerWidgetConfig
+  | CalendarWidgetConfig
+  | WorkflowBuilderWidgetConfig
+  | ClockWidgetConfig
+  | EpicWidgetConfig;
+
+export type WidgetConfigRecord = Record<string, unknown>;
+export type WidgetConfigUpdate = object;
+
 export interface WidgetInstance {
   id: string;
   type: WidgetType | string;
   name: string;
-  config?: any;
-  layout?: WidgetLayout; 
-  
-  // Opcional: si en el futuro quieres saber a qué workspace pertenece
+  config?: WidgetConfigUpdate;
+  layout?: WidgetLayout;
   workspace_id?: string;
+}
+
+export interface AIOperationPatch extends WidgetConfigRecord {
+  task?: KanbanTaskEntity;
+  task_id?: string;
+  initiative?: InitiativeEntity;
+  initiative_id?: string;
+  workflow?: WorkflowEntity;
+  workflow_id?: string;
+  task_type?: TaskTypeEntity;
+  task_type_id?: string;
+  event?: EventEntity;
+  event_id?: string;
+  entry?: TaskTimeEntryEntity;
+  active_time_entry?: TaskTimeEntryEntity | null;
+  type?: string;
+  title?: string;
+  config?: WidgetConfigRecord;
+  layout?: WidgetLayout | Partial<WidgetLayout>;
+  content?: string;
+  target_type?: string;
+}
+
+export interface AIMutation {
+  operation: string;
+  widget_id: string;
+  patch: AIOperationPatch;
+}
+
+export interface AICommandResponse {
+  status: string;
+  mutations?: AIMutation[];
+  error_message?: string;
+  ai_message?: string;
 }

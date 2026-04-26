@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.services import workflow_service
 
 
 class KanbanDomainError(Exception):
@@ -154,6 +155,15 @@ def resolve_task_completed_value(task: Task, workflow: Optional[Dict[str, Any]] 
     return current_state.get("kind") == "done"
 
 
+def sync_task_completed_at(task: Task, was_completed: bool, now: datetime) -> None:
+    if task.completed and not was_completed:
+        task.completed_at = now
+    elif not task.completed and was_completed:
+        task.completed_at = None
+    elif not task.completed:
+        task.completed_at = None
+
+
 async def get_workflow_completion_mode(
     session: AsyncSession,
     workspace_id: str,
@@ -178,7 +188,7 @@ async def get_workflow_completion_mode(
     return "manual"
 
 
-async def sync_task_completed_field(
+async def resolve_task_completed_state(
     session: AsyncSession,
     task: Task,
     *,
@@ -197,7 +207,22 @@ async def sync_task_completed_field(
     if state is None or state.workflow_id != task.workflow_id:
         return task.completed
 
-    task.completed = state.category == "done"
+    return state.category == "done"
+
+
+async def sync_task_completed_field(
+    session: AsyncSession,
+    task: Task,
+    *,
+    workflow: Optional[Dict[str, Any]] = None,
+    completion_mode: Optional[str] = None,
+) -> bool:
+    task.completed = await resolve_task_completed_state(
+        session,
+        task,
+        workflow=workflow,
+        completion_mode=completion_mode,
+    )
     return task.completed
 
 
@@ -215,10 +240,12 @@ async def build_board_config_from_reusable_workflow(
     if not states:
         raise KanbanDomainError("El workflow reutilizable indicado no tiene estados.")
 
+    completion_mode = "workflow_terminal" if any(state.category == "done" for state in states) else "manual"
+
     return {
         "version": 6,
         "workflowId": workflow.id,
-        "completionMode": board_config.get("completionMode", "manual"),
+        "completionMode": completion_mode,
         "taskTypeIds": board_config.get("taskTypeIds", []),
         "columnOrder": [state.id for state in states],
         "columns": {
@@ -248,26 +275,39 @@ async def sync_board_workflow(
     workflow_id = board_config["workflowId"] or str(board.id)
 
     if workflow_id != str(board.id):
+        implicit_workflow = await session.get(Workflow, str(board.id))
         workflow = await session.get(Workflow, workflow_id)
         if workflow is None:
-            raise KanbanDomainError("El workflow reutilizable indicado no existe.")
-        if workflow.workspace_id != board.workspace_id:
-            raise KanbanDomainError("El workflow reutilizable pertenece a otro workspace.")
-
-        synced_config = await build_board_config_from_reusable_workflow(
-            session,
-            workflow,
-            board_config,
-        )
-        if board.config != synced_config:
-            board.config = synced_config
+            board_config["workflowId"] = None
+            board.config = board_config
             session.add(board)
+        else:
+            if workflow.workspace_id != board.workspace_id:
+                raise KanbanDomainError("El workflow reutilizable pertenece a otro workspace.")
 
-        if commit:
-            await session.commit()
-            await session.refresh(board)
+            if implicit_workflow is not None:
+                if await workflow_service.workflow_has_references(session, implicit_workflow.id):
+                    implicit_workflow.updated_at = now = _utcnow()
+                    session.add(implicit_workflow)
+                else:
+                    await workflow_service.delete_workflow_graph(session, implicit_workflow)
 
-        return synced_config
+            synced_config = await build_board_config_from_reusable_workflow(
+                session,
+                workflow,
+                board_config,
+            )
+            if board.config != synced_config:
+                board.config = synced_config
+                session.add(board)
+
+            if commit:
+                await session.commit()
+                await session.refresh(board)
+
+            return synced_config
+
+        workflow_id = str(board.id)
 
     if board_config["workflowId"] is not None:
         board_config["workflowId"] = None
@@ -330,12 +370,25 @@ async def sync_board_workflow(
         (transition.from_state_id, transition.to_state_id): transition
         for transition in transitions_result.scalars().all()
     }
-    desired_pairs = {
-        (from_state_id, to_state_id)
-        for from_state_id in active_state_ids
-        for to_state_id in active_state_ids
-        if from_state_id != to_state_id
-    }
+    new_state_ids = active_state_ids.difference(existing_states.keys())
+    if not existing_transitions:
+        desired_pairs = {
+            (from_state_id, to_state_id)
+            for from_state_id in active_state_ids
+            for to_state_id in active_state_ids
+            if from_state_id != to_state_id
+        }
+    else:
+        desired_pairs = {
+            pair for pair in existing_transitions.keys()
+            if pair[0] in active_state_ids and pair[1] in active_state_ids and pair[0] != pair[1]
+        }
+        for new_state_id in new_state_ids:
+            for target_state_id in active_state_ids:
+                if new_state_id == target_state_id:
+                    continue
+                desired_pairs.add((new_state_id, target_state_id))
+                desired_pairs.add((target_state_id, new_state_id))
 
     for from_state_id, to_state_id in desired_pairs:
         transition = existing_transitions.get((from_state_id, to_state_id))
@@ -352,7 +405,11 @@ async def sync_board_workflow(
         session.add(transition)
 
     for pair, transition in existing_transitions.items():
-        if pair not in desired_pairs:
+        if (
+            pair not in desired_pairs
+            or pair[0] not in active_state_ids
+            or pair[1] not in active_state_ids
+        ):
             await session.delete(transition)
 
     if commit:
@@ -481,8 +538,14 @@ async def list_tasks(session: AsyncSession, board_widget_id: str) -> List[Task]:
     )
 
 
-async def _list_tasks_in_column(session: AsyncSession, workflow_id: str, column_id: str) -> List[Task]:
-    result = await session.execute(
+async def _list_tasks_in_column(
+    session: AsyncSession,
+    workflow_id: str,
+    column_id: str,
+    *,
+    exclude_task_id: Optional[str] = None,
+) -> List[Task]:
+    statement = (
         select(Task)
         .where(
             Task.workflow_id == workflow_id,
@@ -490,11 +553,26 @@ async def _list_tasks_in_column(session: AsyncSession, workflow_id: str, column_
         )
         .order_by(Task.position.asc(), Task.created_at.asc())
     )
+    if exclude_task_id:
+        statement = statement.where(Task.id != exclude_task_id)
+
+    result = await session.execute(statement)
     return list(result.scalars().all())
 
 
-async def compact_positions(session: AsyncSession, workflow_id: str, column_id: str) -> List[Task]:
-    tasks = await _list_tasks_in_column(session, workflow_id, column_id)
+async def compact_positions(
+    session: AsyncSession,
+    workflow_id: str,
+    column_id: str,
+    *,
+    exclude_task_id: Optional[str] = None,
+) -> List[Task]:
+    tasks = await _list_tasks_in_column(
+        session,
+        workflow_id,
+        column_id,
+        exclude_task_id=exclude_task_id,
+    )
     now = _utcnow()
     for index, task in enumerate(tasks):
         next_position = (index + 1) * 1000
@@ -539,11 +617,23 @@ async def _resolve_insert_position(
     workflow_id: str,
     column_id: str,
     target_index: int,
+    *,
+    exclude_task_id: Optional[str] = None,
 ) -> int:
-    tasks = await _list_tasks_in_column(session, workflow_id, column_id)
+    tasks = await _list_tasks_in_column(
+        session,
+        workflow_id,
+        column_id,
+        exclude_task_id=exclude_task_id,
+    )
     new_position = _compute_insert_position(tasks, target_index)
     if _position_collision(tasks, target_index, new_position):
-        tasks = await compact_positions(session, workflow_id, column_id)
+        tasks = await compact_positions(
+            session,
+            workflow_id,
+            column_id,
+            exclude_task_id=exclude_task_id,
+        )
         new_position = _compute_insert_position(tasks, target_index)
     return new_position
 
@@ -557,6 +647,8 @@ async def create_task(
     due_date: Optional[date] = None,
     tags: Optional[List[Dict[str, str]]] = None,
     task_type_id: Optional[str] = None,
+    initiative_id: Optional[str] = None,
+    estimate_minutes: Optional[int] = None,
 ) -> Task:
     board = await get_board_widget(session, board_widget_id)
     board_config = await sync_board_workflow(session, board)
@@ -583,6 +675,13 @@ async def create_task(
             raise KanbanDomainError("El tipo de tarea indicado no está permitido en este board.")
         validated_task_type_id = task_type.id
 
+    validated_initiative_id = initiative_id
+    if validated_initiative_id is not None:
+        initiative = await session.get(Initiative, validated_initiative_id)
+        if initiative is None or initiative.workspace_id != board.workspace_id:
+            raise KanbanDomainError("La initiative indicada no pertenece al workspace.")
+        validated_initiative_id = initiative.id
+
     position = await _resolve_insert_position(
         session=session,
         workflow_id=workflow_id,
@@ -595,10 +694,12 @@ async def create_task(
         workflow_id=workflow_id,
         current_state_id=column_id,
         task_type_id=validated_task_type_id,
+        initiative_id=validated_initiative_id,
         title=clean_title,
         description=description,
         due_date=due_date,
         tags=normalize_tags(tags),
+        estimate_minutes=estimate_minutes,
         position=position,
         created_at=now,
         updated_at=now,
@@ -608,6 +709,8 @@ async def create_task(
         task,
         completion_mode=get_completion_mode_from_config(board_config),
     )
+    if task.completed:
+        task.completed_at = now
     board.updated_at = now
     session.add(task)
     session.add(board)
@@ -629,6 +732,7 @@ async def update_task(
     task_type_id_provided: bool = False,
 ) -> Task:
     task = await get_task(session, task_id)
+    was_completed = task.completed
 
     if title is not None:
         clean_title = title.strip()
@@ -654,6 +758,7 @@ async def update_task(
 
     now = _utcnow()
     await sync_task_completed_field(session, task)
+    sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
     session.add(task)
     await session.commit()
@@ -668,6 +773,7 @@ async def move_task(
     target_index: int,
 ) -> Task:
     task = await get_task(session, task_id)
+    was_completed = task.completed
     workflow_presentation = await get_workflow_presentation(
         session,
         task.workspace_id,
@@ -685,13 +791,15 @@ async def move_task(
         )
         if not can_transition:
             raise KanbanDomainError("La transición solicitada no está permitida en este workflow.")
-    task.current_state_id = target_column_id
-    task.position = await _resolve_insert_position(
+    next_position = await _resolve_insert_position(
         session=session,
         workflow_id=task.workflow_id,
         column_id=target_column_id,
         target_index=target_index,
+        exclude_task_id=task.id,
     )
+    task.current_state_id = target_column_id
+    task.position = next_position
 
     now = _utcnow()
     await sync_task_completed_field(
@@ -700,6 +808,7 @@ async def move_task(
         workflow=workflow_presentation,
         completion_mode=workflow_presentation.get("completion_mode"),
     )
+    sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
     session.add(task)
     await session.commit()

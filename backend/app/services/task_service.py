@@ -4,7 +4,7 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, TaskType, Workflow, WorkflowState
+from app.db.models import Initiative, Task, TaskType, Workflow, WorkflowState
 from app.services import kanban_service
 from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
@@ -37,6 +37,20 @@ async def _get_workflow_for_workspace(
     if not workflow or workflow.workspace_id != workspace_id:
         raise ValueError("El workflow indicado no pertenece al workspace.")
     return workflow
+
+
+async def _get_initiative_for_workspace(
+    session: AsyncSession,
+    workspace_id: str,
+    initiative_id: Optional[str],
+) -> Optional[Initiative]:
+    if initiative_id is None:
+        return None
+
+    initiative = await session.get(Initiative, initiative_id)
+    if not initiative or initiative.workspace_id != workspace_id:
+        raise ValueError("La initiative indicada no pertenece al workspace.")
+    return initiative
 
 
 async def _get_initial_state_for_workflow(
@@ -84,6 +98,22 @@ async def _move_task_to_workflow_initial_state(
     task.position = await _get_next_position_for_state(session, workflow_id, initial_state.id)
 
 
+async def _move_task_to_workflow_state(
+    session: AsyncSession,
+    task: Task,
+    workflow_id: str,
+    state_id: str,
+) -> None:
+    await _get_workflow_for_workspace(session, task.workspace_id, workflow_id)
+    next_state = await session.get(WorkflowState, state_id)
+    if not next_state or next_state.workflow_id != workflow_id:
+        raise ValueError("El estado indicado no pertenece al workflow de destino.")
+
+    task.workflow_id = workflow_id
+    task.current_state_id = next_state.id
+    task.position = await _get_next_position_for_state(session, workflow_id, next_state.id)
+
+
 async def get_task_or_raise(session: AsyncSession, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task:
@@ -110,6 +140,7 @@ async def create_task(
     tags: Optional[list[dict[str, str]]] = None,
     workflow_id: Optional[str] = None,
     task_type_id: Optional[str] = None,
+    initiative_id: Optional[str] = None,
     estimate_minutes: Optional[int] = None,
 ) -> Task:
     clean_title = title.strip()
@@ -117,6 +148,7 @@ async def create_task(
         raise ValueError("El título de la tarea no puede estar vacío.")
 
     task_type = await _get_task_type_for_workspace(session, workspace_id, task_type_id)
+    initiative = await _get_initiative_for_workspace(session, workspace_id, initiative_id)
 
     resolved_workflow_id = workflow_id or (task_type.default_workflow_id if task_type else None)
     if resolved_workflow_id is None:
@@ -133,6 +165,7 @@ async def create_task(
         workflow_id=resolved_workflow_id,
         current_state_id=initial_state.id,
         task_type_id=task_type.id if task_type else None,
+        initiative_id=initiative.id if initiative else None,
         title=clean_title,
         description=description,
         due_date=due_date,
@@ -143,6 +176,8 @@ async def create_task(
         updated_at=now,
     )
     await kanban_service.sync_task_completed_field(session, task)
+    if task.completed:
+        task.completed_at = now
     session.add(task)
     await session.commit()
     await session.refresh(task)
@@ -164,10 +199,13 @@ async def update_task(
     current_state_id: Optional[str] = None,
     task_type_id: Optional[str] = None,
     task_type_id_provided: bool = False,
+    initiative_id: Optional[str] = None,
+    initiative_id_provided: bool = False,
     estimate_minutes: Optional[int] = None,
     tracked_minutes: Optional[int] = None,
 ) -> Task:
     task = await get_task_or_raise(session, task_id)
+    was_completed = task.completed
     workflow_migrated = False
 
     if title is not None:
@@ -196,6 +234,13 @@ async def update_task(
             next_task_type = await _get_task_type_for_workspace(session, task.workspace_id, task_type_id)
             task.task_type_id = next_task_type.id
 
+    if initiative_id_provided:
+        if initiative_id is None:
+            task.initiative_id = None
+        else:
+            initiative = await _get_initiative_for_workspace(session, task.workspace_id, initiative_id)
+            task.initiative_id = initiative.id
+
     target_workflow_id: Optional[str] = None
     if workflow_id_provided:
         if workflow_id is None:
@@ -210,7 +255,10 @@ async def update_task(
         target_workflow_id = next_task_type.default_workflow_id
 
     if target_workflow_id is not None:
-        await _move_task_to_workflow_initial_state(session, task, target_workflow_id)
+        if current_state_id is not None:
+            await _move_task_to_workflow_state(session, task, target_workflow_id, current_state_id)
+        else:
+            await _move_task_to_workflow_initial_state(session, task, target_workflow_id)
         workflow_migrated = True
 
     if estimate_minutes is not None:
@@ -235,7 +283,9 @@ async def update_task(
         task.current_state_id = current_state_id
 
     await kanban_service.sync_task_completed_field(session, task)
-    task.updated_at = _utcnow()
+    now = _utcnow()
+    kanban_service.sync_task_completed_at(task, was_completed, now)
+    task.updated_at = now
     session.add(task)
     await session.commit()
     await session.refresh(task)

@@ -95,11 +95,11 @@ export const HomeView = ({
 
   return (
     <div
-      className="pointer-events-auto min-h-full px-5 pb-8 pt-16 md:px-8 md:pt-20 lg:px-12 lg:pt-24"
+      className="pointer-events-auto box-border h-full overflow-hidden px-5 pb-8 pt-16 md:px-8 md:pt-20 lg:px-12 lg:pt-24"
       style={{ background: 'transparent' }}
     >
       <div
-        className="mx-auto flex min-h-[calc(100vh-6rem)] w-full max-w-[1060px] flex-col"
+        className="mx-auto flex h-full w-full max-w-[1060px] flex-col overflow-hidden"
         style={{ background: 'transparent' }}
       >
         {/* Header Section */}
@@ -133,7 +133,7 @@ export const HomeView = ({
         </header>
 
         {/* Content Section (Stacked Vertically) */}
-        <div className="mt-10 flex flex-col gap-12 lg:mt-12">
+        <div className="mt-10 flex min-h-0 flex-1 flex-col gap-12 overflow-hidden lg:mt-12">
 
           {/* Top Row: Create Workspaces */}
           <section className="flex flex-col gap-4">
@@ -170,7 +170,7 @@ export const HomeView = ({
               </h2>
 
               <div
-                className="flex h-10 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
+                className="flex h-9 w-full md:max-w-[320px] items-center gap-3 rounded-full border px-4 transition-colors focus-within:border-[var(--text-secondary)]"
                 style={{
                   ...homeSurfaceStyles.panel,
                 }}
@@ -185,25 +185,27 @@ export const HomeView = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-4">
-              {orderedWorkspaces.length === 0 ? (
-                <div
-                  className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
-                  style={{
-                    ...homeSurfaceStyles.panel,
-                  }}
-                >
-                  {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
-                </div>
-              ) : (
-                orderedWorkspaces.map((workspace) => (
-                  <WorkspacePill
-                    key={workspace.id}
-                    workspace={workspace}
-                    onOpen={() => onOpenWorkspace(workspace.id)}
-                  />
-                ))
-              )}
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pb-4 pr-1">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {orderedWorkspaces.length === 0 ? (
+                  <div
+                    className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
+                    style={{
+                      ...homeSurfaceStyles.panel,
+                    }}
+                  >
+                    {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
+                  </div>
+                ) : (
+                  orderedWorkspaces.map((workspace) => (
+                    <WorkspacePill
+                      key={workspace.id}
+                      workspace={workspace}
+                      onOpen={() => onOpenWorkspace(workspace.id)}
+                    />
+                  ))
+                )}
+              </div>
             </div>
           </section>
         </div>
@@ -260,19 +262,21 @@ const WorkspacePill = ({
   <button
     type="button"
     onClick={onOpen}
-    className="group flex w-full items-center justify-between gap-3 rounded-[16px] border px-4 py-3.5 text-left transition-all duration-200 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
+    className="group flex w-full items-center justify-between gap-3 rounded-full border px-5 py-2 text-left transition-all duration-200 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]"
     style={{
       ...homeSurfaceStyles.panel,
     }}
   >
-    <span className="truncate text-[14px] font-medium text-[var(--text-primary)]">
+    <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
       {workspace.name}
     </span>
 
     <div className="flex shrink-0 items-center gap-2">
       {workspace.is_pinned && <PillBadge label="Pinned" icon={Pin} />}
-      <PillBadge label={formatWorkspaceModifiedAt(workspace.updated_at)} />
       <ArrowUpRight size={14} className="text-[var(--text-secondary)] opacity-0 transition-opacity group-hover:opacity-100" />
+      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+        {formatWorkspaceModifiedAt(workspace.updated_at)}
+      </span>
     </div>
   </button>
 );

@@ -1,9 +1,8 @@
 import React from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { FacetDropdown } from '../../components/ui/FacetDropdown';
-import { getTaskTypeIconOption } from '../../lib/taskTypeIcons';
-import { getCreateWorkflowSourceLabel } from './taskListUtils';
-import type { CreateDestinationOption, CreateWorkflowContext, TaskTypeOption } from './taskListUtils';
+import { getTaskTypeIconOption } from '../../lib/taskTypeIconOptions';
+import type { CreateDestinationOption, TaskTypeOption } from './taskListUtils';
 
 const FIELD_LABEL_SPACER = 'mb-2 block text-[11px] font-black uppercase tracking-[0.16em] opacity-0 select-none';
 
@@ -11,7 +10,6 @@ interface TaskListQuickCreateProps {
   canCreateTask: boolean;
   createDestinationOptions: CreateDestinationOption[];
   createTitle: string;
-  createWorkflowContext: CreateWorkflowContext | null;
   filteredCreateTaskTypeId: string;
   onCreate: () => Promise<void> | void;
   onCreateTitleChange: (value: string) => void;
@@ -26,7 +24,6 @@ export const TaskListQuickCreate: React.FC<TaskListQuickCreateProps> = ({
   canCreateTask,
   createDestinationOptions,
   createTitle,
-  createWorkflowContext,
   filteredCreateTaskTypeId,
   onCreate,
   onCreateTitleChange,
@@ -54,31 +51,10 @@ export const TaskListQuickCreate: React.FC<TaskListQuickCreateProps> = ({
       className="rounded-[1.35rem] border px-3 py-3"
       style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-2)' }}
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Quick Create
-          </p>
-        </div>
-        {createWorkflowContext ? (
-          <span
-            className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--text-primary)]"
-            style={{
-              borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.35)',
-              background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
-            }}
-          >
-            <Sparkles size={12} />
-            {createWorkflowContext.label}
-            <span className="text-[var(--text-secondary)]">
-              {getCreateWorkflowSourceLabel(createWorkflowContext.source)}
-            </span>
-          </span>
-        ) : (
-          <span className="text-[10px] font-black uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Select a workflow to create
-          </span>
-        )}
+      <div className="mb-2">
+        <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
+          Quick Create
+        </p>
       </div>
 
       <div className="flex flex-col gap-2 lg:flex-row lg:items-end">

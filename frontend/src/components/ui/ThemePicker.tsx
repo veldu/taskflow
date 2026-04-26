@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Saturation, Hue } from '@uiw/react-color';
 import { colord } from 'colord';
-import { useTheme } from '../../context/ThemeContext';
+import { useTheme } from '../../context/theme-context';
 import type { HSVAColor } from '../../types/settings';
 
 interface ThemePickerProps {
@@ -15,32 +16,43 @@ export const ThemePicker = ({
   title = 'Select a theme color',
 }: ThemePickerProps) => {
   const theme = useTheme();
-  const hsva = controlledHsva ?? theme.hsva;
-  const setHsva = onChange ?? theme.setHsva;
+  const [uncontrolledHsva, setUncontrolledHsva] = useState<HSVAColor>(() => theme.getHsva());
+  const hsva = controlledHsva ?? uncontrolledHsva;
+  const previewRgb = colord(hsva).toRgb();
+
+  const setHsva = (nextColor: HSVAColor) => {
+    if (onChange) {
+      onChange(nextColor);
+      return;
+    }
+
+    setUncontrolledHsva(nextColor);
+    theme.setHsva(nextColor);
+  };
 
   return (
-    <div className="flex flex-col gap-3 p-3 w-56 select-none" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="flex justify-between items-center mb-1">
-        <span className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+    <div className="flex w-58 select-none flex-col gap-2.5 p-4" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="mb-0 flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
           {title}
         </span>
-        <div 
-          className="w-3 h-3 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] shadow-sm"
-          style={{ backgroundColor: `rgba(${colord(hsva).toRgb().r}, ${colord(hsva).toRgb().g}, ${colord(hsva).toRgb().b}, 1)` }}
+        <div
+          className="h-4 w-4 rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.3)] shadow-sm"
+          style={{ backgroundColor: `rgba(${previewRgb.r}, ${previewRgb.g}, ${previewRgb.b}, 1)` }}
         />
       </div>
 
-      <div className="relative w-full h-28 rounded-lg overflow-hidden cursor-crosshair border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] shadow-inner">
-        <Saturation 
-          hsva={hsva} 
-          onChange={(newColor) => setHsva({ ...hsva, ...newColor, a: hsva.a })} 
+      <div className="relative h-50 w-full cursor-crosshair overflow-hidden rounded-xl border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)] shadow-inner">
+        <Saturation
+          hsva={hsva}
+          onChange={(newColor) => setHsva({ ...hsva, ...newColor, a: hsva.a })}
         />
       </div>
 
-      <div className="relative w-full h-3 rounded-full overflow-hidden cursor-pointer border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
-        <Hue 
-          hue={hsva.h} 
-          onChange={(newHue) => setHsva({ ...hsva, ...newHue })} 
+      <div className="relative h-4 w-full cursor-pointer overflow-hidden rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.2)]">
+        <Hue
+          hue={hsva.h}
+          onChange={(newHue) => setHsva({ ...hsva, ...newHue })}
         />
       </div>
     </div>
