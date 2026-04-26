@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  onFlushPendingSaves: (handler: () => Promise<void> | void) => {
+  onFlushPendingSaves: (handler) => {
     ipcRenderer.on('flush-pending-saves', async () => {
       try {
         await handler();
