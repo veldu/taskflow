@@ -579,7 +579,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDeleteWorkflow()}
-                  disabled={selectedWorkflow.id === currentBoardWorkflowId || selectedWorkflow.mode === 'implicit'}
+                  disabled={selectedWorkflow.id === currentBoardWorkflowId}
                   className="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Delete workflow"
                 >

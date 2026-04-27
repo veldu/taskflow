@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from pydantic.config import ConfigDict
 
 
-WorkflowMode = Literal["implicit", "reusable"]
+WorkflowMode = Literal["reusable"]
 WorkflowStateCategory = Literal["pending", "active", "done", "cancelled"]
 
 

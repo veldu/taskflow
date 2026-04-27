@@ -78,12 +78,8 @@ const EpicRow: React.FC<EpicRowProps> = ({ epic, onOpen, onDelete }) => {
       tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpen(); }}
     >
-      {/* Line 1: dot + name + delete */}
+      {/* Line 1: name + delete */}
       <div className="flex items-center gap-2.5">
-        <span
-          className="h-2 w-2 shrink-0 rounded-full"
-          style={{ background: color }}
-        />
         <span className="min-w-0 flex-1 truncate text-[14px] font-bold leading-5 text-[var(--text-primary)]">
           {epic.title}
         </span>

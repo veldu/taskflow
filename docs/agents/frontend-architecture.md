@@ -55,7 +55,7 @@ La UI trabaja con:
   [`frontend/src/store/useInitiativeStore.ts`](../../frontend/src/store/useInitiativeStore.ts)
 - Cache/store de tipos de tarea:
   [`frontend/src/store/useTaskTypeStore.ts`](../../frontend/src/store/useTaskTypeStore.ts)
-- Cache/store de workflows reutilizables:
+- Cache/store de workflows:
   [`frontend/src/store/useWorkflowStore.ts`](../../frontend/src/store/useWorkflowStore.ts)
 - Settings de conexión IA respaldados por backend:
   [`frontend/src/store/useAISettingsStore.ts`](../../frontend/src/store/useAISettingsStore.ts)
@@ -124,7 +124,7 @@ La UI trabaja con:
 - Fase 2 ya elimina el cache por board en `useKanbanStore` para render normal.
   Si un kanban necesita tareas, debe derivarlas desde `useTaskStore` + definición visible del workflow.
 - El editor estructurado de workflows ya no debería vivir como solución principal dentro de settings del kanban.
-  La dirección correcta es `workflow_builder` como widget propio que edita workflows reutilizables y task types del workspace.
+  La dirección correcta es `workflow_builder` como widget propio que edita todos los workflows reales del workspace y sus task types.
 - `TaskList` ya puede actuar también como punto de creación global:
   si el usuario elige un `TaskType` con `default_workflow_id`, el workflow inicial de la nueva tarea se resuelve desde ahí sin depender de un board kanban.
 - Al cambiar el `TaskType` de una tarea existente, no resolver la migración de workflow en UI con reglas ad hoc.
@@ -133,9 +133,9 @@ La UI trabaja con:
   Backend recoloca la tarea en el estado inicial del workflow destino y la UI debe reflejar ese resultado sin intentar preservar estados de workflows distintos.
 - La UI no debe reinterpretar por su cuenta cuándo una tarea está completada.
   Backend devuelve `completed` ya reconciliado con el modo del workflow, y los toggles deben respetar que en `workflow_terminal` el check es derivado y read-only.
-- En kanban enlazado a workflow reutilizable, el selector de completion no debe comportarse como setting editable del board.
-  Ese modo se deriva del workflow compartido y la UI del board debe tratarlo como información read-only.
-- En kanban enlazado, `config.columns` y `config.columnOrder` siguen existiendo por compatibilidad/persistencia,
+- En kanban, el selector de completion no debe comportarse como setting editable del board cuando hay workflow enlazado.
+  Ese modo se deriva del workflow y la UI del board debe tratarlo como información read-only.
+- En kanban, `config.columns` y `config.columnOrder` siguen existiendo por compatibilidad/persistencia,
   pero el render debe derivar columnas y completion mode desde el workflow canónico del store cuando esté disponible.
 - Si una vista de tareas necesita nombre/color/estado/completion de una tarea, no confiar ciegamente en `task.workflow` embebido.
   Preferir resolver la definición actual del workflow desde los stores canónicos y usar el snapshot embebido solo como fallback.

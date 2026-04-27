@@ -20,6 +20,7 @@ import { TaskListWidget } from '../TaskListWidget/TaskListWidget';
 import { TaskListWidgetSettings } from '../TaskListWidget/TaskListWidgetSettings';
 import { TrackerWidget } from '../TrackerWidget/TrackerWidget';
 import { WorkflowBuilderWidget } from '../workflows/WorkflowBuilderWidget';
+import { WorkspaceOverlayLayerProvider } from './WorkspaceOverlayScaleContext';
 
 const getWidgetConfigRecord = (config: WidgetInstance['config']): Record<string, unknown> =>
   config && typeof config === 'object' ? { ...config } : {};
@@ -548,21 +549,23 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         ) : null}
       </motion.div>
 
-      <AlertModal
-        isOpen={isDeleteModalOpen}
-        overlayScale={1}
-        onClose={() => setIsDeleteModalOpen(false)}
-        onConfirm={async () => {
-          setIsDeleteModalOpen(false);
-          cancelActivePointerInteractions();
-          await archiveWidget(widget.id);
-        }}
-        title="Delete widget?"
-        description={getWidgetDeleteDescription(widget)}
-        confirmLabel="Delete widget"
-        variant="danger"
-        Icon={Trash2}
-      />
+      <WorkspaceOverlayLayerProvider zIndex={1500}>
+        <AlertModal
+          isOpen={isDeleteModalOpen}
+          overlayScale={1}
+          onClose={() => setIsDeleteModalOpen(false)}
+          onConfirm={async () => {
+            setIsDeleteModalOpen(false);
+            cancelActivePointerInteractions();
+            await archiveWidget(widget.id);
+          }}
+          title="Delete widget?"
+          description={getWidgetDeleteDescription(widget)}
+          confirmLabel="Delete widget"
+          variant="danger"
+          Icon={Trash2}
+        />
+      </WorkspaceOverlayLayerProvider>
     </>
   );
 };

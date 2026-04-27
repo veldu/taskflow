@@ -189,16 +189,16 @@ Guía para tocar el flujo de IA sin romper el contrato actual.
   `ManageTaskScheduleBlockTool` para planificar trabajo de una tarea en el calendario,
   y `ManageTaskTimeTool` para registrar trabajo real ya ejecutado.
   Si el usuario da solo hora de inicio, backend debe aplicar una duración segura por defecto para que el bloque o evento no quede invisible.
-- En `focused_kanban`, `ConfigureKanbanTool` puede cambiar `taskTypeIds` del board y `completionMode` solo en boards simples.
-  Si `config.workflowId` apunta a un workflow reutilizable, los cambios estructurales del flujo (`ManageKanbanColumnTool`,
-  `completionMode`) deben rechazarse con error semántico claro y redirigir al `workflow_builder`.
+- En `focused_kanban`, `ConfigureKanbanTool` puede cambiar `taskTypeIds` del board.
+  Si el kanban está enlazado a un workflow por `config.workflowId`, los cambios estructurales del flujo
+  (`ManageKanbanColumnTool`, `completionMode`) deben rechazarse con error semántico claro y redirigir al `workflow_builder`.
 - En `focused_epic_overview`, `ManageInitiativeTool` concentra el CRUD de épicas y la asignación/desasignación de tareas
   existentes mediante `task_ids_to_link` y `task_ids_to_unlink`.
   Las descripciones pueden salir en Markdown desde IA, pero backend las normaliza a rich text HTML antes de persistir.
 - En `focused_workflow_builder`, las tools vigentes son:
   `ConfigureWorkflowBuilderTool`, `ManageWorkflowTool`, `ManageWorkflowStateTool`,
   `ManageWorkflowTransitionTool` y `ManageTaskTypeTool`.
-  Deben operar sobre workflows reutilizables; los workflows implícitos de simple boards se tratan como read-only aquí.
+  Deben operar sobre cualquier workflow real presente en contexto, incluidos los creados originalmente desde un kanban.
 - En el dominio de tareas, `ManageTaskTool(action="update", completed=true|false)` permite finalizar o reabrir tareas manuales.
   Si el workflow deriva completion desde estados terminales, debe usarse `TransitionTaskTool` hacia un estado/columna `done`.
 - Si una tool no pertenece al contexto actual, la validación Pydantic falla antes de ejecutar handlers.

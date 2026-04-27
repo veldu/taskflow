@@ -61,6 +61,49 @@ def get_simple_tasks_state_id(workspace_id: str, state_suffix: str) -> str:
     return f"{get_simple_tasks_workflow_id(workspace_id)}::{state_suffix}"
 
 
+def get_linked_workflow_id_from_board(widget: Widget) -> Optional[str]:
+    board_config = widget.config if isinstance(widget.config, dict) else {}
+    linked_workflow_id = board_config.get("workflowId")
+    if isinstance(linked_workflow_id, str) and linked_workflow_id.strip():
+        return linked_workflow_id.strip()
+    return None
+
+
+def get_board_workflow_binding(widget_or_config: object) -> str:
+    if isinstance(widget_or_config, Widget):
+        board_config = widget_or_config.config if isinstance(widget_or_config.config, dict) else {}
+    elif isinstance(widget_or_config, dict):
+        board_config = widget_or_config
+    else:
+        board_config = {}
+
+    if board_config.get("workflowBinding") == "shared":
+        return "shared"
+    if board_config.get("workflowBinding") == "local":
+        return "local"
+    linked_workflow_id = board_config.get("workflowId")
+    if isinstance(linked_workflow_id, str) and linked_workflow_id.strip():
+        return "shared"
+    return "local"
+
+
+def get_legacy_board_workflow_id(widget: Widget) -> str:
+    return str(widget.id)
+
+
+def resolve_board_workflow_name(board: Widget, legacy_workflow: Optional[Workflow] = None) -> str:
+    board_name = board.name.strip() if isinstance(board.name, str) else ""
+    if board_name:
+        return board_name
+
+    if legacy_workflow and isinstance(legacy_workflow.name, str):
+        legacy_name = legacy_workflow.name.strip()
+        if legacy_name and legacy_name.lower() not in {"workflow", "kanban"}:
+            return legacy_name
+
+    return "Workflow"
+
+
 async def ensure_simple_tasks_workflow(session: AsyncSession, workspace_id: str) -> Workflow:
     workflow_id = get_simple_tasks_workflow_id(workspace_id)
     workflow = await session.get(Workflow, workflow_id)
@@ -174,48 +217,20 @@ async def list_workflow_transitions(session: AsyncSession, workflow_id: str) -> 
     return list(result.scalars().all())
 
 
-async def is_implicit_workflow(session: AsyncSession, workflow_id: str) -> bool:
-    board = await session.get(Widget, workflow_id)
-    if not board or board.type != "kanban" or board.is_archived:
-        return False
-
-    board_config = board.config if isinstance(board.config, dict) else {}
-    linked_workflow_id = board_config.get("workflowId")
-    return not (isinstance(linked_workflow_id, str) and linked_workflow_id.strip())
-
-
-async def get_implicit_board_widget(session: AsyncSession, workflow_id: str) -> Optional[Widget]:
-    board = await session.get(Widget, workflow_id)
-    if board and board.type == "kanban" and not board.is_archived:
-        board_config = board.config if isinstance(board.config, dict) else {}
-        linked_workflow_id = board_config.get("workflowId")
-        if isinstance(linked_workflow_id, str) and linked_workflow_id.strip():
-            return None
-        return board
-    return None
-
-
-async def ensure_deletable_workflow(session: AsyncSession, workflow: Workflow) -> None:
-    if await is_implicit_workflow(session, workflow.id):
-        raise ValueError("Este workflow pertenece a un simple board activo. Archiva o elimina el board primero.")
-
-
-async def sync_implicit_board_from_workflow(session: AsyncSession, workflow: Workflow) -> None:
-    board = await get_implicit_board_widget(session, workflow.id)
-    if board is None:
-        return
-
-    states = await list_workflow_states(session, workflow.id)
+def build_linked_board_config(
+    workflow: Workflow,
+    states: list[WorkflowState],
+    board: Widget,
+) -> dict:
     board_config = board.config if isinstance(board.config, dict) else {}
     preserved_task_type_ids = board_config.get("taskTypeIds")
     preserved_tag_catalog = board_config.get("tagCatalog")
     completion_mode = "workflow_terminal" if any(state.category == "done" for state in states) else "manual"
 
-    board.name = workflow.name
-    board.updated_at = _utcnow()
-    board.config = {
+    return {
         "version": 6,
-        "workflowId": None,
+        "workflowId": workflow.id,
+        "workflowBinding": get_board_workflow_binding(board),
         "completionMode": completion_mode,
         "taskTypeIds": [
             value for value in preserved_task_type_ids
@@ -233,7 +248,119 @@ async def sync_implicit_board_from_workflow(session: AsyncSession, workflow: Wor
         },
         "tagCatalog": preserved_tag_catalog if isinstance(preserved_tag_catalog, list) else [],
     }
-    session.add(board)
+
+
+async def list_linked_board_widgets(session: AsyncSession, workflow_id: str) -> list[Widget]:
+    workflow = await session.get(Workflow, workflow_id)
+    if workflow is None:
+        return []
+
+    result = await session.execute(
+        select(Widget).where(
+            Widget.workspace_id == workflow.workspace_id,
+            Widget.type == "kanban",
+            Widget.is_archived == False,
+        )
+    )
+    boards: list[Widget] = []
+    for widget in result.scalars().all():
+        if get_linked_workflow_id_from_board(widget) == workflow_id:
+            boards.append(widget)
+    return boards
+
+
+async def sync_linked_boards_from_workflow(session: AsyncSession, workflow: Workflow) -> None:
+    states = await list_workflow_states(session, workflow.id)
+    linked_boards = await list_linked_board_widgets(session, workflow.id)
+
+    for board in linked_boards:
+        next_config = build_linked_board_config(workflow, states, board)
+        if board.config != next_config:
+            board.config = next_config
+            board.updated_at = _utcnow()
+            session.add(board)
+
+
+async def sync_workflow_from_board_config(
+    session: AsyncSession,
+    workflow: Workflow,
+    board_config: dict,
+) -> Workflow:
+    now = _utcnow()
+    workflow.updated_at = now
+    session.add(workflow)
+
+    existing_states = await list_workflow_states(session, workflow.id)
+    existing_states_by_id = {state.id: state for state in existing_states}
+    next_column_ids = [column_id for column_id in board_config["columnOrder"] if column_id in board_config["columns"]]
+    removed_state_ids = [state.id for state in existing_states if state.id not in next_column_ids]
+
+    if removed_state_ids:
+        task_result = await session.execute(
+            select(Task).where(Task.current_state_id.in_(removed_state_ids))
+        )
+        if task_result.scalars().first() is not None:
+            raise ValueError("No se puede borrar una columna que todavía contiene tareas.")
+
+    for position, column_id in enumerate(next_column_ids):
+        column = board_config["columns"][column_id]
+        state = existing_states_by_id.get(column_id)
+        if state is None:
+            state = WorkflowState(
+                id=column_id,
+                workflow_id=workflow.id,
+                name=_clean_name(str(column.get("title", ""))),
+                color=str(column.get("color", "")).strip() or "#94a3b8",
+                position=position,
+                category=str(column.get("kind", "pending")).strip() or "pending",
+                created_at=now,
+                updated_at=now,
+            )
+        else:
+            state.name = _clean_name(str(column.get("title", "")))
+            state.color = str(column.get("color", "")).strip() or "#94a3b8"
+            state.position = position
+            state.category = str(column.get("kind", "pending")).strip() or "pending"
+            state.updated_at = now
+        session.add(state)
+
+    current_transitions = await list_workflow_transitions(session, workflow.id)
+    for transition in current_transitions:
+        if transition.from_state_id in removed_state_ids or transition.to_state_id in removed_state_ids:
+            await session.delete(transition)
+
+    for state_id in removed_state_ids:
+        await session.delete(existing_states_by_id[state_id])
+
+    current_transition_pairs = {
+        (transition.from_state_id, transition.to_state_id): transition
+        for transition in await list_workflow_transitions(session, workflow.id)
+    }
+    next_transition_pairs = {
+        (from_state_id, to_state_id)
+        for from_state_id in next_column_ids
+        for to_state_id in next_column_ids
+        if from_state_id != to_state_id
+    }
+
+    for pair, transition in current_transition_pairs.items():
+        if pair not in next_transition_pairs:
+            await session.delete(transition)
+
+    for from_state_id, to_state_id in next_transition_pairs:
+        if (from_state_id, to_state_id) in current_transition_pairs:
+            continue
+        session.add(
+            WorkflowTransition(
+                workflow_id=workflow.id,
+                from_state_id=from_state_id,
+                to_state_id=to_state_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    return workflow
 
 
 async def workflow_has_references(session: AsyncSession, workflow_id: str) -> bool:
@@ -250,24 +377,8 @@ async def workflow_has_references(session: AsyncSession, workflow_id: str) -> bo
 
 
 async def workflow_is_linked_from_boards(session: AsyncSession, workflow_id: str) -> bool:
-    workflow = await session.get(Workflow, workflow_id)
-    if workflow is None:
-        return False
-
-    result = await session.execute(
-        select(Widget).where(
-            Widget.workspace_id == workflow.workspace_id,
-            Widget.type == "kanban",
-        )
-    )
-    for widget in result.scalars().all():
-        if not isinstance(widget, Widget):
-            continue
-        board_config = widget.config if isinstance(widget.config, dict) else {}
-        linked_workflow_id = board_config.get("workflowId")
-        if isinstance(linked_workflow_id, str) and linked_workflow_id.strip() == workflow_id:
-            return True
-    return False
+    linked_boards = await list_linked_board_widgets(session, workflow_id)
+    return len(linked_boards) > 0
 
 
 async def delete_workflow_graph(session: AsyncSession, workflow: Workflow) -> None:
@@ -280,35 +391,14 @@ async def delete_workflow_graph(session: AsyncSession, workflow: Workflow) -> No
     await session.delete(workflow)
 
 
-async def cleanup_workflow_for_archived_kanban(session: AsyncSession, board: Widget) -> str:
-    if board.type != "kanban":
-        return "not_kanban"
-
-    board_config = board.config if isinstance(board.config, dict) else {}
-    linked_workflow_id = board_config.get("workflowId")
-    if isinstance(linked_workflow_id, str) and linked_workflow_id.strip() and linked_workflow_id.strip() != str(board.id):
-        return "linked_reusable"
-
-    workflow = await session.get(Workflow, str(board.id))
-    if workflow is None:
-        return "missing"
-
-    if await workflow_has_references(session, workflow.id):
-        return "preserved_reusable"
-
-    await delete_workflow_graph(session, workflow)
-    return "deleted"
-
-
 async def serialize_workflow(session: AsyncSession, workflow: Workflow) -> dict:
     states = await list_workflow_states(session, workflow.id)
     transitions = await list_workflow_transitions(session, workflow.id)
-    mode = "implicit" if await is_implicit_workflow(session, workflow.id) else "reusable"
     return {
         "id": workflow.id,
         "workspace_id": workflow.workspace_id,
         "name": workflow.name,
-        "mode": mode,
+        "mode": "reusable",
         "states": states,
         "transitions": transitions,
         "created_at": workflow.created_at,
@@ -322,16 +412,7 @@ async def list_workspace_workflows(session: AsyncSession, workspace_id: str) -> 
         .where(Workflow.workspace_id == workspace_id)
         .order_by(Workflow.updated_at.desc(), Workflow.created_at.desc())
     )
-    workflows = list(result.scalars().all())
-    visible_workflows = []
-
-    for workflow in workflows:
-        source_board = await session.get(Widget, workflow.id)
-        if source_board and source_board.type == "kanban" and source_board.is_archived:
-            continue
-        visible_workflows.append(workflow)
-
-    return visible_workflows
+    return list(result.scalars().all())
 
 
 async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str) -> Workflow:
@@ -385,21 +466,23 @@ async def create_reusable_workflow_from_columns(
     name: str,
     columns: list[dict],
     transition_mode: str = "flexible",
+    workflow_id: Optional[str] = None,
 ) -> Workflow:
     now = _utcnow()
     workflow = Workflow(
+        id=workflow_id or str(uuid.uuid4()),
         workspace_id=workspace_id,
         name=_clean_name(name),
         created_at=now,
         updated_at=now,
     )
     session.add(workflow)
-    await session.flush()
 
     created_states = []
     for position, column in enumerate(columns):
+        state_id = column.get("id") if isinstance(column.get("id"), str) and str(column.get("id")).strip() else str(uuid.uuid4())
         state = WorkflowState(
-            id=str(uuid.uuid4()),
+            id=state_id,
             workflow_id=workflow.id,
             name=_clean_name(str(column.get("title", ""))),
             color=str(column.get("color", "")).strip() or "#94a3b8",
@@ -449,6 +532,93 @@ async def create_reusable_workflow_from_columns(
     return workflow
 
 
+async def migrate_legacy_board_workflow(session: AsyncSession, board: Widget, board_config: dict) -> Workflow:
+    legacy_workflow_id = get_legacy_board_workflow_id(board)
+    legacy_workflow = await session.get(Workflow, legacy_workflow_id)
+    next_workflow_name = resolve_board_workflow_name(board, legacy_workflow)
+    now = _utcnow()
+
+    if legacy_workflow is not None:
+        new_workflow = Workflow(
+            id=str(uuid.uuid4()),
+            workspace_id=board.workspace_id,
+            name=next_workflow_name,
+            created_at=legacy_workflow.created_at,
+            updated_at=now,
+        )
+        session.add(new_workflow)
+
+        legacy_states = await list_workflow_states(session, legacy_workflow.id)
+        legacy_transitions = await list_workflow_transitions(session, legacy_workflow.id)
+
+        if legacy_states:
+            for state in legacy_states:
+                state.workflow_id = new_workflow.id
+                state.updated_at = now
+                session.add(state)
+
+            for transition in legacy_transitions:
+                transition.workflow_id = new_workflow.id
+                transition.updated_at = now
+                session.add(transition)
+        else:
+            for position, column_id in enumerate(board_config["columnOrder"]):
+                column = board_config["columns"][column_id]
+                session.add(
+                    WorkflowState(
+                        id=column_id,
+                        workflow_id=new_workflow.id,
+                        name=_clean_name(str(column.get("title", ""))),
+                        color=str(column.get("color", "")).strip() or "#94a3b8",
+                        position=position,
+                        category=str(column.get("kind", "pending")).strip() or "pending",
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+
+            for from_column_id in board_config["columnOrder"]:
+                for to_column_id in board_config["columnOrder"]:
+                    if from_column_id == to_column_id:
+                        continue
+                    session.add(
+                        WorkflowTransition(
+                            workflow_id=new_workflow.id,
+                            from_state_id=from_column_id,
+                            to_state_id=to_column_id,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+
+        await session.delete(legacy_workflow)
+    else:
+        new_workflow = await create_reusable_workflow_from_columns(
+            session,
+            board.workspace_id,
+            name=next_workflow_name,
+            columns=[board_config["columns"][column_id] for column_id in board_config["columnOrder"]],
+        )
+
+    task_result = await session.execute(
+        select(Task).where(Task.workflow_id == legacy_workflow_id)
+    )
+    for task in task_result.scalars().all():
+        task.workflow_id = new_workflow.id
+        task.updated_at = now
+        session.add(task)
+
+    task_type_result = await session.execute(
+        select(TaskType).where(TaskType.default_workflow_id == legacy_workflow_id)
+    )
+    for task_type in task_type_result.scalars().all():
+        task_type.default_workflow_id = new_workflow.id
+        task_type.updated_at = now
+        session.add(task_type)
+
+    return new_workflow
+
+
 async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Optional[str] = None) -> Workflow:
     workflow = await get_workflow_or_raise(session, workflow_id)
 
@@ -457,7 +627,7 @@ async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Opti
 
     workflow.updated_at = _utcnow()
     session.add(workflow)
-    await sync_implicit_board_from_workflow(session, workflow)
+    await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -505,7 +675,7 @@ async def create_workflow_state(
     await _reindex_states(session, states)
     workflow.updated_at = now
     session.add(workflow)
-    await sync_implicit_board_from_workflow(session, workflow)
+    await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -546,7 +716,7 @@ async def update_workflow_state(
     await _reindex_states(session, states)
     workflow.updated_at = _utcnow()
     session.add(workflow)
-    await sync_implicit_board_from_workflow(session, workflow)
+    await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -587,7 +757,7 @@ async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflo
     await _reindex_states(session, remaining_states)
     workflow.updated_at = _utcnow()
     session.add(workflow)
-    await sync_implicit_board_from_workflow(session, workflow)
+    await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
     await session.refresh(workflow)
     return workflow
@@ -701,7 +871,6 @@ async def delete_workflow_transition(session: AsyncSession, transition_id: str) 
 
 async def delete_workflow(session: AsyncSession, workflow_id: str) -> None:
     workflow = await get_workflow_or_raise(session, workflow_id)
-    await ensure_deletable_workflow(session, workflow)
 
     if await workflow_is_linked_from_boards(session, workflow_id):
         raise ValueError("No se puede borrar un workflow que todavía está enlazado a boards kanban.")

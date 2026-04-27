@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { deleteKanbanTaskRequest } from '../features/KanbanWidget/kanbanApi';
 import { createTaskRequest, fetchWorkspaceTasks, updateTaskRequest } from '../features/tasks/taskApi';
 import { normalizeTaskEntity } from '../features/tasks/taskEntity';
 import { createWorkflowDefinitionsById } from '../features/workflows/workflowDefinition';
@@ -46,6 +47,7 @@ type TaskStore = {
   loadWorkspaceTasks: (workspaceId: string, force?: boolean) => Promise<void>;
   upsertTaskInWorkspace: (workspaceId: string, task: TaskEntity) => void;
   removeTaskFromWorkspace: (workspaceId: string, taskId: string) => void;
+  deleteTask: (workspaceId: string, taskId: string) => Promise<void>;
   createTask: (
     workspaceId: string,
     payload: {
@@ -179,6 +181,28 @@ export const useTaskStore = create<TaskStore>()((set, get) => ({
         [workspaceId]: removeTask(state.tasksByWorkspace[workspaceId] ?? [], taskId),
       },
     }));
+  },
+
+  deleteTask: async (workspaceId, taskId) => {
+    const previousTasks = get().tasksByWorkspace[workspaceId] ?? [];
+    set((state) => ({
+      tasksByWorkspace: {
+        ...state.tasksByWorkspace,
+        [workspaceId]: removeTask(state.tasksByWorkspace[workspaceId] ?? [], taskId),
+      },
+    }));
+    try {
+      await deleteKanbanTaskRequest(taskId);
+    } catch (error) {
+      console.error('Error eliminando tarea', error);
+      set((state) => ({
+        tasksByWorkspace: {
+          ...state.tasksByWorkspace,
+          [workspaceId]: previousTasks,
+        },
+      }));
+      throw error;
+    }
   },
 
   createTask: async (workspaceId, payload) => {

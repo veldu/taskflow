@@ -121,10 +121,6 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
         boards = list(widgets_result.scalars().all())
 
         for board in boards:
-            if board.is_archived:
-                await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
-                continue
-
             board_config = await kanban_service.sync_board_workflow(session, board)
             workflow_id = kanban_service.get_board_workflow_id(board)
 

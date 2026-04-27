@@ -65,41 +65,10 @@ export const TaskDetailsModalHost: React.FC = () => {
     () => createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets),
     [workspaceWidgets, workspaceWorkflows],
   );
-  const modalWorkflows = useMemo<WorkflowEntity[]>(() => {
-    const syntheticBoards = workspaceWidgets
-      .filter((widget): widget is WidgetInstance => widget.type === 'kanban')
-      .filter((board) => !workspaceWorkflows.some((workflow) => workflow.id === board.id))
-      .map((board) => {
-        const workflowDefinition = workflowDefinitionsById.get(board.id);
-        const createdAt = new Date().toISOString();
-        return {
-          id: board.id,
-          workspace_id: activeWorkspaceId ?? '',
-          name: board.name,
-          mode: 'implicit',
-          states: workflowDefinition
-            ? workflowDefinition.columnOrder.map((stateId, index) => {
-              const state = workflowDefinition.columns[stateId];
-              return {
-                id: state.id,
-                workflow_id: board.id,
-                name: state.title,
-                color: state.color,
-                position: index,
-                category: state.kind,
-                created_at: createdAt,
-                updated_at: createdAt,
-              };
-            })
-            : [],
-          transitions: [],
-          created_at: createdAt,
-          updated_at: createdAt,
-        } satisfies WorkflowEntity;
-      });
-
-    return [...workspaceWorkflows, ...syntheticBoards];
-  }, [activeWorkspaceId, workflowDefinitionsById, workspaceWidgets, workspaceWorkflows]);
+  const modalWorkflows = useMemo<WorkflowEntity[]>(
+    () => workspaceWorkflows,
+    [workspaceWorkflows],
+  );
 
   const task = useMemo(
     () => (openedTaskId ? workspaceTasks.find((item) => item.id === openedTaskId) ?? null : null),
@@ -212,7 +181,22 @@ export const TaskDetailsModalHost: React.FC = () => {
     void ensureTrackerBootstrap(activeWorkspaceId);
   }, [activeWorkspaceId, ensureTrackerBootstrap, task, taskCreationDraft]);
 
-  const activeTask = task ?? draftTask;
+  const taskWithLiveWorkflow = useMemo(() => {
+    if (!task) return null;
+    const liveDefinition = workflowDefinitionsById.get(task.workflow_id);
+    if (!liveDefinition) return task;
+    return {
+      ...task,
+      workflow: {
+        id: task.workflow_id,
+        column_order: liveDefinition.columnOrder,
+        columns: liveDefinition.columns,
+        completion_mode: liveDefinition.completionMode,
+      },
+    };
+  }, [task, workflowDefinitionsById]);
+
+  const activeTask = taskWithLiveWorkflow ?? draftTask;
   const isCreating = Boolean(taskCreationDraft && draftTask);
   const preferredInitiativeId = useMemo(() => {
     if (!pendingTaskInitiativeSelection) {

@@ -1,7 +1,9 @@
 import type { WidgetInstance, KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
+import type { WorkflowEntity } from '../../types/workflow';
 import type { WorkflowStateCategory } from '../../types/workflow';
 import { createDefaultTaskFilters } from '../tasks/taskFilterUtils';
 import type { TaskWorkflowSources } from '../workflows/workflowDefinition';
+import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
 import { getResolvedBoardWorkflowId } from '../workflows/workflowDefinition';
 import { getWorkflowStateForTask } from '../tasks/taskWorkflowUtils';
 
@@ -429,3 +431,86 @@ export const getCreateWorkflowSourceLabel = (source: CreateWorkflowResolutionSou
 
 export const getSimpleTasksWorkflowId = (workspaceId: string): string =>
   `${workspaceId}${SIMPLE_TASKS_WORKFLOW_SUFFIX}`;
+
+export const getSimpleTasksStateId = (workspaceId: string, stateSuffix: 'todo' | 'done'): string =>
+  `${getSimpleTasksWorkflowId(workspaceId)}::${stateSuffix}`;
+
+export const buildSimpleTasksWorkflowDefinition = (workspaceId: string): TaskWorkflowDefinition => {
+  const todoStateId = getSimpleTasksStateId(workspaceId, 'todo');
+  const doneStateId = getSimpleTasksStateId(workspaceId, 'done');
+
+  return {
+    columnOrder: [todoStateId, doneStateId],
+    columns: {
+      [todoStateId]: {
+        id: todoStateId,
+        title: 'To Do',
+        color: '#64748b',
+        kind: 'pending',
+      },
+      [doneStateId]: {
+        id: doneStateId,
+        title: 'Done',
+        color: '#22c55e',
+        kind: 'done',
+      },
+    },
+    completionMode: 'workflow_terminal',
+  };
+};
+
+export const buildSimpleTasksWorkflowEntity = (workspaceId: string): WorkflowEntity => {
+  const workflowId = getSimpleTasksWorkflowId(workspaceId);
+  const todoStateId = getSimpleTasksStateId(workspaceId, 'todo');
+  const doneStateId = getSimpleTasksStateId(workspaceId, 'done');
+  const now = new Date().toISOString();
+
+  return {
+    id: workflowId,
+    workspace_id: workspaceId,
+    name: 'Simple Tasks',
+    mode: 'reusable',
+    states: [
+      {
+        id: todoStateId,
+        workflow_id: workflowId,
+        name: 'To Do',
+        color: '#64748b',
+        position: 0,
+        category: 'pending',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: doneStateId,
+        workflow_id: workflowId,
+        name: 'Done',
+        color: '#22c55e',
+        position: 1,
+        category: 'done',
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    transitions: [
+      {
+        id: `${workflowId}::todo->done`,
+        workflow_id: workflowId,
+        from_state_id: todoStateId,
+        to_state_id: doneStateId,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: `${workflowId}::done->todo`,
+        workflow_id: workflowId,
+        from_state_id: doneStateId,
+        to_state_id: todoStateId,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    created_at: now,
+    updated_at: now,
+  };
+};

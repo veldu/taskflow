@@ -22,6 +22,7 @@ export const buildKanbanConfigFromWorkflow = (
 ): KanbanWidgetConfig => ({
   ...baseConfig,
   workflowId: workflow.id,
+  workflowBinding: 'shared',
   columnOrder: workflow.states
     .slice()
     .sort((left, right) => left.position - right.position)

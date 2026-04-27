@@ -173,14 +173,14 @@ def _build_focus_context(
     if focused_widget_type == "workflow_builder":
         dynamic_focus_rules = """
 🎯 TARGET: FOCUS MODE ACTIVE ON A 'WORKFLOW_BUILDER' WIDGET.
-[!] WORKFLOW ARCHITECT LICENSE: You are actively managing reusable workflows and task types.
+[!] WORKFLOW ARCHITECT LICENSE: You are actively managing workflows and task types.
 - Use `ConfigureWorkflowBuilderTool` to change which workflow is selected in the builder.
-- Use `ManageWorkflowTool` to create, rename or delete reusable workflows.
-- Use `ManageWorkflowStateTool` to create, update, reorder or delete states inside the selected reusable workflow.
+- Use `ManageWorkflowTool` to create, rename or delete workflows.
+- Use `ManageWorkflowStateTool` to create, update, reorder or delete states inside the selected workflow.
 - Use `ManageWorkflowTransitionTool` to add, update or remove allowed transitions between states.
 - Use `ManageTaskTypeTool` to create, update or delete task types and assign their default workflow.
 - ALWAYS use the exact workflow/state/transition/task-type IDs from the context below.
-- Treat implicit workflows from simple boards as read-only here. If the user wants to change one, use `RespondTool` to explain that they should edit the simple board or switch to a reusable workflow.
+- Any workflow listed in context is a real workflow entity and can be edited from here, including ones originally created from a kanban.
 """
         widget_json = json.dumps(focused_w.config if isinstance(focused_w.config, dict) else {}, indent=2, ensure_ascii=False)
         domain_section = f"\n{domain_block}" if domain_block else ""

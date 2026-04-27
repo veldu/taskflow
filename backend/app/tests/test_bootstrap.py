@@ -215,7 +215,7 @@ async def test_ensure_task_domain_compatibility_ensures_simple_tasks_for_existin
 
 @pytest.mark.asyncio
 async def test_ensure_task_domain_compatibility_cleans_archived_kanban_workflows(monkeypatch):
-    cleaned_boards = []
+    synced_boards = []
 
     class _FakeScalarResult:
         def __init__(self, items):
@@ -264,13 +264,21 @@ async def test_ensure_task_domain_compatibility_cleans_archived_kanban_workflows
         def __call__(self, *args, **kwargs):
             return _FakeSessionCompat()
 
-    async def fake_cleanup_workflow_for_archived_kanban(session, board):
-        cleaned_boards.append(board.id)
-        return "deleted"
+    async def fake_sync_board_workflow(session, board, commit=False):
+        synced_boards.append((board.id, commit))
+        board.config = {
+            "workflowId": "wf-1",
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"id": "todo", "title": "Todo", "kind": "pending", "color": "#64748b"}},
+            "completionMode": "manual",
+            "taskTypeIds": [],
+            "tagCatalog": [],
+        }
+        return board.config
 
     monkeypatch.setattr(bootstrap, "sessionmaker", lambda *args, **kwargs: _FakeSessionFactory())
-    monkeypatch.setattr(bootstrap.workflow_service, "cleanup_workflow_for_archived_kanban", fake_cleanup_workflow_for_archived_kanban)
+    monkeypatch.setattr(bootstrap.kanban_service, "sync_board_workflow", fake_sync_board_workflow)
 
     await bootstrap.ensure_task_domain_compatibility("db")
 
-    assert cleaned_boards == ["board-1"]
+    assert synced_boards == [("board-1", False)]

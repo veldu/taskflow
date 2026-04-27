@@ -193,22 +193,18 @@ export const TaskTypeManagerPanel: React.FC<TaskTypeManagerPanelProps> = ({
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const reusableWorkflows = useMemo(
-    () => workflows.filter((workflow) => workflow.mode === 'reusable'),
-    [workflows],
-  );
   const workflowOptions = useMemo<DropdownSelectItem[]>(() => ([
     {
       id: '',
       label: 'No workflow',
       description: 'This type does not suggest a workflow.',
     },
-    ...reusableWorkflows.map((workflow) => ({
+    ...workflows.map((workflow) => ({
       id: workflow.id,
       label: workflow.name,
       description: `${workflow.states.length} states`,
     })),
-  ]), [reusableWorkflows]);
+  ]), [workflows]);
   const iconOptions = useMemo<DropdownSelectItem[]>(() => (
     TASK_TYPE_ICON_OPTIONS.map((option) => ({
       id: option.id,

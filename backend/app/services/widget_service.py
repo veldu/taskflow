@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
 from app.services.html_sanitizer import sanitize_rich_text_html
-from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 from app.services import kanban_service
 
@@ -130,10 +129,6 @@ async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any
 
 async def archive_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any]:
     widget = await get_widget_or_raise(session, widget_id)
-    workflow_disposition = None
-    if widget.type == "kanban":
-        workflow_disposition = await workflow_service.cleanup_workflow_for_archived_kanban(session, widget)
-
     widget.is_archived = True
     touch_widget(widget)
     session.add(widget)
@@ -143,5 +138,4 @@ async def archive_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any
         "status": "success",
         "widget_id": widget.id,
         "archived": True,
-        "workflow_disposition": workflow_disposition,
     }

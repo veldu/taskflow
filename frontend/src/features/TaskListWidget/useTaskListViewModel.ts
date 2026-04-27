@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import type { TaskListWidgetConfig, WidgetInstance, KanbanTaskEntity } from '../../types/widget';
+import type { TaskListWidgetConfig, KanbanTaskEntity, KanbanWidgetConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
 import type { InitiativeEntity } from '../../types/temporal';
 import type { WorkflowEntity } from '../../types/workflow';
@@ -26,9 +26,7 @@ import {
   DEFAULT_TASK_FILTERS,
   STATE_TYPE_LABELS,
   countActiveTaskFilters,
-  getBoardWorkflowId,
   getSimpleTasksWorkflowId,
-  isSimpleKanbanBoard,
   normalizeTaskListConfig,
   toggleArrayValue,
 } from './taskListUtils';
@@ -36,7 +34,6 @@ import {
 const EMPTY_TASKS: KanbanTaskEntity[] = [];
 const EMPTY_TASK_TYPES: TaskTypeEntity[] = [];
 const EMPTY_WORKFLOWS: WorkflowEntity[] = [];
-const EMPTY_WIDGETS: WidgetInstance[] = [];
 const EMPTY_INITIATIVES: InitiativeEntity[] = [];
 
 const STATE_TYPE_ORDER: StateTypeOption['id'][] = ['pending', 'active', 'done', 'cancelled'];
@@ -72,13 +69,6 @@ type UseTaskListViewModelParams = {
 export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListViewModelParams) => {
   const taskListConfig = useMemo(() => normalizeTaskListConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const workspaceWidgets = useWorkspaceStore((state) => {
-    if (!activeWorkspaceId) {
-      return EMPTY_WIDGETS;
-    }
-
-    return state.workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? EMPTY_WIDGETS;
-  });
 
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const openTaskCreationDraft = useWorkspaceUIStore((state) => state.openTaskCreationDraft);
@@ -94,10 +84,12 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
   const taskTypesLoading = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const taskTypesLoaded = useTaskTypeStore((state) => activeWorkspaceId ? (state.taskTypesLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
+  const workspaceWidgets = useWorkspaceStore((state) => state.workspaces.find((ws) => ws.id === activeWorkspaceId)?.widgets ?? []);
   const workspaceWorkflows = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsByWorkspace[activeWorkspaceId] ?? EMPTY_WORKFLOWS) : EMPTY_WORKFLOWS);
   const workflowsLoading = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadingByWorkspace[activeWorkspaceId] ?? false) : false);
   const workflowsLoaded = useWorkflowStore((state) => activeWorkspaceId ? (state.workflowsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const updateTask = useTaskStore((state) => state.updateTask);
+  const deleteTaskInStore = useTaskStore((state) => state.deleteTask);
 
   const workspaceTasks = activeWorkspaceId ? (tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS;
 
@@ -129,36 +121,29 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     });
   }, [taskListConfig.filters, updateConfig]);
 
-  const kanbanBoards = useMemo(
-    () => workspaceWidgets.filter((item) => item.type === 'kanban'),
-    [workspaceWidgets],
-  );
-
-  const simpleBoardOptions = useMemo<WorkflowOption[]>(
-    () => kanbanBoards
-      .filter((board) => isSimpleKanbanBoard(board))
-      .map((board) => ({
-        id: board.id,
-        label: board.name,
-      }))
-      .sort((left, right) => left.label.localeCompare(right.label)),
-    [kanbanBoards],
-  );
-
   const workflowOptions = useMemo<WorkflowOption[]>(() => {
-    const boardNameByWorkflowId = new Map<string, string>();
-    kanbanBoards.forEach((board) => {
-      boardNameByWorkflowId.set(getBoardWorkflowId(board), board.name);
-    });
-    const workflowNameById = new Map(workspaceWorkflows.map((workflow) => [workflow.id, workflow.name]));
+    const workflowNameById = new Map(workspaceWorkflows.map((workflow) => [workflow.id, workflow.name] as const));
 
-    return Array.from(new Set(workspaceTasks.map((task) => task.workflow_id)))
+    const simpleKanbanNameById = new Map(
+      workspaceWidgets
+        .filter((widget) => {
+          if (widget.type !== 'kanban') return false;
+          const kanbanConfig = widget.config as KanbanWidgetConfig | undefined;
+          return !kanbanConfig?.workflowId;
+        })
+        .map((widget) => [widget.id, widget.name] as const),
+    );
+
+    return Array.from(new Set([
+      ...workspaceWorkflows.map((workflow) => workflow.id),
+      ...workspaceTasks.map((task) => task.workflow_id),
+    ]))
       .map((workflowId) => ({
         id: workflowId,
-        label: workflowNameById.get(workflowId) ?? boardNameByWorkflowId.get(workflowId) ?? `Workflow ${workflowId.slice(0, 8)}`,
+        label: workflowNameById.get(workflowId) ?? simpleKanbanNameById.get(workflowId) ?? `Workflow ${workflowId.slice(0, 8)}`,
       }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [kanbanBoards, workspaceTasks, workspaceWorkflows]);
+  }, [workspaceTasks, workspaceWidgets, workspaceWorkflows]);
 
   const workflowLabelById = useMemo(
     () => new Map(workflowOptions.map((workflow) => [workflow.id, workflow.label])),
@@ -196,8 +181,8 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     [workspaceInitiatives, workspaceTasks],
   );
   const workflowDefinitionsById = useMemo(
-    () => createWorkflowDefinitionsById(workspaceWorkflows, kanbanBoards),
-    [kanbanBoards, workspaceWorkflows],
+    () => createWorkflowDefinitionsById(workspaceWorkflows, workspaceWidgets),
+    [workspaceWidgets, workspaceWorkflows],
   );
 
   const stateTypeOptions = useMemo<StateTypeOption[]>(
@@ -223,7 +208,6 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     ? workspaceTaskTypes.find((taskType) => taskType.id === filteredCreateTaskTypeId) ?? null
     : null;
   const defaultCreateWorkflowId = defaultCreateTaskType?.default_workflow_id ?? null;
-  const defaultSimpleBoardId = simpleBoardOptions.length === 1 ? simpleBoardOptions[0].id : null;
   const simpleWorkspaceWorkflowId = activeWorkspaceId
     ? getSimpleTasksWorkflowId(activeWorkspaceId)
     : '';
@@ -231,7 +215,6 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
   const createWorkflowId = defaultCreateWorkflowId
     ?? filteredWorkflowId
     ?? focusedWorkflowId
-    ?? defaultSimpleBoardId
     ?? (simpleWorkspaceWorkflowId && workflowDefinitionsById.has(simpleWorkspaceWorkflowId) ? simpleWorkspaceWorkflowId : null);
   const createWorkflowDefinition = createWorkflowId ? workflowDefinitionsById.get(createWorkflowId) ?? null : null;
   const createStateId = createWorkflowDefinition?.columnOrder[0] ?? '';
@@ -516,6 +499,12 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     updateFilters(DEFAULT_TASK_FILTERS);
   };
 
+  const clearAllTaskListFilters = useCallback(() => {
+    updateFilters(DEFAULT_TASK_FILTERS);
+    setTaskSearchQuery('');
+    setTaskFocusFilter(null);
+  }, [setTaskFocusFilter, setTaskSearchQuery, updateFilters]);
+
   const handleToggleTaskComplete = (task: KanbanTaskEntity) => {
     if (!activeWorkspaceId || !canToggleTaskCompletionWithSources(task, { workflowDefinitionsById })) {
       return;
@@ -530,9 +519,13 @@ export const useTaskListViewModel = ({ config, onConfigChange }: UseTaskListView
     activeFilterChips,
     activeWidgetFilterCount,
     canCreateTask: Boolean(activeWorkspaceId && createWorkflowId && createStateId),
+    clearAllTaskListFilters,
     clearWidgetFilters,
     filteredCreateTaskTypeId,
     filteredTasks,
+    deleteTask: activeWorkspaceId
+      ? (taskId: string) => deleteTaskInStore(activeWorkspaceId, taskId)
+      : undefined,
     handleToggleTaskComplete,
     handleOpenCreateTask,
     isWorkspaceDataLoading,

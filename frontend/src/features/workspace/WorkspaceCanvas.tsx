@@ -791,7 +791,7 @@ export const WorkspaceCanvas: React.FC<{
         initial={false}
         className="relative cursor-grab active:cursor-grabbing"
       >
-        <WorkspaceOverlayLayerProvider zIndex={50}>
+        <WorkspaceOverlayLayerProvider zIndex={500}>
           <WorkspaceOverlayScaleProvider value={currentWorkspaceZoom}>
             {children}
           </WorkspaceOverlayScaleProvider>

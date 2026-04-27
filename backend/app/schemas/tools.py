@@ -212,7 +212,7 @@ class ManageKanbanColumnTool(BaseToolCall):
     )
     kind: Optional[Literal["pending", "active", "done", "cancelled"]] = Field(
         default=None,
-        description="Kind opcional para update. Solo editable en boards simples.",
+        description="Kind opcional para update. La estructura del flujo se edita desde Workflow Builder, no desde boards enlazados.",
     )
     color: Optional[str] = Field(
         default=None,
@@ -228,7 +228,7 @@ class ConfigureKanbanTool(BaseToolCall):
     )
     completion_mode: Optional[Literal["manual", "workflow_terminal"]] = Field(
         default=None,
-        description="Modo de completado del board. Solo editable en boards simples; en shared workflows manda el workflow.",
+        description="Modo de completado del board. Si el board está enlazado a un workflow, manda el workflow y este campo no es editable desde kanban.",
     )
     task_type_ids: Optional[List[str]] = Field(
         default=None,
@@ -285,7 +285,7 @@ class ConfigureWorkflowBuilderTool(BaseToolCall):
     )
     selected_workflow_id: Optional[str] = Field(
         default=None,
-        description="Workflow reutilizable seleccionado en el builder. null + clear_selected_workflow=true para limpiar selección.",
+        description="Workflow seleccionado en el builder. null + clear_selected_workflow=true para limpiar selección.",
     )
     clear_selected_workflow: bool = Field(
         default=False,
@@ -319,7 +319,7 @@ class ManageWorkflowStateTool(BaseToolCall):
     action: Literal["create", "update", "delete"]
     workflow_id: Optional[str] = Field(
         default=None,
-        description="Workflow reutilizable objetivo. Si se omite, backend intenta usar el workflow seleccionado en el builder.",
+        description="Workflow objetivo. Si se omite, backend intenta usar el workflow seleccionado en el builder.",
     )
     state_id: Optional[str] = Field(
         default=None,
@@ -353,7 +353,7 @@ class ManageWorkflowTransitionTool(BaseToolCall):
     action: Literal["create", "update", "delete"]
     workflow_id: Optional[str] = Field(
         default=None,
-        description="Workflow reutilizable objetivo. Si se omite, backend intenta usar el workflow seleccionado en el builder.",
+        description="Workflow objetivo. Si se omite, backend intenta usar el workflow seleccionado en el builder.",
     )
     transition_id: Optional[str] = Field(
         default=None,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Check, CheckCircle2, Circle } from 'lucide-react';
+import { CalendarDays, Check, CheckCircle2, Circle, Trash2 } from 'lucide-react';
 import { TaskTypeIcon } from '../../lib/taskTypeIcons';
 import type { KanbanTaskEntity, TaskListDisplayConfig } from '../../types/widget';
 import type { TaskTypeEntity } from '../../types/taskType';
@@ -12,6 +12,7 @@ import { getCompletedDateMeta, getDueDateMeta, getStateColor, getStateLabel } fr
 interface TaskListRowProps {
   display: TaskListDisplayConfig;
   initiative: InitiativeEntity | null;
+  onDeleteTask: (task: KanbanTaskEntity) => void;
   onOpenTaskDetails: (taskId: string) => void;
   onSetTaskFocusFilter: (filter: WorkspaceTaskFocusFilter) => void;
   onToggleTaskComplete: (task: KanbanTaskEntity) => void;
@@ -24,6 +25,7 @@ interface TaskListRowProps {
 export const TaskListRow: React.FC<TaskListRowProps> = ({
   display,
   initiative,
+  onDeleteTask,
   onOpenTaskDetails,
   onSetTaskFocusFilter,
   onToggleTaskComplete,
@@ -49,7 +51,7 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
 
   return (
     <div
-      className="rounded-[1.45rem] border px-4 py-3.5 transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(255,255,255,0.05)]"
+      className="group rounded-[1.45rem] border px-4 py-3.5 transition hover:border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32)] hover:bg-[rgba(255,255,255,0.05)]"
       style={{
         borderColor: 'var(--surface-border)',
         background: 'var(--surface-1)',
@@ -91,8 +93,21 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                   </h3>
                 </button>
 
-                {(display.showWorkflow || display.showState) ? (
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteTask(task);
+                    }}
+                    className="opacity-0 group-hover:opacity-100 rounded-lg p-1 text-[var(--text-secondary)] transition-opacity hover:bg-red-500/10 hover:text-red-500"
+                    title="Delete task"
+                    aria-label="Delete task"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+
+                  {(display.showWorkflow || display.showState) ? (<>
                     {display.showWorkflow ? (
                       <button
                         type="button"
@@ -131,8 +146,8 @@ export const TaskListRow: React.FC<TaskListRowProps> = ({
                         {stateLabel}
                       </button>
                     ) : null}
-                  </div>
-                ) : null}
+                  </>) : null}
+                </div>
               </div>
 
               {hasBottomRow ? (

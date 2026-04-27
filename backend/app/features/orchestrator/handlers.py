@@ -172,15 +172,14 @@ def _coerce_checklist_items(raw_items: Any) -> List[Dict[str, Any]]:
     return items
 
 
-def _is_reusable_workflow_board(kanban_config: Dict[str, Any]) -> bool:
-    workflow_id = kanban_config.get("workflowId")
-    return isinstance(workflow_id, str) and bool(workflow_id.strip())
+def _is_shared_workflow_board(kanban_config: Dict[str, Any]) -> bool:
+    return kanban_config.get("workflowBinding") == "shared"
 
 
-def _ensure_simple_board_for_structure_changes(kanban_config: Dict[str, Any]) -> None:
-    if _is_reusable_workflow_board(kanban_config):
+def _ensure_board_structure_editable(kanban_config: Dict[str, Any]) -> None:
+    if _is_shared_workflow_board(kanban_config):
         raise SemanticValidationError(
-            "Este kanban usa un workflow reutilizable cerrado. Puedes mover y crear tareas aquí, "
+            "Este kanban está enlazado a un workflow. Puedes mover y crear tareas aquí, "
             "pero la estructura del flujo se edita desde Workflow Builder, no desde el board."
         )
 
@@ -731,7 +730,7 @@ async def handle_kanban_column(
         "kanban",
     )
     kanban_config = kanban_service.normalize_board_config(widget.config)
-    _ensure_simple_board_for_structure_changes(kanban_config)
+    _ensure_board_structure_editable(kanban_config)
     columns = kanban_config["columns"]
     column_order = kanban_config["columnOrder"]
 
@@ -804,7 +803,7 @@ async def handle_kanban_config(
     kanban_config = kanban_service.normalize_board_config(widget.config)
 
     if tool.completion_mode is not None:
-        _ensure_simple_board_for_structure_changes(kanban_config)
+        _ensure_board_structure_editable(kanban_config)
         kanban_config["completionMode"] = tool.completion_mode
     if tool.task_type_ids is not None:
         kanban_config["taskTypeIds"] = tool.task_type_ids
@@ -873,12 +872,8 @@ async def _resolve_builder_target_workflow_id(
         return selected_workflow_id.strip()
 
     workflows = await workflow_service.list_workspace_workflows(context.session, context.workspace_id)
-    reusable_workflows = []
-    for workflow in workflows:
-        if not await workflow_service.is_implicit_workflow(context.session, workflow.id):
-            reusable_workflows.append(workflow)
-    if len(reusable_workflows) == 1:
-        return reusable_workflows[0].id
+    if len(workflows) == 1:
+        return workflows[0].id
 
     raise SemanticValidationError(
         "Hace falta indicar qué workflow del Workflow Builder quieres modificar."
@@ -892,11 +887,6 @@ async def _ensure_reusable_workflow_target(
     workflow = await workflow_service.get_workflow_or_raise(context.session, workflow_id)
     if workflow.workspace_id != context.workspace_id:
         raise SemanticValidationError("El workflow indicado no pertenece al workspace actual.")
-    if await workflow_service.is_implicit_workflow(context.session, workflow.id):
-        raise SemanticValidationError(
-            "Ese workflow es implícito de un simple board y aquí debe tratarse como read-only. "
-            "Edita el board simple o trabaja con un workflow reutilizable."
-        )
     return workflow
 
 

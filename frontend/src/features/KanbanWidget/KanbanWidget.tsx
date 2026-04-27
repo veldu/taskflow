@@ -53,6 +53,8 @@ const getReusableWorkflowCompletionMode = (
 ): KanbanWidgetConfig['completionMode'] =>
   workflow?.states.some((state) => state.category === 'done') ? 'workflow_terminal' : 'manual';
 
+const isSharedWorkflowBoard = (config: KanbanWidgetConfig): boolean => config.workflowBinding === 'shared';
+
 const hasSameLinkedWorkflowProjection = (
   currentConfig: KanbanWidgetConfig,
   nextConfig: KanbanWidgetConfig,
@@ -93,33 +95,6 @@ const hasSameLinkedWorkflowProjection = (
   }
 
   return true;
-};
-
-const cloneBoardColumnsForSimpleMode = (
-  columns: KanbanWidgetConfig['columns'],
-  columnOrder: string[],
-): Pick<KanbanWidgetConfig, 'columns' | 'columnOrder'> => {
-  const nextColumnOrder: string[] = [];
-  const nextColumns: KanbanWidgetConfig['columns'] = {};
-
-  columnOrder.forEach((columnId) => {
-    const column = columns[columnId];
-    if (!column) {
-      return;
-    }
-
-    const nextColumnId = crypto.randomUUID();
-    nextColumnOrder.push(nextColumnId);
-    nextColumns[nextColumnId] = {
-      ...column,
-      id: nextColumnId,
-    };
-  });
-
-  return {
-    columns: nextColumns,
-    columnOrder: nextColumnOrder,
-  };
 };
 
 type KanbanTaskInteractionState = KanbanTaskDragState & {
@@ -205,17 +180,18 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     () => getResolvedBoardWorkflowId(widgetId, boardConfig),
     [boardConfig, widgetId],
   );
-  const reusableWorkflows = useMemo(
-    () => workspaceWorkflows.filter((workflow) => workflow.mode === 'reusable'),
+  const availableWorkflows = useMemo(
+    () => workspaceWorkflows,
     [workspaceWorkflows],
   );
-  const isReusableWorkflowLinked = Boolean(boardConfig.workflowId);
-  const selectedReusableWorkflow = useMemo(
-    () => (boardConfig.workflowId ? reusableWorkflows.find((workflow) => workflow.id === boardConfig.workflowId) ?? null : null),
-    [boardConfig.workflowId, reusableWorkflows],
+  const selectedWorkflow = useMemo(
+    () => (boardConfig.workflowId ? availableWorkflows.find((workflow) => workflow.id === boardConfig.workflowId) ?? null : null),
+    [availableWorkflows, boardConfig.workflowId],
   );
-  const effectiveCompletionMode = isReusableWorkflowLinked
-    ? getReusableWorkflowCompletionMode(selectedReusableWorkflow)
+  const isWorkflowLinked = Boolean(boardConfig.workflowId);
+  const isSharedWorkflow = isSharedWorkflowBoard(boardConfig);
+  const effectiveCompletionMode = selectedWorkflow
+    ? getReusableWorkflowCompletionMode(selectedWorkflow)
     : (boardConfig.completionMode ?? 'manual');
   const selectedBoardTaskTypeIds = useMemo(
     () => boardConfig.taskTypeIds.filter((taskTypeId) => workspaceTaskTypes.some((taskType) => taskType.id === taskTypeId)),
@@ -230,17 +206,12 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     [boardWorkflowId, selectedBoardTaskTypeIds, workspaceTasks],
   );
   const workflowSourceItems = useMemo<DropdownSelectItem[]>(() => ([
-    {
-      id: '',
-      label: 'Simple board',
-      description: 'Edit columns freely in this board without linking a reusable workflow.',
-    },
-    ...reusableWorkflows.map((workflow) => ({
+    ...availableWorkflows.map((workflow) => ({
       id: workflow.id,
       label: workflow.name,
       description: `${workflow.states.length} states`,
     })),
-  ]), [reusableWorkflows]);
+  ]), [availableWorkflows]);
   const boardTaskTypes = useMemo(
     () => selectedBoardTaskTypeIds
       .map((taskTypeId) => taskTypesById[taskTypeId])
@@ -259,7 +230,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     ),
   );
   const defaultBoardTaskTypeId = selectedBoardTaskTypeIds[0] ?? null;
-  const workflowBuilderTargetId = boardConfig.workflowId ?? reusableWorkflows[0]?.id ?? null;
+  const workflowBuilderTargetId = boardConfig.workflowId ?? availableWorkflows[0]?.id ?? null;
 
   const commitConfig = useCallback((updater: (prevConfig: KanbanWidgetConfig) => KanbanWidgetConfig) => {
     const prevConfig = boardConfigRef.current;
@@ -302,17 +273,17 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   }, [kanbanTasks, taskDragState]);
 
   useEffect(() => {
-    if (!selectedReusableWorkflow) {
+    if (!selectedWorkflow || !isSharedWorkflow) {
       return;
     }
 
-    const syncedConfig = buildKanbanConfigFromWorkflow(selectedReusableWorkflow, boardConfigRef.current);
+    const syncedConfig = buildKanbanConfigFromWorkflow(selectedWorkflow, boardConfigRef.current);
     if (hasSameLinkedWorkflowProjection(boardConfigRef.current, syncedConfig)) {
       return;
     }
 
     commitConfig(() => syncedConfig);
-  }, [commitConfig, selectedReusableWorkflow]);
+  }, [commitConfig, isSharedWorkflow, selectedWorkflow]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -345,7 +316,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   }, [boardConfig.tagCatalog, commitConfig, kanbanTasks]);
 
   const handleCreateColumn = () => {
-    if (isReusableWorkflowLinked) {
+    if (isSharedWorkflow) {
       return;
     }
 
@@ -369,7 +340,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   };
 
   const handleRenameColumn = (columnId: string, title: string) => {
-    if (isReusableWorkflowLinked) {
+    if (isSharedWorkflow) {
       return;
     }
 
@@ -393,7 +364,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   };
 
   const handleDeleteColumn = (columnId: string) => {
-    if (isReusableWorkflowLinked) {
+    if (isSharedWorkflow) {
       return;
     }
 
@@ -425,7 +396,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
   };
 
   const handleUpdateColumnColor = (columnId: string, color: string) => {
-    if (isReusableWorkflowLinked) {
+    if (isSharedWorkflow) {
       return;
     }
 
@@ -460,8 +431,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     () => getBoardWorkflowDefinition(widgetId, {
       ...boardConfig,
       completionMode: effectiveCompletionMode ?? 'manual',
-    }, selectedReusableWorkflow),
-    [boardConfig, effectiveCompletionMode, selectedReusableWorkflow, widgetId],
+    }, selectedWorkflow),
+    [boardConfig, effectiveCompletionMode, selectedWorkflow, widgetId],
   );
   const orderedColumns = useMemo(
     () => getOrderedKanbanColumns({
@@ -516,32 +487,22 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
 
   const handleChangeWorkflowSource = (workflowId: string | null) => {
     if (!workflowId) {
-      commitConfig((prevConfig) => {
-        const detachedColumns = cloneBoardColumnsForSimpleMode(
-          taskWorkflowDefinition.columns,
-          taskWorkflowDefinition.columnOrder,
-        );
-
-        return {
-          ...prevConfig,
-          ...detachedColumns,
-          workflowId: null,
-          completionMode: 'manual',
-        };
-      });
       return;
     }
 
-    const selectedWorkflow = reusableWorkflows.find((workflow) => workflow.id === workflowId);
+    const selectedWorkflow = availableWorkflows.find((workflow) => workflow.id === workflowId);
     if (!selectedWorkflow) {
       return;
     }
 
-    commitConfig((prevConfig) => buildKanbanConfigFromWorkflow(selectedWorkflow, prevConfig));
+    commitConfig((prevConfig) => ({
+      ...buildKanbanConfigFromWorkflow(selectedWorkflow, prevConfig),
+      workflowBinding: 'shared',
+    }));
   };
 
   const handleOpenWorkflowBuilder = async () => {
-    const preferredWorkflowId = boardConfig.workflowId ?? boardWorkflowId ?? reusableWorkflows[0]?.id ?? null;
+    const preferredWorkflowId = boardConfig.workflowId ?? boardWorkflowId ?? availableWorkflows[0]?.id ?? null;
     let targetWidgetId = workflowBuilderWidget?.id ?? null;
 
     if (!targetWidgetId) {
@@ -1177,7 +1138,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     cardWidth: number;
     cardHeight: number;
   }) => {
-    if (isReusableWorkflowLinked || taskDragStateRef.current || columnDragStateRef.current) {
+    if (isSharedWorkflow || taskDragStateRef.current || columnDragStateRef.current) {
       return;
     }
 
@@ -1212,7 +1173,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
     columnDragStateRef.current = nextDragState;
     setColumnDragState(nextDragState);
     setColumnDragGhostStyle(computeColumnDragGhostStyle(nextDragState));
-  }, [clearFeedbackPill, computeColumnDragGhostStyle, isReusableWorkflowLinked, orderedColumns, workspaceScale]);
+  }, [clearFeedbackPill, computeColumnDragGhostStyle, isSharedWorkflow, orderedColumns, workspaceScale]);
 
   const activeColumnDragPointerId = columnDragState?.pointerId ?? null;
 
@@ -1316,6 +1277,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
             items={workflowSourceItems}
             selectedId={boardConfig.workflowId ?? ''}
             onSelect={handleChangeWorkflowSource}
+            overlayZIndex={1700}
           />
         </div>
         <div
@@ -1327,9 +1289,9 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
           </p>
           <div className="mt-3 space-y-3">
             <p>
-              {isReusableWorkflowLinked
-                ? 'Shared workflow mode links this board to a reusable workflow. Columns are read-only here and stay synced with that workflow.'
-                : 'Simple board mode keeps this board independent. You can create, rename, reorder and edit columns freely here.'}
+              {isSharedWorkflow
+                ? 'This board is linked to a shared workflow. Columns are read-only here and stay synced with that workflow.'
+                : 'This board owns its workflow locally. You can edit columns directly from the board.'}
             </p>
             <p>
               {boardTaskTypes.length > 0
@@ -1337,11 +1299,11 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
                 : 'No task type filter is applied, so this board shows all tasks from its current workflow.'}
             </p>
             <p>
-              {isReusableWorkflowLinked
+              {isSharedWorkflow
                 ? effectiveCompletionMode === 'workflow_terminal'
-                  ? 'In this shared workflow, task completion is automatic when a task reaches a Done column.'
-                  : 'This shared workflow does not have a Done column yet, so task completion remains manual.'
-                : 'In simple board mode, task completion is always manual.'}
+                  ? 'In this workflow, task completion is automatic when a task reaches a Done column.'
+                  : 'This workflow does not have a Done column yet, so task completion remains manual.'
+                : 'This board controls its own workflow, so column changes here also update the underlying workflow entity.'}
             </p>
           </div>
         </div>
@@ -1393,7 +1355,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
                 Workflow editor
               </p>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Edit reusable workflows and task types in the dedicated widget instead of from the board.
+                Shared workflows and task types are best edited in the dedicated widget. Local boards can still be edited directly here.
               </p>
             </div>
             <button
@@ -1408,8 +1370,8 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
           {workflowBuilderTargetId ? (
             <p className="mt-3 text-sm text-[var(--text-secondary)]">
               {boardConfig.workflowId
-                ? 'The button opens the shared workflow editor focused on this board workflow.'
-                : 'The button opens the shared workflow editor so you can create or choose reusable workflows for this workspace.'}
+                ? 'The button opens the workflow editor focused on this board workflow.'
+                : 'The button opens the workflow editor so you can create or choose workflows for this workspace.'}
             </p>
           ) : null}
         </div>
@@ -1423,12 +1385,12 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
         <span
           className="rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-[0.12em]"
           style={{
-            borderColor: isReusableWorkflowLinked ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)' : 'rgba(255,255,255,0.14)',
-            background: isReusableWorkflowLinked ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'rgba(255,255,255,0.04)',
+            borderColor: isWorkflowLinked ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)' : 'rgba(255,255,255,0.14)',
+            background: isWorkflowLinked ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)' : 'rgba(255,255,255,0.04)',
             color: 'var(--text-primary)',
           }}
         >
-          {isReusableWorkflowLinked ? (selectedReusableWorkflow?.name ?? 'Shared workflow') : 'Simple board'}
+          {selectedWorkflow?.name ?? 'Workflow'}
         </span>
         {boardTaskTypes.map((taskType) => (
           <span
@@ -1460,7 +1422,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
           onCreateTask={handleCreateTask}
           onMovePointerDown={handleTaskMovePointerDown}
           onUpdateTask={handleUpdateTask}
-          canEditColumns={!isReusableWorkflowLinked}
+          canEditColumns={!isSharedWorkflow}
           onToggleTaskComplete={handleToggleTaskComplete}
           isTaskCompleted={(task) => isTaskCompletedForDefinition(task, taskWorkflowDefinition)}
           canToggleTaskComplete={() => canToggleTaskCompletionForDefinition(taskWorkflowDefinition)}

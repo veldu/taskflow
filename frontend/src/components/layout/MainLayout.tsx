@@ -201,8 +201,15 @@ export const MainLayout = () => {
     const remainingWorkspaces = workspaces.filter((workspace) => workspace.id !== workspaceId);
     const nextWorkspaceId = remainingWorkspaces[0]?.id ?? null;
     const isDeletingActiveWorkspace = activeWorkspaceId === workspaceId;
+    const isDeletingLastWorkspace = remainingWorkspaces.length === 0;
 
     setWorkspaceToDelete(null);
+
+    if (isDeletingActiveWorkspace && isDeletingLastWorkspace) {
+      setHomeSourceWorkspaceId(null);
+      setAppView('home');
+    }
+
     await deleteWorkspace(workspaceId);
 
     if (homeSourceWorkspaceId === workspaceId) {

@@ -74,6 +74,7 @@ export interface TaskEntity {
 export type KanbanTaskEntity = TaskEntity;
 
 export type KanbanCompletionMode = 'manual' | 'workflow_terminal';
+export type KanbanWorkflowBinding = 'local' | 'shared';
 
 export interface KanbanColumn {
   id: string;
@@ -85,6 +86,7 @@ export interface KanbanColumn {
 export interface KanbanWidgetConfig {
   version: 6;
   workflowId?: string | null;
+  workflowBinding?: KanbanWorkflowBinding;
   completionMode?: KanbanCompletionMode;
   taskTypeIds: string[];
   columnOrder: string[];

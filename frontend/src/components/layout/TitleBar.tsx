@@ -9,10 +9,13 @@ import { ActiveTimeTrackingPill } from "./ActiveTimeTrackingPill";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useWidgetStore } from "../../store/useWidgetStore";
+import { useTaskStore } from "../../store/useTaskStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { getPresetIdForColor } from "../../lib/appearance";
 import { useTheme } from "../../context/theme-context";
 import { WIDGET_CATALOG } from "../../lib/widgetCatalog";
+import { getResolvedBoardWorkflowId } from "../../features/workflows/workflowDefinition";
+import { normalizeKanbanConfig } from "../../features/KanbanWidget/kanbanUtils";
 import {
   clampWorkspaceZoom,
   DEFAULT_WORKSPACE_ZOOM,
@@ -21,12 +24,16 @@ import {
   WORKSPACE_ZOOM_STEP,
 } from "../../features/workspace/workspaceZoom";
 import type { AppSettings } from "../../types/settings";
-import type { WidgetInstance } from "../../types/widget";
+import type { TaskEntity, WidgetInstance } from "../../types/widget";
 
-type SearchableWidgetResult = {
-  widget: WidgetInstance;
-  typeLabel: string;
+type SearchableResult = {
+  id: string;
+  kind: "widget" | "task";
+  primaryLabel: string;
+  secondaryLabel: string;
   score: number;
+  widget?: WidgetInstance;
+  task?: TaskEntity;
 };
 
 const normalizeSearchValue = (value: string) =>
@@ -48,7 +55,7 @@ const formatWidgetTypeLabel = (widget: WidgetInstance) => {
     .join(" ");
 };
 
-const scoreWidgetMatch = (widget: WidgetInstance, query: string): SearchableWidgetResult | null => {
+const scoreWidgetMatch = (widget: WidgetInstance, query: string): SearchableResult | null => {
   const normalizedQuery = normalizeSearchValue(query);
   if (!normalizedQuery) {
     return null;
@@ -85,7 +92,82 @@ const scoreWidgetMatch = (widget: WidgetInstance, query: string): SearchableWidg
     return null;
   }
 
-  return { widget, typeLabel, score };
+  return {
+    id: widget.id,
+    kind: "widget",
+    primaryLabel: widget.name,
+    secondaryLabel: typeLabel,
+    score,
+    widget,
+  };
+};
+
+const scoreTaskMatch = (task: TaskEntity, query: string): SearchableResult | null => {
+  const normalizedQuery = normalizeSearchValue(query);
+  if (!normalizedQuery) {
+    return null;
+  }
+
+  const normalizedTitle = normalizeSearchValue(task.title);
+  if (!normalizedTitle) {
+    return null;
+  }
+
+  let score = 0;
+
+  if (normalizedTitle.startsWith(normalizedQuery)) {
+    score += 140;
+  } else if (normalizedTitle.includes(normalizedQuery)) {
+    score += 95;
+  }
+
+  for (const token of normalizedQuery.split(/\s+/).filter(Boolean)) {
+    if (normalizedTitle.includes(token)) {
+      score += 20;
+    }
+  }
+
+  if (score <= 0) {
+    return null;
+  }
+
+  return {
+    id: task.id,
+    kind: "task",
+    primaryLabel: task.title,
+    secondaryLabel: "Task",
+    score,
+    task,
+  };
+};
+
+const findTaskNavigationWidget = (
+  task: TaskEntity,
+  widgets: WidgetInstance[],
+): WidgetInstance | null => {
+  const directBoardWidget = widgets.find((widget) => widget.id === task.board_widget_id && widget.type === "kanban");
+  if (directBoardWidget) {
+    return directBoardWidget;
+  }
+
+  const workflowKanban = widgets.find((widget) => {
+    if (widget.type !== "kanban") {
+      return false;
+    }
+
+    const boardConfig = normalizeKanbanConfig(widget.config);
+    return getResolvedBoardWorkflowId(widget.id, boardConfig) === task.workflow_id;
+  });
+  if (workflowKanban) {
+    return workflowKanban;
+  }
+
+  const visibleTaskList = widgets.find((widget) => widget.type === "task_list" && !widget.layout?.minimized);
+  if (visibleTaskList) {
+    return visibleTaskList;
+  }
+
+  return widgets.find((widget) => widget.type === "task_list") ?? null;
 };
 
 interface TitleBarProps {
@@ -123,9 +205,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const widgetSearchContainerRef = useRef<HTMLDivElement | null>(null);
   const widgetSearchInputRef = useRef<HTMLInputElement | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const activeWorkspace = useWorkspaceStore((state) => (
-    state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId) ?? null
-  ));
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const activeWorkspace = useMemo(
+    () => workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null,
+    [activeWorkspaceId, workspaces],
+  );
   const workspaceZoom = useWorkspaceUIStore((state) => (
     activeWorkspaceId
       ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
@@ -133,10 +217,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   ));
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
+  const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
+  const setTaskSearchQuery = useWorkspaceUIStore((state) => state.setTaskSearchQuery);
   const requestWorkspaceZoom = useWorkspaceUIStore((state) => state.requestWorkspaceZoom);
   const requestWorkspaceOverview = useWorkspaceUIStore((state) => state.requestWorkspaceOverview);
   const restoreMinimizedWidget = useWidgetStore((state) => state.restoreMinimizedWidget);
   const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
+  const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
+  const workspaceTasks = useMemo(
+    () => (activeWorkspaceId ? tasksByWorkspace[activeWorkspaceId] ?? [] : []),
+    [activeWorkspaceId, tasksByWorkspace],
+  );
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
   const { setHsva } = useTheme();
@@ -146,32 +237,40 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
   const hasSearchQuery = normalizeSearchValue(widgetSearchQuery).length > 0;
 
-  const widgetSearchResults = useMemo(() => {
+  const searchResults = useMemo(() => {
     const widgets = activeWorkspace?.widgets ?? [];
-
-    return widgets
+    const widgetResults = widgets
       .map((widget) => scoreWidgetMatch(widget, widgetSearchQuery))
-      .filter((result): result is SearchableWidgetResult => result !== null)
+      .filter((result): result is SearchableResult => result !== null);
+    const taskResults = workspaceTasks
+      .map((task) => scoreTaskMatch(task, widgetSearchQuery))
+      .filter((result): result is SearchableResult => result !== null);
+
+    return [...widgetResults, ...taskResults]
       .sort((left, right) => {
         if (right.score !== left.score) {
           return right.score - left.score;
         }
 
-        const leftMinimized = left.widget.layout?.minimized ? 1 : 0;
-        const rightMinimized = right.widget.layout?.minimized ? 1 : 0;
+        const leftMinimized = left.widget?.layout?.minimized ? 1 : 0;
+        const rightMinimized = right.widget?.layout?.minimized ? 1 : 0;
         if (leftMinimized !== rightMinimized) {
           return leftMinimized - rightMinimized;
         }
 
-        return left.widget.name.localeCompare(right.widget.name);
+        if (left.kind !== right.kind) {
+          return left.kind === "widget" ? -1 : 1;
+        }
+
+        return left.primaryLabel.localeCompare(right.primaryLabel);
       })
       .slice(0, 8);
-  }, [activeWorkspace?.widgets, widgetSearchQuery]);
+  }, [activeWorkspace?.widgets, widgetSearchQuery, workspaceTasks]);
 
   const showWidgetSearchResults = isWidgetSearchOpen && hasSearchQuery;
-  const effectiveHighlightedSearchIndex = widgetSearchResults.length === 0
+  const effectiveHighlightedSearchIndex = searchResults.length === 0
     ? 0
-    : Math.min(highlightedSearchIndex, widgetSearchResults.length - 1);
+    : Math.min(highlightedSearchIndex, searchResults.length - 1);
 
   const persistThemeColor = (themeColor: typeof settings.appearance.themeColor) => {
     const currentSettings = useSettingsStore.getState().settings;
@@ -283,20 +382,43 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     setWidgetSearchQuery("");
   };
 
+  const openSearchedTask = async (task: TaskEntity) => {
+    const navigationWidget = findTaskNavigationWidget(task, activeWorkspace?.widgets ?? []);
+
+    if (navigationWidget) {
+      if (navigationWidget.layout?.minimized) {
+        await restoreMinimizedWidget(navigationWidget.id);
+      } else {
+        setFocusedWidgetId(navigationWidget.id);
+        await bringWidgetToFront(navigationWidget.id);
+      }
+
+      if (navigationWidget.type === "task_list") {
+        setTaskSearchQuery(task.title);
+      }
+
+      setViewportTargetWidgetId(navigationWidget.id);
+    }
+
+    openTaskDetails(task.id);
+    setIsWidgetSearchOpen(false);
+    setWidgetSearchQuery("");
+  };
+
   const handleWidgetSearchKeyDown = async (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      if (widgetSearchResults.length > 0) {
-        setHighlightedSearchIndex((currentIndex) => (currentIndex + 1) % widgetSearchResults.length);
+      if (searchResults.length > 0) {
+        setHighlightedSearchIndex((currentIndex) => (currentIndex + 1) % searchResults.length);
       }
       return;
     }
 
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (widgetSearchResults.length > 0) {
+      if (searchResults.length > 0) {
         setHighlightedSearchIndex((currentIndex) => (
-          currentIndex === 0 ? widgetSearchResults.length - 1 : currentIndex - 1
+          currentIndex === 0 ? searchResults.length - 1 : currentIndex - 1
         ));
       }
       return;
@@ -304,9 +426,15 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
     if (event.key === "Enter") {
       event.preventDefault();
-      const selectedResult = widgetSearchResults[effectiveHighlightedSearchIndex] ?? widgetSearchResults[0];
+      const selectedResult = searchResults[effectiveHighlightedSearchIndex] ?? searchResults[0];
       if (selectedResult) {
-        await focusSearchedWidget(selectedResult.widget);
+        if (selectedResult.kind === "widget" && selectedResult.widget) {
+          await focusSearchedWidget(selectedResult.widget);
+        }
+
+        if (selectedResult.kind === "task" && selectedResult.task) {
+          await openSearchedTask(selectedResult.task);
+        }
       }
     }
   };
@@ -431,15 +559,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       background: "var(--surface-1)",
                     }}
                   >
-                    {widgetSearchResults.length > 0 ? (
+                    {searchResults.length > 0 ? (
                       <div className="py-1.5">
-                        {widgetSearchResults.map((result, index) => (
+                        {searchResults.map((result, index) => (
                           <button
-                            key={result.widget.id}
+                            key={result.id}
                             type="button"
                             onMouseEnter={() => setHighlightedSearchIndex(index)}
                             onClick={() => {
-                              void focusSearchedWidget(result.widget);
+                              if (result.kind === "widget" && result.widget) {
+                                void focusSearchedWidget(result.widget);
+                              }
+
+                              if (result.kind === "task" && result.task) {
+                                void openSearchedTask(result.task);
+                              }
                             }}
                             className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors ${
                               effectiveHighlightedSearchIndex === index
@@ -448,17 +582,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                             }`}
                           >
                             <span className="min-w-0 truncate text-[13px] font-medium text-[var(--text-primary)]">
-                              {result.widget.name}
+                              {result.primaryLabel}
                             </span>
                             <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                              {result.typeLabel}
+                              {result.secondaryLabel}
                             </span>
                           </button>
                         ))}
                       </div>
                     ) : (
                       <div className="px-3 py-3 text-[12px] text-[var(--text-secondary)]">
-                        No widgets found.
+                        No widgets/tasks found.
                       </div>
                     )}
                   </motion.div>

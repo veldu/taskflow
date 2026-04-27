@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import type { TaskListWidgetConfig } from '../../types/widget';
+import { Trash2 } from 'lucide-react';
+import type { KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
+import { AlertModal } from '../../components/ui/AlertModal';
+import { TaskListActiveChips } from './TaskListActiveChips';
 import { TaskListFilterPanel } from './TaskListFilterPanel';
 import { TaskListRow } from './TaskListRow';
 import { TaskListToolbar } from './TaskListToolbar';
@@ -12,11 +15,15 @@ interface TaskListWidgetProps {
 
 export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfigChange }) => {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const [taskToDelete, setTaskToDelete] = useState<KanbanTaskEntity | null>(null);
   const {
     activeWorkspaceId,
+    activeFilterChips,
     activeWidgetFilterCount,
     canCreateTask,
+    clearAllTaskListFilters,
     clearWidgetFilters,
+    deleteTask,
     exactStateOptions,
     filteredTasks,
     handleOpenCreateTask,
@@ -101,6 +108,11 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
         taskSearchQuery={taskSearchQuery}
       />
 
+      <TaskListActiveChips
+        chips={activeFilterChips}
+        onClearAll={clearAllTaskListFilters}
+      />
+
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
         <div className="space-y-2">
         {filteredTasks.length === 0 ? (
@@ -115,6 +127,7 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
             <TaskListRow
               key={task.id}
               display={taskListConfig.display}
+              onDeleteTask={setTaskToDelete}
               onOpenTaskDetails={openTaskDetails}
               onSetTaskFocusFilter={setTaskFocusFilter}
               onToggleTaskComplete={handleToggleTaskComplete}
@@ -128,6 +141,22 @@ export const TaskListWidget: React.FC<TaskListWidgetProps> = ({ config, onConfig
         )}
         </div>
       </div>
+
+      <AlertModal
+        isOpen={taskToDelete !== null}
+        overlayScale={1}
+        onClose={() => setTaskToDelete(null)}
+        onConfirm={async () => {
+          if (!taskToDelete || !deleteTask) return;
+          setTaskToDelete(null);
+          await deleteTask(taskToDelete.id);
+        }}
+        title="Delete task?"
+        description={taskToDelete ? `"${taskToDelete.title}" will be permanently deleted.` : ''}
+        confirmLabel="Delete task"
+        variant="danger"
+        Icon={Trash2}
+      />
     </div>
   );
 };

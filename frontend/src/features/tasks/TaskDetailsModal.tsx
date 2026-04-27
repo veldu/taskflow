@@ -185,7 +185,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
     () => availableWorkflows.map((workflow) => ({
       id: workflow.id,
       label: workflow.name,
-      description: `${workflow.mode === 'implicit' ? 'Kanban workflow' : 'Reusable workflow'} · ${workflow.states.length} states`,
+      description: `Workflow · ${workflow.states.length} states`,
     })),
     [availableWorkflows],
   );

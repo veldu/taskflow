@@ -52,10 +52,10 @@ Entidades relevantes hoy:
 
 Nota práctica de workflows:
 
-- Siguen coexistiendo workflows implícitos de boards kanban y workflows reutilizables explícitos.
-- Los implícitos se sincronizan desde `kanban_service.sync_board_workflow(...)`.
-- El CRUD dedicado de workflows debe tratar esos implícitos como read-only para no desalinear board config y persistencia relacional.
-- Los workflows reutilizables nuevos nacen ya con estados base para que puedan editarse o conectarse después sin quedar vacíos.
+- El modelo canónico actual es único: `Workflow` siempre es una entidad persistida independiente.
+- Un widget `kanban` es solo una vista enlazada a un workflow mediante `Widget.config.workflowId`.
+- `kanban_service.sync_board_workflow(...)` normaliza boards legacy y mantiene `config.columns` / `config.columnOrder` como espejo local derivado del workflow enlazado.
+- Los workflows nuevos nacen ya con estados base para que puedan editarse o conectarse después sin quedar vacíos.
 - `TaskType` ya existe como entidad propia con `default_workflow_id`.
 - `Task.due_date` se mantiene en DB/API por compatibilidad, pero en producto significa `deadline` puro.
   No ocupa slot horario en el calendario.
@@ -67,28 +67,26 @@ Nota práctica de workflows:
   Puede solaparse con otros bloques y con eventos.
 - `Event` representa un evento del calendario que no se completa.
 - `Initiative` es el dominio estratégico 1:N sobre tareas; en UI puede etiquetarse como `Epic`.
-- Un board kanban puede seguir siendo local/implícito o apuntar a un workflow reutilizable explícito, y además filtrar la vista por `config.taskTypeIds`.
+- Un board kanban siempre apunta a un workflow real y además puede filtrar la vista por `config.taskTypeIds`.
 - Ojo con esa diferencia: el workflow define estados/transiciones; el board define también el subconjunto visible de tareas.
 - La creación global de tareas ya puede resolverse fuera del kanban.
   Si llega `workflow_id`, manda ese valor; si no, backend puede derivarlo desde `TaskType.default_workflow_id`.
   Si tampoco hay tipo con workflow por defecto, backend garantiza un workflow reutilizable de sistema `Simple Tasks` por workspace y usa ese fallback.
-- Los boards kanban simples siguen teniendo workflow implícito propio (`board.id`).
-  `TaskList` puede crear tareas ahí explícitamente, pero el fallback global para usuarios sin kanban visible no depende de un widget concreto sino de `Simple Tasks`.
+- `TaskList` puede crear tareas contra cualquier workflow real del workspace.
+  El fallback global para usuarios sin destino explícito sigue siendo `Simple Tasks`.
 - El borrado de un workspace debe limpiar explícitamente todo su dominio (`tasks`, `task types`, `events`, `initiatives`,
   `time entries`, `schedule blocks`, `widgets`, `chat history`, `legacy kanban tasks`, `workflows` y sus `states/transitions`,
   además de `workspace_creation_sessions` ligadas a ese workspace).
   No confiar en cascadas implícitas de SQLite para esto.
-- Al archivar un kanban simple, no dejar workflows implícitos huérfanos:
-  si nadie los referencia (`Task.workflow_id` / `TaskType.default_workflow_id`), se eliminan junto al board;
-  si todavía hay referencias, se conservan como workflow reutilizable desacoplado para no romper tareas existentes.
-- Si el kanban archivado estaba enlazado a un workflow reutilizable (`config.workflowId`), archivar el board no debe borrar ese workflow.
+- Al archivar o borrar un kanban, se elimina solo la vista/widget.
+  El workflow enlazado no debe borrarse como side effect.
 - Al editar una tarea existente, backend también es quien decide si un cambio de `TaskType` debe migrar la tarea:
   si el nuevo tipo trae `default_workflow_id` distinto del workflow actual, la tarea se recoloca en el estado inicial del nuevo workflow.
 - La regla de `completed` también debe salir de backend:
   en workflows `manual`, persiste el booleano editable; en workflows `workflow_terminal`, backend lo sincroniza desde la categoría del estado actual (`done` o no).
-- En workflows reutilizables/compartidos, el `completion_mode` no debe depender de qué kanban los consuma.
+- El `completion_mode` no debe depender de qué kanban consuma el workflow.
   Debe derivarse del propio workflow: si existe algún estado `done`, el workflow se trata como `workflow_terminal`; si no, cae en `manual`.
-- Las operaciones de tarea sobre workflows reutilizables no deben depender de resolver un widget kanban concreto por `task.workflow_id`; en shared workflows la tarea vive en el workflow, no en un único board.
+- Las operaciones de tarea no deben depender de resolver un widget kanban concreto por `task.workflow_id`; la tarea vive en el workflow, no en un único board.
 - Compatibilidad Python real del backend: hoy corre con Python 3.9 del `venv`. No usar anotaciones PEP 604 como `str | None` en módulos importados por FastAPI/Uvicorn, porque ya ha roto varios chats con el error:
   `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`
 

@@ -58,16 +58,37 @@ class _FakeSession:
         return None
 
     async def execute(self, statement):
-        return self.execute_results.pop(0)
+        if self.execute_results:
+            return self.execute_results.pop(0)
+        statement_sql = str(statement).lower()
+        if "workflowstate" in statement_sql:
+            return _FakeExecuteResult(items=list(self.states.values()))
+        if "workflowtransition" in statement_sql:
+            return _FakeExecuteResult(items=list(self.transitions.values()))
+        if "tasktype" in statement_sql:
+            return _FakeExecuteResult(items=list(self.task_types.values()))
+        if " from task " in statement_sql or "from task" in statement_sql:
+            return _FakeExecuteResult(items=list(self.tasks.values()))
+        if " from widget " in statement_sql or "from widget" in statement_sql:
+            return _FakeExecuteResult(items=list(self.widgets.values()))
+        if " from workflow " in statement_sql or "from workflow" in statement_sql:
+            return _FakeExecuteResult(items=list(self.workflows.values()))
+        return _FakeExecuteResult(items=[])
 
     def add(self, instance):
         self.added.append(instance)
         if isinstance(instance, Workflow):
             self.workflows[instance.id] = instance
+        if isinstance(instance, Widget):
+            self.widgets[instance.id] = instance
         if isinstance(instance, WorkflowState):
             self.states[instance.id] = instance
         if isinstance(instance, WorkflowTransition):
             self.transitions[instance.id] = instance
+        if isinstance(instance, Task):
+            self.tasks[instance.id] = instance
+        if isinstance(instance, TaskType):
+            self.task_types[instance.id] = instance
 
     async def delete(self, instance):
         self.deleted.append(instance)
@@ -165,42 +186,78 @@ async def test_create_reusable_workflow_from_columns_supports_strict_transitions
 
 
 @pytest.mark.asyncio
-async def test_update_workflow_syncs_implicit_board_name():
-    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
-    board = Widget(id="board-1", workspace_id="ws-1", type="kanban", name="Board")
-    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
-    session = _FakeSession(
-        workflows={"board-1": workflow},
-        widgets={"board-1": board},
-        states={"todo": todo},
-        execute_results=[_FakeExecuteResult(items=[todo])],
-    )
-
-    await workflow_service.update_workflow(session, "board-1", name="Renamed")
-
-    assert workflow.name == "Renamed"
-    assert board.name == "Renamed"
-    assert board.config["completionMode"] == "manual"
-
-
-@pytest.mark.asyncio
-async def test_is_implicit_workflow_returns_false_when_board_links_reusable_workflow():
+async def test_sync_linked_boards_from_workflow_updates_board_config():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Release Flow")
+    todo = WorkflowState(id="todo", workflow_id="wf-1", name="Todo", color="#64748b", position=0, category="pending")
+    done = WorkflowState(id="done", workflow_id="wf-1", name="Done", color="#22c55e", position=1, category="done")
     board = Widget(
         id="board-1",
         workspace_id="ws-1",
         type="kanban",
         name="Board",
         config={
-            "workflowId": "wf-closed",
+            "workflowId": "wf-1",
+            "completionMode": "manual",
+            "columnOrder": ["legacy"],
+            "columns": {"legacy": {"id": "legacy", "title": "Legacy", "kind": "pending", "color": "#94a3b8"}},
+            "taskTypeIds": ["type-1"],
+            "tagCatalog": [{"id": "tag-1", "label": "Urgente", "color": "#ef4444"}],
+        },
+    )
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        widgets={"board-1": board},
+        states={"todo": todo, "done": done},
+    )
+
+    await workflow_service.sync_linked_boards_from_workflow(session, workflow)
+
+    assert board.config["workflowId"] == "wf-1"
+    assert board.config["completionMode"] == "workflow_terminal"
+    assert board.config["columnOrder"] == ["todo", "done"]
+    assert board.config["columns"]["done"]["kind"] == "done"
+    assert board.config["taskTypeIds"] == ["type-1"]
+    assert board.config["tagCatalog"] == [{"id": "tag-1", "label": "Urgente", "color": "#ef4444"}]
+
+
+@pytest.mark.asyncio
+async def test_list_linked_board_widgets_returns_only_matching_active_boards():
+    workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Release Flow")
+    board = Widget(
+        id="board-1",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Board",
+        config={
+            "workflowId": "wf-1",
             "columnOrder": ["todo"],
             "columns": {"todo": {"id": "todo", "title": "Todo"}},
         },
     )
-    session = _FakeSession(widgets={"board-1": board})
+    archived_board = Widget(
+        id="board-2",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Archived",
+        is_archived=True,
+        config={"workflowId": "wf-1", "columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+    )
+    other_board = Widget(
+        id="board-3",
+        workspace_id="ws-1",
+        type="kanban",
+        name="Other",
+        config={"workflowId": "wf-2", "columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+    )
+    session = _FakeSession(
+        workflows={"wf-1": workflow},
+        widgets={"board-1": board, "board-2": archived_board, "board-3": other_board},
+        execute_results=[_FakeExecuteResult(items=[board, other_board])],
+    )
 
-    result = await workflow_service.is_implicit_workflow(session, "board-1")
+    result = await workflow_service.list_linked_board_widgets(session, "wf-1")
 
-    assert result is False
+    assert [widget.id for widget in result] == ["board-1"]
 
 
 @pytest.mark.asyncio
@@ -326,92 +383,57 @@ async def test_delete_workflow_rejects_when_boards_still_link_to_it():
 
 
 @pytest.mark.asyncio
-async def test_cleanup_workflow_for_archived_kanban_deletes_unused_implicit_workflow():
-    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
+async def test_migrate_legacy_board_workflow_repoints_tasks_and_task_types():
+    legacy_workflow = Workflow(id="board-1", workspace_id="ws-1", name="Kanban")
     board = Widget(
         id="board-1",
         workspace_id="ws-1",
         type="kanban",
-        name="Board",
-        is_archived=True,
-        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
+        name="Engineering Board",
+        config={
+            "columnOrder": ["todo"],
+            "columns": {"todo": {"id": "todo", "title": "Todo", "color": "#64748b", "kind": "pending"}},
+        },
     )
     todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0)
-    transition = WorkflowTransition(id="tr-1", workflow_id="board-1", from_state_id="todo", to_state_id="doing")
+    task = Task(id="task-1", workspace_id="ws-1", workflow_id="board-1", current_state_id="todo")
+    task_type = TaskType(id="type-1", workspace_id="ws-1", name="Feature", default_workflow_id="board-1")
     session = _FakeSession(
-        workflows={"board-1": workflow},
+        workflows={"board-1": legacy_workflow},
         widgets={"board-1": board},
         states={"todo": todo},
-        transitions={"tr-1": transition},
+        tasks={"task-1": task},
+        task_types={"type-1": task_type},
         execute_results=[
-            _FakeExecuteResult(items=[]),
-            _FakeExecuteResult(items=[]),
-            _FakeExecuteResult(items=[transition]),
             _FakeExecuteResult(items=[todo]),
+            _FakeExecuteResult(items=[]),
+            _FakeExecuteResult(items=[task]),
+            _FakeExecuteResult(items=[task_type]),
         ],
     )
 
-    disposition = await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
+    migrated = await workflow_service.migrate_legacy_board_workflow(session, board, board.config)
 
-    assert disposition == "deleted"
-    assert session.deleted == [transition, todo, workflow]
-
-
-@pytest.mark.asyncio
-async def test_sync_implicit_board_from_workflow_derives_terminal_completion_from_done_states():
-    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
-    board = Widget(
-        id="board-1",
-        workspace_id="ws-1",
-        type="kanban",
-        name="Board",
-        config={
-            "completionMode": "manual",
-            "columnOrder": ["todo", "done"],
-            "columns": {
-                "todo": {"id": "todo", "title": "Todo", "kind": "pending"},
-                "done": {"id": "done", "title": "Done", "kind": "pending"},
-            },
-        },
-    )
-    todo = WorkflowState(id="todo", workflow_id="board-1", name="Todo", position=0, category="pending")
-    done = WorkflowState(id="done", workflow_id="board-1", name="Done", position=1, category="done")
-    session = _FakeSession(
-        workflows={"board-1": workflow},
-        widgets={"board-1": board},
-        states={"todo": todo, "done": done},
-        execute_results=[_FakeExecuteResult(items=[todo, done])],
-    )
-
-    await workflow_service.sync_implicit_board_from_workflow(session, workflow)
-
-    assert board.config["completionMode"] == "workflow_terminal"
-    assert board.config["columns"]["done"]["kind"] == "done"
+    assert migrated.id != "board-1"
+    assert migrated.name == "Engineering Board"
+    assert task.workflow_id == migrated.id
+    assert task_type.default_workflow_id == migrated.id
+    assert todo.workflow_id == migrated.id
+    assert legacy_workflow in session.deleted
 
 
 @pytest.mark.asyncio
-async def test_cleanup_workflow_for_archived_kanban_preserves_referenced_implicit_workflow():
-    workflow = Workflow(id="board-1", workspace_id="ws-1", name="Board Workflow")
-    board = Widget(
-        id="board-1",
-        workspace_id="ws-1",
-        type="kanban",
-        name="Board",
-        is_archived=True,
-        config={"columnOrder": ["todo"], "columns": {"todo": {"id": "todo", "title": "Todo"}}},
-    )
-    task = Task(id="task-1", workspace_id="ws-1", workflow_id="board-1", current_state_id="todo")
+async def test_list_workspace_workflows_returns_all_persisted_workflows():
+    archived_board_workflow = Workflow(id="board-1", workspace_id="ws-1", name="Former Board Flow")
+    reusable_workflow = Workflow(id="wf-1", workspace_id="ws-1", name="Reusable")
     session = _FakeSession(
-        workflows={"board-1": workflow},
-        widgets={"board-1": board},
-        tasks={"task-1": task},
-        execute_results=[_FakeExecuteResult(items=[task])],
+        workflows={"board-1": archived_board_workflow, "wf-1": reusable_workflow},
+        execute_results=[_FakeExecuteResult(items=[archived_board_workflow, reusable_workflow])],
     )
 
-    disposition = await workflow_service.cleanup_workflow_for_archived_kanban(session, board)
+    workflows = await workflow_service.list_workspace_workflows(session, "ws-1")
 
-    assert disposition == "preserved_reusable"
-    assert session.deleted == []
+    assert [workflow.id for workflow in workflows] == ["board-1", "wf-1"]
 
 
 @pytest.mark.asyncio

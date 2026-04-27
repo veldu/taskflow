@@ -778,7 +778,7 @@ async def test_execute_tool_handles_kanban_column_create_at_requested_position(m
 
 
 @pytest.mark.asyncio
-async def test_execute_tool_blocks_kanban_column_changes_for_reusable_workflow_board():
+async def test_execute_tool_blocks_kanban_column_changes_for_workflow_linked_board():
     session = _FakeSession()
     widget = Widget(
         id="board-1",
@@ -807,7 +807,7 @@ async def test_execute_tool_blocks_kanban_column_changes_for_reusable_workflow_b
     with pytest.raises(SemanticValidationError) as exc:
         await execute_tool(tool, context)
 
-    assert "workflow reutilizable cerrado" in str(exc.value)
+    assert "enlazado a un workflow" in str(exc.value)
     assert "Workflow Builder" in str(exc.value)
 
 
@@ -1176,9 +1176,6 @@ async def test_execute_tool_handles_workflow_state_create(monkeypatch: pytest.Mo
         workflow.name = "Release Flow"
         return workflow
 
-    async def _fake_is_implicit(_session, _workflow_id):
-        return False
-
     async def _fake_create_state(_session, workflow_id, *, state_id, name, color, position, category):
         assert workflow_id == "wf-1"
         assert state_id is None
@@ -1192,7 +1189,6 @@ async def test_execute_tool_handles_workflow_state_create(monkeypatch: pytest.Mo
 
     monkeypatch.setattr("app.features.orchestrator.handlers.workflow_service.list_workspace_workflows", _fake_list_workflows)
     monkeypatch.setattr("app.features.orchestrator.handlers.workflow_service.get_workflow_or_raise", _fake_get_workflow_or_raise)
-    monkeypatch.setattr("app.features.orchestrator.handlers.workflow_service.is_implicit_workflow", _fake_is_implicit)
     monkeypatch.setattr("app.features.orchestrator.handlers.workflow_service.create_workflow_state", _fake_create_state)
     monkeypatch.setattr("app.features.orchestrator.handlers.workflow_service.serialize_workflow", _fake_serialize_workflow)
 

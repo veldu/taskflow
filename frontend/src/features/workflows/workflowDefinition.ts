@@ -1,6 +1,5 @@
-import type { WidgetInstance, KanbanTaskEntity, KanbanWidgetConfig, TaskWorkflow } from '../../types/widget';
+import type { KanbanTaskEntity, KanbanWidgetConfig, TaskWorkflow } from '../../types/widget';
 import type { WorkflowEntity } from '../../types/workflow';
-import { normalizeKanbanConfig } from '../KanbanWidget/kanbanUtils';
 
 export interface TaskWorkflowDefinition {
   columns: TaskWorkflow['columns'];
@@ -13,9 +12,9 @@ export interface TaskWorkflowSources {
 }
 
 export const getResolvedBoardWorkflowId = (
-  widgetId: string,
+  _widgetId: string,
   boardConfig: KanbanWidgetConfig,
-): string => boardConfig.workflowId?.trim() || widgetId;
+): string => boardConfig.workflowId?.trim() || '';
 
 export const buildTaskWorkflowDefinitionFromWorkflow = (
   workflow: WorkflowEntity,
@@ -70,25 +69,13 @@ export const selectTasksForBoard = (
 
 export const createWorkflowDefinitionsById = (
   workflows: WorkflowEntity[],
-  widgets: WidgetInstance[],
+  widgets?: unknown,
 ): Map<string, TaskWorkflowDefinition> => {
+  void widgets;
   const definitions = new Map<string, TaskWorkflowDefinition>();
 
   workflows.forEach((workflow) => {
     definitions.set(workflow.id, buildTaskWorkflowDefinitionFromWorkflow(workflow));
-  });
-
-  widgets.forEach((widget) => {
-    if (widget.type !== 'kanban') {
-      return;
-    }
-
-    const boardConfig = normalizeKanbanConfig(widget.config);
-    if (boardConfig.workflowId) {
-      return;
-    }
-
-    definitions.set(widget.id, buildTaskWorkflowDefinitionFromKanbanConfig(boardConfig));
   });
 
   return definitions;

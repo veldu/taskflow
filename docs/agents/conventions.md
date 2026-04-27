@@ -24,12 +24,12 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 - Cuando se modifica un `Widget`, normalmente también se actualiza `updated_at` mediante `touch_widget()` en
   [`backend/app/services/widget_service.py`](../../backend/app/services/widget_service.py).
 - Si un cambio toca kanban, revisar si hay que sincronizar workflow con `kanban_service.sync_board_workflow(...)`.
-- Si se archiva un kanban simple, el workflow implícito no debe quedar huérfano:
-  borrarlo solo cuando no tenga referencias activas (`Task.workflow_id`, `TaskType.default_workflow_id`);
-  si todavía existen referencias, conservarlo como workflow desacoplado y avisarlo en la UX.
+- Si se archiva o borra un kanban, recordar que solo desaparece la vista.
+  El workflow enlazado y sus tareas deben seguir existiendo.
 - Si se elimina un workspace, no depender de cascadas implícitas de SQLite:
   borrar explícitamente todas las filas del dominio ligadas por `workspace_id` y también los workflows del workspace con sus estados/transiciones.
-- Si introduces edición de workflows, separar workflows reutilizables editables por CRUD de workflows implícitos de boards, que deben seguir sincronizados por `sync_board_workflow(...)`.
+- Si introduces edición de workflows, tratar siempre `Workflow` como entidad real e independiente.
+  El kanban consume ese workflow por `config.workflowId`; no vuelve a ser su propietario.
 - No introducir respuestas API ad hoc si ya existe un shape consumido por frontend.
 
 ## Convenciones de frontend
@@ -60,8 +60,8 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Tratarlo como preferencia persistente del workspace.
 - Si la operación viene de IA, revisar su aplicación en
   [`frontend/src/store/workspaceAIOperations.ts`](../../frontend/src/store/workspaceAIOperations.ts).
-- En kanban, si `config.workflowId` apunta a un workflow reutilizable, el board pasa a ser consumidor de ese workflow:
-  las columnas visibles se hidratan desde el workflow compartido y deben tratarse como read-only en la UI del board.
+- En kanban, el board es consumidor del workflow enlazado:
+  las columnas visibles se hidratan desde ese workflow y deben tratarse como read-only en la UI del board.
 - En esa situación, `config.columns` y `config.columnOrder` deben tratarse como mirror de compatibilidad y persistencia,
   no como fuente primaria para render o filtros.
   La fuente de verdad reactiva es el workflow canónico en `useWorkflowStore`.

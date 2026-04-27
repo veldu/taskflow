@@ -28,8 +28,8 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Nombre visual: `Kanban`
 - Uso: tablero con columnas y tareas
 - Config principal: `columnOrder`, `columns`, `tagCatalog`, `completionMode`, `workflowId`, `taskTypeIds`
-- También puede apuntar a un workflow reutilizable con `config.workflowId`.
-  En ese modo, `columnOrder` y `columns` funcionan como espejo local derivado del workflow compartido, no como editor fuente.
+- Siempre apunta a un workflow real con `config.workflowId`.
+  `columnOrder` y `columns` funcionan como espejo local derivado del workflow enlazado, no como editor fuente.
 - `taskTypeIds` permite que el board funcione como vista filtrada sobre un mismo workflow compartido sin mezclar todas las tareas.
 - Dominio vivo relacionado: tareas y workflow
 - En kanban simple creado desde tools con solo títulos de columnas, el nombre `Done` no debe inferir por sí solo `kind: done`;
@@ -77,10 +77,9 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
   No tratar nombres como `To Do` o `Review` como facetas globales entre workflows distintos.
   En `TaskList`, `exact state` solo debe ofrecerse cuando hay exactamente un workflow seleccionado.
 - El create global ya no depende sólo de elegir un workflow explícito:
-  puede resolver destino por `TaskType.default_workflow_id`, por foco/filtro único activo, por kanban simple único o por el workflow reutilizable de sistema `Simple Tasks`.
+  puede resolver destino por `TaskType.default_workflow_id`, por foco/filtro único activo o por el workflow de sistema `Simple Tasks`.
 - La creación desde `TaskList` abre el modal de edición en modo creación con un draft local; no depende del quick create embebido anterior.
 - Si la vista está filtrada o enfocada a una sola épica, la creación debe heredar esa épica por defecto.
-- Los kanban simples (`workflowId == null`) pueden aparecer como destinos explícitos de creación desde `TaskList`, usando su workflow implícito (`board.id`).
 - Ya existe en frontend, catálogo y spotlight contextual
 - Las acciones de tarea asociadas deben tratarse como dominio compartido con `kanban`, no como CRUD paralelo
 - Resize manual permitido en ancho y alto.
@@ -123,11 +122,10 @@ Catálogo operativo de widgets y contratos útiles para no improvisar estructura
 - Nombre visual: `Workflow Builder`
 - Uso: editar workflows reutilizables y tipos de tarea del workspace
 - Config principal: `selectedWorkflowId`
-- Es el editor fuente de workflows reutilizables en UI.
-  El kanban compartido debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
+- Es el editor fuente de workflows en UI.
+  El kanban debe tratar esos workflows como datos consumidos, no como algo que se edita estructuralmente desde el board.
 - Spotlight contextual puede seleccionar workflow en el builder y operar sobre:
-  workflows reutilizables, estados, transiciones y task types.
-  Los workflows implícitos de simple boards deben tratarse como read-only en este widget.
+  workflows, estados, transiciones y task types.
 - La preview del workflow es read-only y hoy se apoya en un grid lógico derivado de las transiciones.
   No tratarla como canvas libre ni como fuente de edición directa.
 - No resizable manualmente.

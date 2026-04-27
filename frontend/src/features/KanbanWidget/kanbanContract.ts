@@ -9,6 +9,16 @@ const DEFAULT_COLUMN_KIND: KanbanColumn['kind'] = 'pending';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const getWorkflowBinding = (rawConfig: Record<string, unknown>): KanbanWidgetConfig['workflowBinding'] => {
+  if (rawConfig.workflowBinding === 'shared') {
+    return 'shared';
+  }
+  if (rawConfig.workflowBinding === 'local') {
+    return 'local';
+  }
+  return typeof rawConfig.workflowId === 'string' && rawConfig.workflowId.trim() ? 'shared' : 'local';
+};
+
 const getDefaultColumnColor = (index: number): string => {
   if (index === 0) {
     return '#64748b';
@@ -48,6 +58,7 @@ export const createDefaultKanbanBoardConfig = (): KanbanWidgetConfig => {
   return {
     version: 6,
     workflowId: null,
+    workflowBinding: 'local',
     completionMode: 'manual',
     taskTypeIds: [],
     columnOrder: columns.map((column) => column.id),
@@ -135,6 +146,7 @@ export const normalizeKanbanBoardConfig = (rawConfig: unknown): KanbanWidgetConf
   return {
     version: 6,
     workflowId: typeof rawConfig.workflowId === 'string' && rawConfig.workflowId.trim() ? rawConfig.workflowId : null,
+    workflowBinding: getWorkflowBinding(rawConfig),
     completionMode: rawConfig.completionMode === 'workflow_terminal' ? 'workflow_terminal' : 'manual',
     taskTypeIds: Array.isArray(rawConfig.taskTypeIds)
       ? rawConfig.taskTypeIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
