@@ -32,6 +32,8 @@ type CalendarStore = {
   loadingByKey: Record<string, boolean>;
   activeTimeEntryByWorkspace: Record<string, TaskTimeEntryEntity | null>;
   revisionByWorkspace: Record<string, number>;
+  eventLookupByWorkspace: Record<string, Record<string, EventEntity>>;
+  deletedEventIdsByWorkspace: Record<string, Record<string, true>>;
   loadCalendarRange: (workspaceId: string, rangeFrom: string, rangeTo: string, force?: boolean) => Promise<CalendarRangeSnapshot>;
   ensureTrackerBootstrap: (workspaceId: string) => Promise<void>;
   loadRecentTaskTimeline: (workspaceId: string, taskId: string) => Promise<TaskTimeEntryEntity[]>;
@@ -84,6 +86,8 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   loadingByKey: {},
   activeTimeEntryByWorkspace: {},
   revisionByWorkspace: {},
+  eventLookupByWorkspace: {},
+  deletedEventIdsByWorkspace: {},
 
   loadCalendarRange: async (workspaceId, rangeFrom, rangeTo, force = false) => {
     const cacheKey = getRangeKey(workspaceId, rangeFrom, rangeTo);
@@ -119,6 +123,20 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
         activeTimeEntryByWorkspace: {
           ...state.activeTimeEntryByWorkspace,
           [workspaceId]: snapshot.active_time_entry,
+        },
+        eventLookupByWorkspace: {
+          ...state.eventLookupByWorkspace,
+          [workspaceId]: {
+            ...(state.eventLookupByWorkspace[workspaceId] ?? {}),
+            ...Object.fromEntries(snapshot.events.map((event) => [event.id, event])),
+          },
+        },
+        deletedEventIdsByWorkspace: {
+          ...state.deletedEventIdsByWorkspace,
+          [workspaceId]: Object.fromEntries(
+            Object.entries(state.deletedEventIdsByWorkspace[workspaceId] ?? {})
+              .filter(([eventId]) => !snapshot.events.some((event) => event.id === eventId)),
+          ),
         },
       }));
       return snapshot;
@@ -171,18 +189,60 @@ export const useCalendarStore = create<CalendarStore>()((set, get) => ({
   createEvent: async (workspaceId, payload) => {
     const event = await createEventRequest(workspaceId, payload);
     get().invalidateWorkspaceCalendar(workspaceId);
+    set((state) => ({
+      eventLookupByWorkspace: {
+        ...state.eventLookupByWorkspace,
+        [workspaceId]: {
+          ...(state.eventLookupByWorkspace[workspaceId] ?? {}),
+          [event.id]: event,
+        },
+      },
+      deletedEventIdsByWorkspace: {
+        ...state.deletedEventIdsByWorkspace,
+        [workspaceId]: Object.fromEntries(
+          Object.entries(state.deletedEventIdsByWorkspace[workspaceId] ?? {}).filter(([eventId]) => eventId !== event.id),
+        ),
+      },
+    }));
     return event;
   },
 
   updateEvent: async (workspaceId, eventId, payload) => {
     const event = await updateEventRequest(eventId, payload);
     get().invalidateWorkspaceCalendar(workspaceId);
+    set((state) => ({
+      eventLookupByWorkspace: {
+        ...state.eventLookupByWorkspace,
+        [workspaceId]: {
+          ...(state.eventLookupByWorkspace[workspaceId] ?? {}),
+          [event.id]: event,
+        },
+      },
+    }));
     return event;
   },
 
   deleteEvent: async (workspaceId, eventId) => {
     await deleteEventRequest(eventId);
     get().invalidateWorkspaceCalendar(workspaceId);
+    set((state) => {
+      const nextEventLookup = { ...(state.eventLookupByWorkspace[workspaceId] ?? {}) };
+      delete nextEventLookup[eventId];
+
+      return {
+        eventLookupByWorkspace: {
+          ...state.eventLookupByWorkspace,
+          [workspaceId]: nextEventLookup,
+        },
+        deletedEventIdsByWorkspace: {
+          ...state.deletedEventIdsByWorkspace,
+          [workspaceId]: {
+            ...(state.deletedEventIdsByWorkspace[workspaceId] ?? {}),
+            [eventId]: true,
+          },
+        },
+      };
+    });
   },
 
   createScheduleBlock: async (workspaceId, payload) => {

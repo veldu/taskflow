@@ -20,6 +20,7 @@ _ALLOWED_TAGS = {
     "pre",
     "s",
     "strong",
+    "span",
     "u",
     "ul",
 }
@@ -29,6 +30,16 @@ _ALLOWED_ATTRS = {
     "a": {"href", "title", "target", "rel"},
     "code": {"class"},
     "pre": {"class"},
+    "span": {
+        "data-internal-reference-chip",
+        "data-target-kind",
+        "data-target-id",
+        "data-workspace-id",
+        "data-label-snapshot",
+        "data-type-snapshot",
+        "data-widget-type-snapshot",
+        "contenteditable",
+    },
 }
 
 
@@ -75,6 +86,10 @@ def _sanitize_attrs(tag: str, attrs: List[tuple[str, Optional[str]]]) -> Dict[st
             safe_class = _sanitize_class(attr_value)
             if safe_class:
                 sanitized["class"] = safe_class
+            continue
+        if attr_name == "contenteditable":
+            if attr_value in {"false", "true"}:
+                sanitized["contenteditable"] = attr_value
             continue
 
         clean_value = attr_value.strip()

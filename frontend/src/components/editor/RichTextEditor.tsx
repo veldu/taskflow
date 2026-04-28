@@ -1,23 +1,47 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EditorContent,
   NodeViewContent,
-  type NodeViewProps,
   NodeViewWrapper,
   ReactNodeViewRenderer,
   useEditor,
   type Editor,
+  type NodeViewProps,
   type Range,
 } from '@tiptap/react';
+import { Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronDown, Code, Heading1, Heading2, Heading3, Minus, Quote, Search, Type } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  ChevronDown,
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Layers,
+  Link2,
+  Minus,
+  Quote,
+  Search,
+  Type,
+} from 'lucide-react';
 import { all, createLowlight } from 'lowlight';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
+import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
+import { WorkspaceEntityResultList } from '../../features/workspaceSearch/WorkspaceEntityResultList';
+import { useWorkspaceEntitySearch } from '../../features/workspaceSearch/useWorkspaceEntitySearch';
+import { useWorkspaceReferenceNavigator } from '../../features/workspaceSearch/useWorkspaceReferenceNavigator';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
+import { useCalendarStore } from '../../store/useCalendarStore';
+import { useInitiativeStore } from '../../store/useInitiativeStore';
+import { useTaskStore } from '../../store/useTaskStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import type { InternalReferenceChipPayload } from '../../types/internalReference';
 
 interface RichTextEditorProps {
   value: string;
@@ -26,21 +50,238 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-const SLASH_COMMANDS = [
-  { id: 'p', label: 'Text', desc: 'Write plain text', icon: Type, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setNode('paragraph').run() },
-  { id: 'h1', label: 'Title1', desc: 'Large header', icon: Heading1, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run() },
-  { id: 'h2', label: 'Title2', desc: 'Medium header', icon: Heading2, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 2 }).run() },
-  { id: 'h3', label: 'Title3', desc: 'Small header', icon: Heading3, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run() },
-  { id: 'code', label: 'Code', desc: 'Code block', icon: Code, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
-  { id: 'quote', label: 'Quote', desc: 'Quote block', icon: Quote, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setBlockquote().run() },
-  { id: 'divider', label: 'Divider', desc: 'Horizontal line', icon: Minus, action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run() },
-];
+type SlashCommand = {
+  id: string;
+  label: string;
+  desc: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  action: () => void;
+};
+
+const SLASH_BASE_COMMANDS = [
+  {
+    id: 'p',
+    label: 'Text',
+    desc: 'Write plain text',
+    icon: Type,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setNode('paragraph').run(),
+  },
+  {
+    id: 'h1',
+    label: 'Title1',
+    desc: 'Large header',
+    icon: Heading1,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run(),
+  },
+  {
+    id: 'h2',
+    label: 'Title2',
+    desc: 'Medium header',
+    icon: Heading2,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 2 }).run(),
+  },
+  {
+    id: 'h3',
+    label: 'Title3',
+    desc: 'Small header',
+    icon: Heading3,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run(),
+  },
+  {
+    id: 'code',
+    label: 'Code',
+    desc: 'Code block',
+    icon: Code,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+  },
+  {
+    id: 'quote',
+    label: 'Quote',
+    desc: 'Quote block',
+    icon: Quote,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setBlockquote().run(),
+  },
+  {
+    id: 'divider',
+    label: 'Divider',
+    desc: 'Horizontal line',
+    icon: Minus,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
+  },
+] as const;
 
 const lowlight = createLowlight(all);
 
 const normalizeText = (text: string) => (
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 );
+
+const getWidgetIcon = (widgetTypeSnapshot?: string | null) => (
+  WIDGET_CATALOG.find((widget) => widget.type === widgetTypeSnapshot)?.icon ?? Type
+);
+
+const renderInternalReferenceIcon = (
+  reference: InternalReferenceChipPayload,
+  widgetType?: string | null,
+) => {
+  if (reference.targetKind === 'widget') {
+    const icon = getWidgetIcon(widgetType ?? reference.widgetTypeSnapshot);
+    return React.createElement(icon, { size: 12 });
+  }
+
+  if (reference.targetKind === 'task') {
+    return <Link2 size={12} />;
+  }
+
+  if (reference.targetKind === 'epic') {
+    return <Layers size={12} />;
+  }
+
+  return <CalendarDays size={12} />;
+};
+
+const InternalReferenceChipComponent = ({ node }: NodeViewProps) => {
+  const reference = node.attrs as InternalReferenceChipPayload;
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
+  const initiativesByWorkspace = useInitiativeStore((state) => state.initiativesByWorkspace);
+  const eventLookupByWorkspace = useCalendarStore((state) => state.eventLookupByWorkspace);
+  const deletedEventIdsByWorkspace = useCalendarStore((state) => state.deletedEventIdsByWorkspace);
+  const { navigateToReference, isReferenceUnavailable } = useWorkspaceReferenceNavigator();
+
+  const workspace = workspaces.find((item) => item.id === reference.workspaceId) ?? null;
+  const widget = reference.targetKind === 'widget'
+    ? workspace?.widgets.find((item) => item.id === reference.targetId) ?? null
+    : null;
+  const task = reference.targetKind === 'task'
+    ? (tasksByWorkspace[reference.workspaceId] ?? []).find((item) => item.id === reference.targetId) ?? null
+    : null;
+  const epic = reference.targetKind === 'epic'
+    ? (initiativesByWorkspace[reference.workspaceId] ?? []).find((item) => item.id === reference.targetId) ?? null
+    : null;
+  const event = reference.targetKind === 'event'
+    ? eventLookupByWorkspace[reference.workspaceId]?.[reference.targetId] ?? null
+    : null;
+  const isDeletedEvent = reference.targetKind === 'event'
+    ? Boolean(deletedEventIdsByWorkspace[reference.workspaceId]?.[reference.targetId])
+    : false;
+  const isUnavailable = isReferenceUnavailable(reference);
+
+  const currentLabel = widget?.name ?? task?.title ?? epic?.title ?? event?.title ?? reference.labelSnapshot;
+  const currentType = reference.targetKind === 'widget'
+    ? (widget ? WIDGET_CATALOG.find((item) => item.type === widget.type)?.title ?? reference.typeSnapshot : reference.typeSnapshot)
+    : reference.typeSnapshot;
+  const isNonInteractive = isUnavailable || (reference.targetKind === 'event' && !event && !isDeletedEvent);
+
+  return (
+    <NodeViewWrapper
+      as="span"
+      className="inline-flex align-middle"
+      contentEditable={false}
+      data-internal-reference-chip-root="true"
+    >
+      <button
+        type="button"
+        onClick={(eventClick) => {
+          eventClick.preventDefault();
+          eventClick.stopPropagation();
+          if (isNonInteractive) {
+            return;
+          }
+
+          void navigateToReference(reference, { revealTaskInList: false });
+        }}
+        className={cn(
+          'mx-0.5 inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 align-middle text-left shadow-sm transition',
+          isUnavailable
+            ? 'cursor-not-allowed border-[rgba(244,63,94,0.42)] bg-[rgba(244,63,94,0.12)] text-[var(--text-secondary)]'
+            : isNonInteractive
+              ? 'cursor-default border-[var(--surface-border)] bg-[var(--surface-2)] text-[var(--text-secondary)]'
+            : 'border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] text-[var(--text-primary)] hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]',
+        )}
+      >
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[rgba(255,255,255,0.08)]">
+          {isUnavailable ? <AlertTriangle size={12} /> : renderInternalReferenceIcon(reference, widget?.type)}
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="truncate text-[12px] font-semibold leading-tight">{currentLabel}</span>
+          <span className="truncate text-[9px] font-bold uppercase tracking-[0.08em] opacity-65 leading-none">
+            {isUnavailable ? `${currentType} missing` : currentType}
+          </span>
+        </span>
+      </button>
+    </NodeViewWrapper>
+  );
+};
+
+const InternalReferenceChipExtension = Node.create({
+  name: 'internalReferenceChip',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      targetKind: {
+        default: 'widget',
+        parseHTML: (element) => element.getAttribute('data-target-kind'),
+        renderHTML: (attributes) => ({ 'data-target-kind': attributes.targetKind }),
+      },
+      targetId: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-target-id'),
+        renderHTML: (attributes) => ({ 'data-target-id': attributes.targetId }),
+      },
+      workspaceId: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-workspace-id'),
+        renderHTML: (attributes) => ({ 'data-workspace-id': attributes.workspaceId }),
+      },
+      labelSnapshot: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-label-snapshot'),
+        renderHTML: (attributes) => ({ 'data-label-snapshot': attributes.labelSnapshot }),
+      },
+      typeSnapshot: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-type-snapshot'),
+        renderHTML: (attributes) => ({ 'data-type-snapshot': attributes.typeSnapshot }),
+      },
+      widgetTypeSnapshot: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-widget-type-snapshot'),
+        renderHTML: (attributes) => ({ 'data-widget-type-snapshot': attributes.widgetTypeSnapshot ?? '' }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-internal-reference-chip="true"]',
+      },
+      {
+        tag: 'internal-reference-chip',
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes, node }) {
+    const fallbackLabel = typeof node.attrs.labelSnapshot === 'string' && node.attrs.labelSnapshot.trim().length > 0
+      ? node.attrs.labelSnapshot
+      : 'Internal reference';
+
+    return ['span', mergeAttributes(HTMLAttributes, {
+      'data-internal-reference-chip': 'true',
+      contenteditable: 'false',
+    }), fallbackLabel];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(InternalReferenceChipComponent);
+  },
+});
 
 const CodeBlockComponent = ({ node, updateAttributes, extension }: NodeViewProps) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -159,37 +400,55 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 }) => {
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isReferencePickerOpen, setIsReferencePickerOpen] = useState(false);
+  const [referenceInsertPos, setReferenceInsertPos] = useState<number | null>(null);
+  const [referenceQuery, setReferenceQuery] = useState('');
+  const [referenceSelectedIndex, setReferenceSelectedIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const referenceItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const referenceInputRef = useRef<HTMLInputElement | null>(null);
   const slashQueryRef = useRef('');
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const referenceResults = useWorkspaceEntitySearch(activeWorkspaceId, referenceQuery, 12);
+  const effectiveReferenceSelectedIndex = referenceResults.length === 0
+    ? 0
+    : Math.min(referenceSelectedIndex, referenceResults.length - 1);
 
-  const filteredCommands = SLASH_COMMANDS.filter((command) => {
-    const normalizedQuery = normalizeText(slashState.query);
-    if (!normalizedQuery) {
-      return true;
+  const closeReferencePicker = () => {
+    setIsReferencePickerOpen(false);
+    setReferenceInsertPos(null);
+    setReferenceQuery('');
+    setReferenceSelectedIndex(0);
+  };
+
+  const insertReferenceAtSelection = (reference: InternalReferenceChipPayload) => {
+    if (referenceInsertPos === null) {
+      closeReferencePicker();
+      return;
     }
 
-    const labelWords = normalizeText(command.label).split(/\s+/);
-    const descWords = normalizeText(command.desc).split(/\s+/);
+    editor?.chain().focus().insertContentAt(referenceInsertPos, [
+      {
+        type: 'internalReferenceChip',
+        attrs: reference,
+      },
+      {
+        type: 'text',
+        text: ' ',
+      },
+    ]).setTextSelection(referenceInsertPos + 2).run();
 
-    return labelWords.some((word) => word.startsWith(normalizedQuery))
-      || descWords.some((word) => word.startsWith(normalizedQuery));
-  });
-
-  useEffect(() => {
-    if (slashState.isOpen && itemRefs.current[selectedIndex]) {
-      itemRefs.current[selectedIndex]?.scrollIntoView({
-        block: 'nearest',
-        behavior: 'auto',
-      });
-    }
-  }, [selectedIndex, slashState.isOpen]);
+    closeReferencePicker();
+  };
 
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         codeBlock: false,
       }),
+      InternalReferenceChipExtension,
       CodeBlockLowlight.extend({
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockComponent);
@@ -206,6 +465,34 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         class: 'prose prose-sm prose-invert custom-scrollbar h-full w-full max-w-none overflow-y-auto p-2 text-[14px] leading-relaxed text-[var(--text-primary)] focus:outline-none',
       },
       handleKeyDown: (view, event) => {
+        if (isReferencePickerOpen) {
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setReferenceSelectedIndex((prev) => (prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1));
+            return true;
+          }
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setReferenceSelectedIndex((prev) => (referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0));
+            return true;
+          }
+          if (event.key === 'Enter') {
+            const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
+            if (!selectedReference) {
+              return true;
+            }
+
+            event.preventDefault();
+            insertReferenceAtSelection(selectedReference.reference);
+            return true;
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeReferencePicker();
+            return true;
+          }
+        }
+
         if (event.key === 'Tab') {
           const { state } = view;
           const { selection } = state;
@@ -233,8 +520,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           if (event.key === 'Enter') {
             event.preventDefault();
             if (filteredCommands.length > 0) {
-              filteredCommands[selectedIndex].action(editor!, slashState.range);
-              setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+              const selectedCommand = filteredCommands[selectedIndex];
+              if (selectedCommand) {
+                runSlashCommand(selectedCommand.id);
+              }
             }
             return true;
           }
@@ -259,7 +548,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       }
 
       const lineText = $head.parent.textBetween(0, $head.parentOffset, undefined, '\ufffc');
-      const match = lineText.match(/(?:^|\s)\/([a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]*)$/);
+      const match = lineText.match(/(?:^|\s)\/([a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]*)$/);
 
       if (match) {
         const query = match[1];
@@ -281,6 +570,106 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     },
   });
 
+  const slashCommands = useMemo<Array<Omit<SlashCommand, 'action'>>>(() => [
+    ...SLASH_BASE_COMMANDS.map((command) => ({
+      id: command.id,
+      label: command.label,
+      desc: command.desc,
+      icon: command.icon,
+    })),
+    {
+      id: 'internal-link',
+      label: 'Link internal item',
+      desc: 'Reference a widget, task, epic or event',
+      icon: Link2,
+    },
+  ], []);
+
+  const filteredCommands = slashCommands.filter((command) => {
+    const normalizedQuery = normalizeText(slashState.query);
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    const labelWords = normalizeText(command.label).split(/\s+/);
+    const descWords = normalizeText(command.desc).split(/\s+/);
+
+    return labelWords.some((word) => word.startsWith(normalizedQuery))
+      || descWords.some((word) => word.startsWith(normalizedQuery));
+  });
+
+  const runSlashCommand = (commandId: string) => {
+    if (!editor) {
+      return;
+    }
+
+    const baseCommand = SLASH_BASE_COMMANDS.find((command) => command.id === commandId);
+    if (baseCommand) {
+      baseCommand.action(editor, slashState.range);
+      setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+      return;
+    }
+
+    if (commandId === 'internal-link') {
+      editor.chain().focus().deleteRange(slashState.range).run();
+      setReferenceInsertPos(slashState.range.from);
+      setReferenceQuery('');
+      setReferenceSelectedIndex(0);
+      setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+      slashQueryRef.current = '';
+      setIsReferencePickerOpen(true);
+    }
+  };
+
+  useEffect(() => {
+    if (slashState.isOpen && itemRefs.current[selectedIndex]) {
+      itemRefs.current[selectedIndex]?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'auto',
+      });
+    }
+  }, [selectedIndex, slashState.isOpen]);
+
+  useEffect(() => {
+    if (!isReferencePickerOpen) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      referenceInputRef.current?.focus();
+      referenceInputRef.current?.setSelectionRange(referenceQuery.length, referenceQuery.length);
+    }, 10);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isReferencePickerOpen, referenceQuery.length]);
+
+  useEffect(() => {
+    if (isReferencePickerOpen && referenceItemRefs.current[effectiveReferenceSelectedIndex]) {
+      referenceItemRefs.current[effectiveReferenceSelectedIndex]?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'auto',
+      });
+    }
+  }, [effectiveReferenceSelectedIndex, isReferencePickerOpen]);
+
+  useEffect(() => {
+    if (!isReferencePickerOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as globalThis.Node | null;
+      if (rootRef.current?.contains(target)) {
+        return;
+      }
+
+      closeReferencePicker();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isReferencePickerOpen]);
+
   useEffect(() => {
     if (editor && value !== editor.getHTML()) {
       editor.commands.setContent(value, { emitUpdate: false });
@@ -292,11 +681,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   }
 
   return (
-    <div className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
+    <div ref={rootRef} className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
       <EditorContent editor={editor} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
 
       <AnimatePresence>
-        {slashState.isOpen ? (
+        {slashState.isOpen || isReferencePickerOpen ? (
           <LiquidContainer
             as="div"
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -305,37 +694,107 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             transition={{ duration: 0.15 }}
             className="absolute bottom-4 left-4 right-4 z-50 flex flex-col overflow-hidden rounded-2xl shadow-2xl"
             style={{
-              background: 'var(--surface-3)',
-              borderColor: 'var(--surface-border)',
+              background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)',
+              borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)',
+              backdropFilter: 'blur(30px) saturate(1.15)',
+              WebkitBackdropFilter: 'blur(30px) saturate(1.15)',
+              boxShadow: '0 28px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.14)',
             }}
+            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
           >
             <div
               className="flex items-center gap-2 border-b px-3 py-2.5"
-              style={{ borderColor: 'var(--surface-border)', background: 'var(--surface-1)' }}
+              style={{
+                borderColor: 'rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.10)',
+              }}
             >
               <Search size={14} className="text-[var(--text-secondary)] opacity-70" />
-              <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
-              </span>
+              {isReferencePickerOpen ? (
+                <input
+                  ref={referenceInputRef}
+                  value={referenceQuery}
+                  onChange={(event) => {
+                    setReferenceQuery(event.target.value);
+                    setReferenceSelectedIndex(0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      setReferenceSelectedIndex((prev) => (
+                        referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0
+                      ));
+                      return;
+                    }
+
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      setReferenceSelectedIndex((prev) => (
+                        prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1
+                      ));
+                      return;
+                    }
+
+                    if (event.key === 'Enter') {
+                      const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
+                      if (!selectedReference) {
+                        event.preventDefault();
+                        return;
+                      }
+
+                      event.preventDefault();
+                      insertReferenceAtSelection(selectedReference.reference);
+                      return;
+                    }
+
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      closeReferencePicker();
+                    }
+                  }}
+                  placeholder="Search widgets, tasks, epics or events..."
+                  className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
+                />
+              ) : (
+                <span className="text-[12px] font-medium text-[var(--text-primary)]">
+                  {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
+                </span>
+              )}
             </div>
 
             <div
               ref={scrollContainerRef}
-              className="custom-scrollbar flex max-h-[180px] flex-col overflow-y-auto p-1.5 scroll-smooth"
+              className="custom-scrollbar flex max-h-[220px] flex-col overflow-y-auto p-2 scroll-smooth"
+              style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
             >
-              {filteredCommands.length > 0 ? (
-                filteredCommands.map((command, index) => {
-                  const Icon = command.icon;
+              {isReferencePickerOpen ? (
+                <WorkspaceEntityResultList
+                  results={referenceResults}
+                  highlightedIndex={effectiveReferenceSelectedIndex}
+                  itemRefs={referenceItemRefs}
+                  onHover={setReferenceSelectedIndex}
+                  onSelect={(result) => insertReferenceAtSelection(result.reference)}
+                  emptyLabel={referenceQuery.trim() ? 'No matching items found.' : 'Start typing to search the current workspace.'}
+                />
+              ) : filteredCommands.length > 0 ? (
+                filteredCommands.map((cmd, index) => {
+                  const Icon = cmd.icon;
                   const isSelected = index === selectedIndex;
-
                   return (
                     <button
-                      key={command.id}
-                      ref={(element) => { itemRefs.current[index] = element; }}
+                      key={cmd.id}
+                      ref={(element) => {
+                        itemRefs.current[index] = element;
+                      }}
+                      type="button"
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                      }}
                       onClick={() => {
-                        command.action(editor, slashState.range);
-                        setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
-                        editor.commands.focus();
+                        runSlashCommand(cmd.id);
+                        if (cmd.id !== 'internal-link') {
+                          editor.commands.focus();
+                        }
                       }}
                       onPointerMove={(event) => {
                         if (event.movementX !== 0 || event.movementY !== 0) {
@@ -359,20 +818,20 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                         'flex items-center justify-center rounded-lg p-1.5',
                         isSelected ? 'text-current' : 'text-[var(--text-primary)]',
                       )}>
-                        <Icon size={16} strokeWidth={isSelected ? 2.5 : 2} />
+                        <Icon size={16} className={isSelected ? '' : 'opacity-90'} />
                       </div>
                       <div className="flex flex-col">
                         <span
                           className="text-[13px] font-bold"
                           style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-primary)' }}
                         >
-                          {command.label}
+                          {cmd.label}
                         </span>
                         <span
                           className="text-[10px] leading-tight opacity-80"
                           style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-secondary)' }}
                         >
-                          {command.desc}
+                          {cmd.desc}
                         </span>
                       </div>
                     </button>

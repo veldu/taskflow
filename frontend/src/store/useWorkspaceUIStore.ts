@@ -79,11 +79,19 @@ type WorkspaceViewport = {
   zoom: number;
 };
 
+type CalendarEventDeepLinkRequest = {
+  id: number;
+  targetKind: 'event';
+  eventId: string;
+  preferredWidgetId?: string | null;
+} | null;
+
 type WorkspaceUIStore = {
   focusedWidgetId: string | null;
   viewportTargetWidgetId: string | null;
   viewportOverviewRequestId: number;
   viewportZoomRequest: { id: number; zoom: number } | null;
+  calendarEventDeepLinkRequest: CalendarEventDeepLinkRequest;
   workspaceViewportById: Record<string, WorkspaceViewport>;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
@@ -102,6 +110,7 @@ type WorkspaceUIStore = {
   setViewportTargetWidgetId: (id: string | null) => void;
   requestWorkspaceOverview: () => void;
   requestWorkspaceZoom: (zoom: number) => void;
+  requestCalendarEventDeepLink: (payload: { eventId: string; preferredWidgetId?: string | null }) => void;
   setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
   clearWorkspaceViewport: (workspaceId: string) => void;
   setWorkspaceZoom: (workspaceId: string, zoom: number) => void;
@@ -136,6 +145,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       viewportTargetWidgetId: null,
       viewportOverviewRequestId: 0,
       viewportZoomRequest: null,
+      calendarEventDeepLinkRequest: null,
       workspaceViewportById: {},
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
@@ -154,6 +164,14 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
       requestWorkspaceOverview: () => set((state) => ({ viewportOverviewRequestId: state.viewportOverviewRequestId + 1 })),
       requestWorkspaceZoom: (zoom) => set({ viewportZoomRequest: { id: Date.now() + Math.random(), zoom: clampWorkspaceZoom(zoom) } }),
+      requestCalendarEventDeepLink: ({ eventId, preferredWidgetId }) => set({
+        calendarEventDeepLinkRequest: {
+          id: Date.now() + Math.random(),
+          targetKind: 'event',
+          eventId,
+          preferredWidgetId: preferredWidgetId ?? null,
+        },
+      }),
       setWorkspaceViewport: (workspaceId, viewport) => set((state) => ({
         workspaceViewportById: {
           ...state.workspaceViewportById,

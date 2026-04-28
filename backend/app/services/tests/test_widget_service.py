@@ -124,6 +124,48 @@ async def test_update_widget_config_sanitizes_notes_html():
 
 
 @pytest.mark.asyncio
+async def test_update_widget_config_preserves_internal_reference_chip_markup():
+    widget = Widget(
+        id="widget-1",
+        workspace_id="ws-1",
+        type="notes",
+        name="Inbox",
+        config={"content": "<p>old</p>"},
+        layout={"x": 10},
+    )
+    session = _FakeSession({"widget-1": widget})
+
+    content = (
+        '<p>Hello '
+        '<span '
+        'data-internal-reference-chip="true" '
+        'data-target-kind="widget" '
+        'data-target-id="widget-2" '
+        'data-workspace-id="ws-1" '
+        'data-label-snapshot="My Note" '
+        'data-type-snapshot="Notes" '
+        'data-widget-type-snapshot="notes" '
+        'contenteditable="false"'
+        '>My Note</span>'
+        '</p>'
+    )
+
+    result = await widget_service.update_widget_config(
+        session,
+        "widget-1",
+        {
+          "content": content,
+        },
+    )
+
+    assert 'data-internal-reference-chip="true"' in result.config["content"]
+    assert 'data-target-kind="widget"' in result.config["content"]
+    assert 'data-target-id="widget-2"' in result.config["content"]
+    assert 'data-workspace-id="ws-1"' in result.config["content"]
+    assert '>My Note</span>' in result.config["content"]
+
+
+@pytest.mark.asyncio
 async def test_create_widget_sanitizes_notes_html():
     session = _FakeSession()
 

@@ -78,6 +78,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const workspaceTasks = useTaskStore((state) => activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS);
   const workspaceInitiatives = useInitiativeStore((state) => activeWorkspaceId ? (state.initiativesByWorkspace[activeWorkspaceId] ?? EMPTY_INITIATIVES) : EMPTY_INITIATIVES);
   const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
+  const calendarEventDeepLinkRequest = useWorkspaceUIStore((state) => state.calendarEventDeepLinkRequest);
 
   const loadCalendarRange = useCalendarStore((state) => state.loadCalendarRange);
   const calendarRevision = useCalendarStore((state) => (
@@ -116,6 +117,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [, setNowMarkerTick] = useState(() => Date.now());
+  const previousDeepLinkRequestIdRef = useRef<number | null>(calendarEventDeepLinkRequest?.id ?? null);
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 4 },
@@ -198,6 +200,33 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({ widgetId, config
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!calendarEventDeepLinkRequest || calendarEventDeepLinkRequest.id === previousDeepLinkRequestIdRef.current) {
+      return;
+    }
+
+    previousDeepLinkRequestIdRef.current = calendarEventDeepLinkRequest.id;
+
+    if (calendarEventDeepLinkRequest.targetKind !== 'event') {
+      return;
+    }
+
+    if (calendarEventDeepLinkRequest.preferredWidgetId && calendarEventDeepLinkRequest.preferredWidgetId !== widgetId) {
+      return;
+    }
+
+    const event = snapshot.events.find((item) => item.id === calendarEventDeepLinkRequest.eventId);
+    if (!event) {
+      return;
+    }
+
+    setEditorState({
+      mode: 'edit',
+      itemType: 'event',
+      event,
+    });
+  }, [calendarEventDeepLinkRequest, snapshot.events, widgetId]);
 
   useEffect(() => () => {
     if (scrollHideTimerRef.current) {
