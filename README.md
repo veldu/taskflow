@@ -169,6 +169,12 @@ Estado práctico actual:
 
 ## Documentación útil
 
+- Usuario final:
+  - [User Guide](./docs/user/README.md)
+  - [Quick Start](./docs/user/quick-start.md)
+  - [Tutorial](./docs/user/tutorial.md)
+  - [Workflows Explained](./docs/user/workflows.md)
+  - [Shortcuts](./docs/user/shortcuts.md)
 - [AGENTS.md](./AGENTS.md)
 - [Project Overview](./docs/agents/project-overview.md)
 - [Frontend Architecture](./docs/agents/frontend-architecture.md)

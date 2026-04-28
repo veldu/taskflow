@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
-import { TitleBar } from './TitleBar';
+import { TitleBar, type TitleBarHandle } from './TitleBar';
 import { Sidebar } from './Sidebar';
 import { StartupSplash } from './StartupSplash';
 import { STARTUP_SPLASH_TRANSITION } from './startupSplashTransition';
@@ -28,6 +28,15 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import {
+  hasBlockingWorkspaceOverlay,
+  isEditableWorkspaceKeyboardTarget,
+} from '../../features/workspace/workspaceKeyboardNavigation';
+import {
+  clampWorkspaceZoom,
+  DEFAULT_WORKSPACE_ZOOM,
+  WORKSPACE_ZOOM_STEP,
+} from '../../features/workspace/workspaceZoom';
 import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
 import type { Workspace } from '../../types/workspace';
 
@@ -48,6 +57,7 @@ export const MainLayout = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const viewportCenterRef = useRef<{ x: number; y: number } | null>(DEFAULT_WORKSPACE_VIEWPORT_CENTER);
   const aiInputBarRestoreRef = useRef(false);
+  const titleBarRef = useRef<TitleBarHandle | null>(null);
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
@@ -55,6 +65,13 @@ export const MainLayout = () => {
   const error = useWorkspaceStore((state) => state.error);
   const recentWorkspaceIds = useWorkspaceUIStore((state) => state.recentWorkspaceIds);
   const feedbackPill = useWorkspaceUIStore((state) => state.feedbackPill);
+  const requestWorkspaceOverview = useWorkspaceUIStore((state) => state.requestWorkspaceOverview);
+  const requestWorkspaceZoom = useWorkspaceUIStore((state) => state.requestWorkspaceZoom);
+  const workspaceZoom = useWorkspaceUIStore((state) => (
+    activeWorkspaceId
+      ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+      : DEFAULT_WORKSPACE_ZOOM
+  ));
 
   const loadWorkspaces = useWorkspaceStore((state) => state.loadWorkspaces);
   const hydrateWorkspace = useWorkspaceStore((state) => state.hydrateWorkspace);
@@ -250,6 +267,100 @@ export const MainLayout = () => {
     aiInputBarRestoreRef.current = false;
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (appView !== 'workspace' || !activeWorkspaceId || event.isComposing) {
+        return;
+      }
+
+      const isModKey = event.metaKey || event.ctrlKey;
+      const hasBlockingOverlay = hasBlockingWorkspaceOverlay(document);
+      const isEditableTarget = isEditableWorkspaceKeyboardTarget(event.target)
+        || isEditableWorkspaceKeyboardTarget(document.activeElement);
+
+      if (isModKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'n') {
+        if (hasBlockingOverlay || isEditableTarget) {
+          return;
+        }
+
+        event.preventDefault();
+        handleOpenWidgetSelector();
+        return;
+      }
+
+      if (isModKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+        if (hasBlockingOverlay) {
+          return;
+        }
+
+        event.preventDefault();
+        titleBarRef.current?.openWidgetSearch();
+        return;
+      }
+
+      if (isModKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b') {
+        if (hasBlockingOverlay || isEditableTarget) {
+          return;
+        }
+
+        event.preventDefault();
+        setIsSidebarOpen((current) => !current);
+        return;
+      }
+
+      if (isModKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j') {
+        if (hasBlockingOverlay || isEditableTarget) {
+          return;
+        }
+
+        event.preventDefault();
+        setIsAIInputBarVisible((current) => !current);
+        return;
+      }
+
+      if (!isModKey && !event.altKey && event.shiftKey && event.code === 'Digit1') {
+        if (hasBlockingOverlay || isEditableTarget) {
+          return;
+        }
+
+        event.preventDefault();
+        requestWorkspaceOverview();
+        return;
+      }
+
+      if (!isModKey || event.altKey || hasBlockingOverlay || isEditableTarget) {
+        return;
+      }
+
+      if (event.key === '0') {
+        event.preventDefault();
+        requestWorkspaceZoom(DEFAULT_WORKSPACE_ZOOM);
+        return;
+      }
+
+      if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        requestWorkspaceZoom(clampWorkspaceZoom(workspaceZoom - WORKSPACE_ZOOM_STEP));
+        return;
+      }
+
+      if (event.key === '=' || event.key === '+') {
+        event.preventDefault();
+        requestWorkspaceZoom(clampWorkspaceZoom(workspaceZoom + WORKSPACE_ZOOM_STEP));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    activeWorkspaceId,
+    appView,
+    handleOpenWidgetSelector,
+    requestWorkspaceOverview,
+    requestWorkspaceZoom,
+    workspaceZoom,
+  ]);
+
   return (
     <div className="relative z-[100] h-screen w-screen overflow-hidden bg-transparent font-sans">
       <motion.div
@@ -264,6 +375,7 @@ export const MainLayout = () => {
         style={{ pointerEvents: isLoading ? 'none' : 'auto' }}
       >
         <TitleBar
+          ref={titleBarRef}
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
           onAddWidget={handleOpenWidgetSelector}

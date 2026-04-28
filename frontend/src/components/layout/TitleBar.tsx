@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { House, Minus, PanelBottom, PanelLeft, Palette, Plus, ScanSearch, Search, Settings } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
@@ -183,7 +183,11 @@ interface TitleBarProps {
   showThemeControl?: boolean;
 }
 
-export const TitleBar: React.FC<TitleBarProps> = ({
+export type TitleBarHandle = {
+  openWidgetSearch: () => void;
+};
+
+export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
   isSidebarOpen,
   onToggleSidebar,
   onAddWidget,
@@ -194,7 +198,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   isHomeActive = false,
   showWorkspaceActions = true,
   showThemeControl = true,
-}) => {
+}, ref) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isWidgetSearchOpen, setIsWidgetSearchOpen] = useState(false);
   const [widgetSearchQuery, setWidgetSearchQuery] = useState("");
@@ -300,6 +304,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       window.clearTimeout(persistThemeTimerRef.current);
     }
   }, []);
+
+  useImperativeHandle(ref, () => ({
+    openWidgetSearch: () => {
+      setIsWidgetSearchOpen(true);
+      window.setTimeout(() => {
+        widgetSearchInputRef.current?.focus();
+        widgetSearchInputRef.current?.select();
+      }, 40);
+    },
+  }), []);
 
   useEffect(() => {
     if (!isWidgetSearchOpen) {
@@ -712,4 +726,6 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       )}
     </>
   );
-};
+});
+
+TitleBar.displayName = 'TitleBar';
