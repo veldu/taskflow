@@ -19,7 +19,7 @@ interface SidebarProps {
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
   onRenamePage?: (workspaceId: string, pageId: string, newName: string) => void;
-  onDeletePage?: (workspaceId: string, pageId: string) => void;
+  onDeletePageRequest?: (workspaceId: string, pageId: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -37,7 +37,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRenameWorkspace,
   onDeleteRequest,
   onRenamePage,
-  onDeletePage,
+  onDeletePageRequest,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [createPageMenuOpenId, setCreatePageMenuOpenId] = useState<string | null>(null);
@@ -157,12 +157,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="flex-1 px-3 space-y-2 overflow-y-auto no-scrollbar">
-        <div className="mb-2 flex items-center justify-between px-3">
+        <div className="group/my-spaces mb-2 flex items-center justify-between px-3">
           <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-[0.14em]">My Spaces</p>
           <button
             type="button"
             onClick={onCreateWorkspace}
-            className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--text-secondary)] opacity-0 transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] group-hover/my-spaces:opacity-100"
             title="New space"
             aria-label="New space"
           >
@@ -183,9 +183,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div
                 onClick={() => {
                   onSelectWorkspace(ws.id);
-                  setExpandedWorkspaceIds((current) => (
-                    current.includes(ws.id) ? current : [...current, ws.id]
-                  ));
                 }}
                 className="relative flex h-10 items-center justify-between rounded-full px-3 cursor-pointer transition-colors duration-200 group"
               >
@@ -417,7 +414,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               label="Delete"
                               isDanger
                               onClick={() => {
-                                onDeletePage?.(ws.id, page.id);
+                                onDeletePageRequest?.(ws.id, page.id);
                                 setPageMenuOpenId(null);
                               }}
                             />

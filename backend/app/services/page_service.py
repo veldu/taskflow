@@ -9,7 +9,7 @@ from app.db.models import Page, PageDocumentState, Workspace
 from app.schemas.page import PageCreate, PageUpdate
 from app.services.service_errors import ServiceNotFoundError
 
-DEFAULT_WHITEBOARD_PAGE_TITLE = "Overview"
+DEFAULT_WHITEBOARD_PAGE_TITLE = "Whiteboard"
 DEFAULT_DOCUMENT_CONTENT = {
     "type": "doc",
     "version": 1,

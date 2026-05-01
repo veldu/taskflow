@@ -48,6 +48,7 @@ export const MainLayout = () => {
   const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
+  const [pageToDelete, setPageToDelete] = useState<{ workspaceId: string; pageId: string } | null>(null);
   const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
   const [createWithAISourceView, setCreateWithAISourceView] = useState<'home' | 'workspace'>('home');
   const [createWithAISourceWorkspaceId, setCreateWithAISourceWorkspaceId] = useState<string | null>(null);
@@ -439,7 +440,7 @@ export const MainLayout = () => {
                 }}
                 onCreatePage={async (workspaceId, kind) => {
                   setActiveWorkspace(workspaceId);
-                  const title = kind === 'document' ? 'New Document' : 'New Whiteboard';
+                  const title = kind === 'document' ? 'Document' : 'Whiteboard';
                   await createPage(workspaceId, { kind, title });
                 }}
                 onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
@@ -449,7 +450,7 @@ export const MainLayout = () => {
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
                 onRenamePage={renamePage}
-                onDeletePage={deletePage}
+                onDeletePageRequest={(workspaceId, pageId) => setPageToDelete({ workspaceId, pageId })}
               />
             )}
           </AnimatePresence>
@@ -508,6 +509,24 @@ export const MainLayout = () => {
           title="Delete space?"
           description="This action will permanently delete the space and all its widgets. This cannot be undone."
           confirmLabel="Delete space"
+          variant="danger"
+          Icon={Trash2}
+        />
+
+        <AlertModal
+          isOpen={!!pageToDelete}
+          onClose={() => setPageToDelete(null)}
+          onConfirm={async () => {
+            if (!pageToDelete) {
+              return;
+            }
+
+            await deletePage(pageToDelete.workspaceId, pageToDelete.pageId);
+            setPageToDelete(null);
+          }}
+          title="Delete page?"
+          description="This action will permanently delete the page. This cannot be undone."
+          confirmLabel="Delete page"
           variant="danger"
           Icon={Trash2}
         />
