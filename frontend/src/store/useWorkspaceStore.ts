@@ -25,6 +25,8 @@ export type WorkspaceStore = {
   hydrateWorkspace: (workspace: Workspace) => Promise<void>;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
   createPage: (workspaceId: string, payload: { kind: PageKind; title: string }) => Promise<WorkspacePage | null>;
+  renamePage: (workspaceId: string, pageId: string, title: string) => Promise<void>;
+  deletePage: (workspaceId: string, pageId: string) => Promise<void>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<void>;
@@ -253,6 +255,106 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       } catch (error) {
         console.error(error);
         return null;
+      }
+    },
+
+    renamePage: async (workspaceId, pageId, title) => {
+      const previousWorkspaces = get().workspaces;
+      const trimmedTitle = title.trim();
+      if (!trimmedTitle) {
+        return;
+      }
+
+      set({ error: undefined });
+      set((state) => ({
+        workspaces: state.workspaces.map((workspace) => (
+          workspace.id === workspaceId
+            ? {
+              ...workspace,
+              pages: workspace.pages.map((page) => (
+                page.id === pageId
+                  ? { ...page, title: trimmedTitle }
+                  : page
+              )),
+            }
+            : workspace
+        )),
+      }));
+
+      try {
+        await apiRequest(`/pages/${pageId}`, {
+          method: 'PATCH',
+          body: { title: trimmedTitle },
+        });
+      } catch (error) {
+        console.error('Error renombrando página', error);
+        set({
+          workspaces: previousWorkspaces,
+          error: 'No se pudo renombrar la página. Se ha restaurado el estado anterior.',
+        });
+      }
+    },
+
+    deletePage: async (workspaceId, pageId) => {
+      const previousWorkspaces = get().workspaces;
+      const targetWorkspace = previousWorkspaces.find((workspace) => workspace.id === workspaceId) ?? null;
+      if (!targetWorkspace) {
+        return;
+      }
+      const previousActivePageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[workspaceId] ?? null;
+      const previousOpenedPageIds = useWorkspaceUIStore.getState().openedPageIdsByWorkspace[workspaceId] ?? [];
+
+      const remainingPages = targetWorkspace.pages.filter((page) => page.id !== pageId && !page.archived_at);
+      const nextActivePageId = remainingPages
+        .sort((left, right) => {
+          if (left.position !== right.position) {
+            return left.position - right.position;
+          }
+
+          return left.title.localeCompare(right.title);
+        })[0]?.id ?? null;
+
+      set({ error: undefined });
+      set((state) => ({
+        workspaces: state.workspaces.map((workspace) => (
+          workspace.id === workspaceId
+            ? {
+              ...workspace,
+              pages: workspace.pages.map((page) => (
+                page.id === pageId
+                  ? { ...page, archived_at: new Date().toISOString() }
+                  : page
+              )),
+            }
+            : workspace
+        )),
+      }));
+      useWorkspaceUIStore.getState().removePageState(workspaceId, pageId, nextActivePageId);
+
+      try {
+        await apiRequest(`/pages/${pageId}`, {
+          method: 'PATCH',
+          body: { archived: true },
+        });
+      } catch (error) {
+        console.error('Error borrando página', error);
+        set({
+          workspaces: previousWorkspaces,
+          error: 'No se pudo borrar la página. Se ha restaurado el estado anterior.',
+        });
+
+        if (previousActivePageId) {
+          useWorkspaceUIStore.getState().setActivePage(workspaceId, previousActivePageId);
+        }
+        previousOpenedPageIds
+          .slice()
+          .reverse()
+          .forEach((openedPageId) => {
+            useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, openedPageId);
+          });
+        if (!previousActivePageId && nextActivePageId) {
+          useWorkspaceUIStore.getState().setActivePage(workspaceId, nextActivePageId);
+        }
       }
     },
 

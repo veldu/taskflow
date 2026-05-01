@@ -116,6 +116,7 @@ type WorkspaceUIStore = {
   setActivePage: (workspaceId: string, pageId: string) => void;
   registerOpenedPage: (workspaceId: string, pageId: string) => void;
   closeOpenedPage: (workspaceId: string, pageId: string) => void;
+  removePageState: (workspaceId: string, pageId: string, nextActivePageId?: string | null) => void;
   setPageViewport: (pageId: string, viewport: PageViewport) => void;
   clearPageViewport: (pageId: string) => void;
   setPageZoom: (pageId: string, zoom: number) => void;
@@ -220,6 +221,29 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
           [workspaceId]: (state.openedPageIdsByWorkspace[workspaceId] ?? []).filter((id) => id !== pageId),
         },
       })),
+      removePageState: (workspaceId, pageId, nextActivePageId = null) => set((state) => {
+        const nextOpenedPageIds = (state.openedPageIdsByWorkspace[workspaceId] ?? []).filter((id) => id !== pageId);
+        const nextOpenedPageIdsByWorkspace = {
+          ...state.openedPageIdsByWorkspace,
+          [workspaceId]: nextOpenedPageIds,
+        };
+
+        const nextActivePageIdByWorkspace = { ...state.activePageIdByWorkspace };
+        if (nextActivePageId) {
+          nextActivePageIdByWorkspace[workspaceId] = nextActivePageId;
+        } else {
+          delete nextActivePageIdByWorkspace[workspaceId];
+        }
+
+        const nextPageViewportById = { ...state.pageViewportById };
+        delete nextPageViewportById[pageId];
+
+        return {
+          openedPageIdsByWorkspace: nextOpenedPageIdsByWorkspace,
+          activePageIdByWorkspace: nextActivePageIdByWorkspace,
+          pageViewportById: nextPageViewportById,
+        };
+      }),
       setPageViewport: (pageId, viewport) => set((state) => ({
         pageViewportById: {
           ...state.pageViewportById,

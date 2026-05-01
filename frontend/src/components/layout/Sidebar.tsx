@@ -1,30 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Settings, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Settings, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import type { WorkspacePage } from '../../types/page';
 import type { Workspace } from '../../types/workspace';
+import { getOrderedWorkspacePages } from '../../store/workspaceStoreUtils';
 
 interface SidebarProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
-  activeWorkspace: Workspace | null;
   activePageId: string | null;
   isHomeActive?: boolean;
   onSelectWorkspace: (id: string) => void;
-  onSelectPage?: (pageId: string) => void;
-  onCreatePage?: (kind: 'whiteboard' | 'document') => void;
+  onSelectPage?: (workspaceId: string, pageId: string) => void;
+  onCreatePage?: (workspaceId: string, kind: 'whiteboard' | 'document') => void;
   onCreateWorkspace?: () => void;
   onGoHome?: () => void;
   onOpenSettings?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
+  onRenamePage?: (workspaceId: string, pageId: string, newName: string) => void;
+  onDeletePage?: (workspaceId: string, pageId: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   workspaces,
   activeWorkspaceId,
-  activeWorkspace,
   activePageId,
   isHomeActive = false,
   onSelectWorkspace,
@@ -36,10 +36,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTogglePin,
   onRenameWorkspace,
   onDeleteRequest,
+  onRenamePage,
+  onDeletePage,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [createPageMenuOpenId, setCreatePageMenuOpenId] = useState<string | null>(null);
+  const [pageMenuOpenId, setPageMenuOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingPageId, setEditingPageId] = useState<string | null>(null);
+  const [editingPageWorkspaceId, setEditingPageWorkspaceId] = useState<string | null>(null);
+  const [expandedWorkspaceIds, setExpandedWorkspaceIds] = useState<string[]>(() => (
+    activeWorkspaceId ? [activeWorkspaceId] : []
+  ));
   const [editValue, setEditValue] = useState("");
+  const [editPageValue, setEditPageValue] = useState("");
 
   const handleSaveRename = (id: string) => {
     if (editValue.trim() && onRenameWorkspace) {
@@ -48,27 +58,55 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setEditingId(null);
   };
 
+  const handleSavePageRename = (workspaceId: string, pageId: string) => {
+    if (editPageValue.trim() && onRenamePage) {
+      onRenamePage(workspaceId, pageId, editPageValue.trim());
+    }
+    setEditingPageId(null);
+    setEditingPageWorkspaceId(null);
+  };
+
   useEffect(() => {
     const handleGlobalClick = () => {
       if (menuOpenId !== null) setMenuOpenId(null);
+      if (createPageMenuOpenId !== null) setCreatePageMenuOpenId(null);
+      if (pageMenuOpenId !== null) setPageMenuOpenId(null);
     };
-    if (menuOpenId !== null) document.addEventListener('click', handleGlobalClick);
+    if (menuOpenId !== null || createPageMenuOpenId !== null || pageMenuOpenId !== null) {
+      document.addEventListener('click', handleGlobalClick);
+    }
     return () => document.removeEventListener('click', handleGlobalClick);
-  }, [menuOpenId]);
+  }, [createPageMenuOpenId, menuOpenId, pageMenuOpenId]);
 
   const handleToggleMenu = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    setCreatePageMenuOpenId(null);
+    setPageMenuOpenId(null);
     setMenuOpenId(menuOpenId === id ? null : id);
   };
 
-  const orderedPages = useMemo<WorkspacePage[]>(
-    () => activeWorkspace
-      ? [...activeWorkspace.pages]
-        .filter((page) => !page.archived_at)
-        .sort((left, right) => left.position - right.position)
-      : [],
-    [activeWorkspace],
-  );
+  const handleToggleCreatePageMenu = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setMenuOpenId(null);
+    setPageMenuOpenId(null);
+    setCreatePageMenuOpenId(createPageMenuOpenId === id ? null : id);
+  };
+
+  const handleTogglePageMenu = (e: React.MouseEvent, pageId: string) => {
+    e.stopPropagation();
+    setMenuOpenId(null);
+    setCreatePageMenuOpenId(null);
+    setPageMenuOpenId(pageMenuOpenId === pageId ? null : pageId);
+  };
+
+  const handleToggleWorkspaceExpanded = (e: React.MouseEvent, workspaceId: string) => {
+    e.stopPropagation();
+    setExpandedWorkspaceIds((current) => (
+      current.includes(workspaceId)
+        ? current.filter((id) => id !== workspaceId)
+        : [...current, workspaceId]
+    ));
+  };
 
   return (
     <motion.aside
@@ -135,185 +173,264 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {workspaces.map((ws) => {
           const isActive = activeWorkspaceId === ws.id;
           const isMenuOpen = menuOpenId === ws.id;
+          const isCreatePageMenuOpen = createPageMenuOpenId === ws.id;
+          const isExpanded = expandedWorkspaceIds.includes(ws.id);
+          const orderedPages = getOrderedWorkspacePages(ws);
+          const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
+
           return (
-            <div
-              key={ws.id}
-              onClick={() => onSelectWorkspace(ws.id)}
-              className="relative flex h-10 items-center justify-between rounded-full px-3 cursor-pointer transition-colors duration-200 group"
-              style={isActive
-                ? {
-                  background: 'var(--accent-color-transparent)',
-                }
-                : isMenuOpen
-                  ? { background: 'var(--bg-surface-hover)' }
-                  : undefined}
-            >
-              <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
-                <div
-                  className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <Circle
-                    size={11}
-                    strokeWidth={2}
-                    className="transition-colors duration-200"
-                    style={{
-                      color: isActive
-                        ? 'var(--accent-color)'
-                        : 'color-mix(in srgb, var(--text-secondary) 55%, transparent)',
-                      fill: isActive ? 'var(--accent-color)' : 'transparent',
-                    }}
-                  />
-                </div>
-
-                <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-                  {editingId === ws.id ? (
-                    <input
-                      autoFocus
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      onBlur={() => handleSaveRename(ws.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSaveRename(ws.id);
-                        if (e.key === 'Escape') setEditingId(null);
+            <div key={ws.id} className="space-y-1">
+              <div
+                onClick={() => {
+                  onSelectWorkspace(ws.id);
+                  setExpandedWorkspaceIds((current) => (
+                    current.includes(ws.id) ? current : [...current, ws.id]
+                  ));
+                }}
+                className="relative flex h-10 items-center justify-between rounded-full px-3 cursor-pointer transition-colors duration-200 group"
+              >
+                <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={(event) => handleToggleWorkspaceExpanded(event, ws.id)}
+                    className="relative flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-sm"
+                    aria-label={isExpanded ? `Collapse ${ws.name}` : `Expand ${ws.name}`}
+                    aria-expanded={isExpanded}
+                  >
+                    <Circle
+                      size={11}
+                      strokeWidth={2}
+                      className="absolute opacity-100 transition-all duration-150 group-hover:opacity-0"
+                      style={{
+                        color: isActive
+                          ? 'var(--accent-color)'
+                          : 'color-mix(in srgb, var(--text-secondary) 55%, transparent)',
+                        fill: isActive ? 'var(--accent-color)' : 'transparent',
                       }}
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-[13px] bg-transparent outline-none border-b text-[var(--text-primary)] font-semibold w-full px-1"
-                      style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
                     />
-                  ) : (
-                    <div className="min-w-0 overflow-hidden pr-1">
-                      <span
-                        className={`block text-[13px] truncate transition-colors duration-200 ${isActive ? 'text-[var(--accent-color)] font-semibold' : 'text-[var(--text-secondary)] font-medium group-hover:text-[var(--text-primary)]'}`}
-                      >
-                        {ws.name}
-                      </span>
-                    </div>
+                    <ChevronIcon
+                      size={14}
+                      strokeWidth={2.2}
+                      className="absolute opacity-0 transition-all duration-150 group-hover:opacity-100"
+                      style={{
+                        color: isActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+                      }}
+                    />
+                  </button>
+
+                  <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+                    {editingId === ws.id ? (
+                      <input
+                        autoFocus
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        onBlur={() => handleSaveRename(ws.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveRename(ws.id);
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-[13px] bg-transparent outline-none border-b text-[var(--text-primary)] font-semibold w-full px-1"
+                        style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
+                      />
+                    ) : (
+                      <div className="min-w-0 overflow-hidden pr-1">
+                        <span
+                          className="block truncate text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-200 group-hover:text-[var(--text-primary)]"
+                        >
+                          {ws.name}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-0.5">
+                  {ws.is_pinned && (
+                    <Pin
+                      size={12}
+                      className={isActive ? 'text-[var(--accent-color)] fill-current opacity-80 -rotate-45' : 'text-[var(--text-secondary)] fill-current opacity-70 -rotate-45'}
+                    />
                   )}
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleMenu(e, ws.id)}
+                    className={`p-1 rounded-[6px] transition-all duration-200 z-10 ${isMenuOpen ? '' : 'opacity-0 group-hover:opacity-100'} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]`}
+                    style={isMenuOpen ? { background: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                    aria-label={`Open ${ws.name} menu`}
+                  >
+                    <MoreHorizontal size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleCreatePageMenu(e, ws.id)}
+                    className={`p-1 rounded-[6px] transition-all duration-200 z-10 ${isCreatePageMenuOpen ? '' : 'opacity-0 group-hover:opacity-100'} text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]`}
+                    style={isCreatePageMenuOpen ? { background: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+                    aria-label={`Create page in ${ws.name}`}
+                  >
+                    <Plus size={13} strokeWidth={2.4} />
+                  </button>
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {ws.is_pinned && (
-                  <Pin
-                    size={12}
-                    className={isActive ? 'text-[var(--accent-color)] fill-current opacity-80 -rotate-45' : 'text-[var(--text-secondary)] fill-current opacity-70 -rotate-45'}
-                  />
+                {isMenuOpen && (
+                  <div
+                    className="absolute right-10 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+                    style={{
+                      background: 'var(--surface-3)',
+                      borderColor: 'var(--surface-border)',
+                    }}
+                  >
+                    <MenuAction
+                      icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />}
+                      label={ws.is_pinned ? "Unpin Space" : "Pin Space"}
+                      onClick={() => {
+                        onTogglePin?.(ws.id, ws.is_pinned || false);
+                        setMenuOpenId(null);
+                      }}
+                    />
+                    <MenuAction
+                      icon={<Pencil size={13} />}
+                      label="Rename"
+                      onClick={() => {
+                        setEditingId(ws.id);
+                        setEditValue(ws.name);
+                        setMenuOpenId(null);
+                      }}
+                    />
+                    <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
+                    <MenuAction
+                      icon={<Trash2 size={13} />}
+                      label="Delete"
+                      isDanger
+                      onClick={() => {
+                        onDeleteRequest?.(ws.id);
+                        setMenuOpenId(null);
+                      }}
+                    />
+                  </div>
                 )}
-                <button
-                  onClick={(e) => handleToggleMenu(e, ws.id)}
-                  className={`p-1 rounded-[6px] transition-all duration-200 z-10 ${isMenuOpen ? '' : 'opacity-0 group-hover:opacity-100'} ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
-                  style={isMenuOpen ? { background: 'var(--bg-surface)', color: isActive ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
-                >
-                  <MoreHorizontal size={16} />
-                </button>
+                {isCreatePageMenuOpen && (
+                  <div
+                    className="absolute right-2 top-8 z-[70] w-40 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+                    style={{
+                      background: 'var(--surface-3)',
+                      borderColor: 'var(--surface-border)',
+                    }}
+                  >
+                    <MenuAction
+                      icon={<LayoutPanelTop size={13} />}
+                      label="New Whiteboard"
+                      onClick={() => {
+                        onCreatePage?.(ws.id, 'whiteboard');
+                        setCreatePageMenuOpenId(null);
+                      }}
+                    />
+                    <MenuAction
+                      icon={<FileText size={13} />}
+                      label="New Document"
+                      onClick={() => {
+                        onCreatePage?.(ws.id, 'document');
+                        setCreatePageMenuOpenId(null);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
-              {isMenuOpen && (
-                <div
-                  className="absolute right-2 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
-                  style={{
-                    background: 'var(--surface-3)',
-                    borderColor: 'var(--surface-border)',
-                  }}
-                >
 
-                  {/* 1. PIN SPACE */}
-                  <MenuAction
-                    icon={<Pin size={13} className={ws.is_pinned ? "fill-current" : ""} />}
-                    label={ws.is_pinned ? "Unpin Space" : "Pin Space"}
-                    onClick={() => {
-                      onTogglePin?.(ws.id, ws.is_pinned || false);
-                      setMenuOpenId(null);
-                    }}
-                  />
+              {isExpanded && orderedPages.length > 0 ? (
+                <div className="ml-5 space-y-1">
+                  {orderedPages.map((page) => {
+                    const isActivePage = isActive && page.id === activePageId;
+                    const isPageMenuOpen = pageMenuOpenId === page.id;
+                    const PageIcon = page.kind === 'document' ? FileText : LayoutPanelTop;
 
-                  {/* 2. RENAME */}
-                  <MenuAction
-                    icon={<Pencil size={13} />}
-                    label="Rename"
-                    onClick={() => {
-                      setEditingId(ws.id);
-                      setEditValue(ws.name);
-                      setMenuOpenId(null);
-                    }}
-                  />
-
-                  <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
-
-                  {/* 3. DELETE */}
-                  <MenuAction
-                    icon={<Trash2 size={13} />}
-                    label="Delete"
-                    isDanger
-                    onClick={() => {
-                      onDeleteRequest?.(ws.id);
-                      setMenuOpenId(null);
-                    }}
-                  />
+                    return (
+                      <div key={page.id} className="relative group/page">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPage?.(ws.id, page.id)}
+                          className="flex h-10 w-full items-center gap-2.5 rounded-full px-3 pr-10 text-left transition-colors duration-200"
+                          style={isActivePage ? { background: 'var(--accent-color-transparent)' } : undefined}
+                        >
+                          <div
+                            className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
+                            aria-hidden="true"
+                          >
+                            <PageIcon
+                              size={16}
+                              className={isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}
+                            />
+                          </div>
+                          {editingPageId === page.id && editingPageWorkspaceId === ws.id ? (
+                            <input
+                              autoFocus
+                              value={editPageValue}
+                              onChange={(e) => setEditPageValue(e.target.value)}
+                              onBlur={() => handleSavePageRename(ws.id, page.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSavePageRename(ws.id, page.id);
+                                if (e.key === 'Escape') {
+                                  setEditingPageId(null);
+                                  setEditingPageWorkspaceId(null);
+                                }
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-full bg-transparent border-b px-1 text-[13px] font-medium text-[var(--text-primary)] outline-none"
+                              style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
+                            />
+                          ) : (
+                            <span
+                              className={`block min-w-0 truncate text-[13px] transition-colors duration-200 ${isActivePage ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}`}
+                            >
+                              {page.title}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleTogglePageMenu(e, page.id)}
+                          className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-[6px] transition-all duration-200 ${isPageMenuOpen ? 'opacity-100' : 'opacity-0 group-hover/page:opacity-100'} ${isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
+                          style={isPageMenuOpen ? { background: 'var(--bg-surface)', color: isActivePage ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
+                          aria-label={`Open ${page.title} menu`}
+                        >
+                          <MoreHorizontal size={16} />
+                        </button>
+                        {isPageMenuOpen && (
+                          <div
+                            className="absolute right-2 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+                            style={{
+                              background: 'var(--surface-3)',
+                              borderColor: 'var(--surface-border)',
+                            }}
+                          >
+                            <MenuAction
+                              icon={<Pencil size={13} />}
+                              label="Rename"
+                              onClick={() => {
+                                setEditingPageId(page.id);
+                                setEditingPageWorkspaceId(ws.id);
+                                setEditPageValue(page.title);
+                                setPageMenuOpenId(null);
+                              }}
+                            />
+                            <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
+                            <MenuAction
+                              icon={<Trash2 size={13} />}
+                              label="Delete"
+                              isDanger
+                              onClick={() => {
+                                onDeletePage?.(ws.id, page.id);
+                                setPageMenuOpenId(null);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
+              ) : null}
             </div>
           );
         })}
-
-        {activeWorkspace ? (
-          <div className="mt-6 space-y-2 px-1">
-            <div className="flex items-center justify-between px-2">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-                Pages
-              </p>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onCreatePage?.('whiteboard');
-                  }}
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
-                  title="New whiteboard page"
-                >
-                  <LayoutPanelTop size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onCreatePage?.('document');
-                  }}
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
-                  title="New document page"
-                >
-                  <FileText size={13} />
-                </button>
-              </div>
-            </div>
-
-            {orderedPages.map((page) => {
-              const isActivePage = page.id === activePageId;
-              const PageIcon = page.kind === 'document' ? FileText : LayoutPanelTop;
-              return (
-                <button
-                  key={page.id}
-                  type="button"
-                  onClick={() => onSelectPage?.(page.id)}
-                  className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left transition"
-                  style={isActivePage
-                    ? { background: 'var(--accent-color-transparent)' }
-                    : undefined}
-                >
-                  <PageIcon
-                    size={14}
-                    className={isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)]'}
-                  />
-                  <span
-                    className={`truncate text-[12px] ${isActivePage ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)]'}`}
-                  >
-                    {page.title}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
       </div>
 
       <div className="flex items-center justify-between px-6 py-5">

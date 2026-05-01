@@ -83,6 +83,8 @@ export const MainLayout = () => {
   const aiSettings = useAISettingsStore((state) => state.settings);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
   const createPage = useWorkspaceStore((state) => state.createPage);
+  const renamePage = useWorkspaceStore((state) => state.renamePage);
+  const deletePage = useWorkspaceStore((state) => state.deletePage);
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
   const togglePin = useWorkspaceStore((state) => state.togglePin);
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
@@ -428,24 +430,17 @@ export const MainLayout = () => {
               <Sidebar
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
-                activeWorkspace={activeWorkspace}
                 activePageId={activePage?.id ?? null}
                 onSelectWorkspace={openWorkspace}
-                onSelectPage={(pageId) => {
-                  if (!activeWorkspaceId) {
-                    return;
-                  }
-
-                  useWorkspaceUIStore.getState().setActivePage(activeWorkspaceId, pageId);
-                  useWorkspaceUIStore.getState().registerOpenedPage(activeWorkspaceId, pageId);
+                onSelectPage={(workspaceId, pageId) => {
+                  setActiveWorkspace(workspaceId);
+                  useWorkspaceUIStore.getState().setActivePage(workspaceId, pageId);
+                  useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, pageId);
                 }}
-                onCreatePage={async (kind) => {
-                  if (!activeWorkspaceId) {
-                    return;
-                  }
-
+                onCreatePage={async (workspaceId, kind) => {
+                  setActiveWorkspace(workspaceId);
                   const title = kind === 'document' ? 'New Document' : 'New Whiteboard';
-                  await createPage(activeWorkspaceId, { kind, title });
+                  await createPage(workspaceId, { kind, title });
                 }}
                 onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
                 onGoHome={handleOpenHome}
@@ -453,6 +448,8 @@ export const MainLayout = () => {
                 onTogglePin={togglePin}
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
+                onRenamePage={renamePage}
+                onDeletePage={deletePage}
               />
             )}
           </AnimatePresence>
