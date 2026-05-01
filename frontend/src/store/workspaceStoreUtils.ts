@@ -5,6 +5,7 @@ import { createDefaultTaskFilters } from '../features/tasks/taskFilterUtils';
 import { createDefaultTrackerConfig } from '../features/TrackerWidget/trackerUtils';
 import type { CalendarWidgetConfig } from '../types/widget';
 import { WIDGET_CATALOG } from '../lib/widgetCatalog';
+import type { WorkspacePage } from '../types/page';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
 
@@ -133,3 +134,23 @@ export const createWorkspacePatch = (workspace: Workspace, patch: Partial<Worksp
   ...workspace,
   ...patch,
 });
+
+export const getOrderedWorkspacePages = (workspace: Workspace | null | undefined): WorkspacePage[] => {
+  if (!workspace) {
+    return [];
+  }
+
+  return [...workspace.pages]
+    .filter((page) => !page.archived_at)
+    .sort((left, right) => {
+      if (left.position !== right.position) {
+        return left.position - right.position;
+      }
+
+      return left.title.localeCompare(right.title);
+    });
+};
+
+export const getInitialWorkspacePage = (workspace: Workspace | null | undefined): WorkspacePage | null => (
+  getOrderedWorkspacePages(workspace)[0] ?? null
+);

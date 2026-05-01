@@ -255,6 +255,9 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
   } | null>(null);
   const [resizeState, setResizeState] = useState<ResizeState | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const activePageId = useWorkspaceUIStore((state) => (
+    activeWorkspaceId ? state.activePageIdByWorkspace[activeWorkspaceId] ?? null : null
+  ));
   const widgetExists = useWorkspaceStore(useCallback((state) =>
     state.workspaces.some((workspace) => workspace.widgets.some((candidate) => candidate.id === widget.id)), [widget.id]));
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
@@ -309,8 +312,8 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         return;
       }
 
-      const currentZoom = activeWorkspaceId
-        ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+      const currentZoom = activePageId
+        ? useWorkspaceUIStore.getState().pageViewportById[activePageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
         : DEFAULT_WORKSPACE_ZOOM;
       const safeZoom = currentZoom > 0 ? currentZoom : 1;
 
@@ -354,7 +357,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeWorkspaceId, dragState, height, heightMv, onWidgetMove, widget.id, widget.layout?.zIndex, width, widthMv, xMv, yMv]);
+  }, [activePageId, dragState, height, heightMv, onWidgetMove, widget.id, widget.layout?.zIndex, width, widthMv, xMv, yMv]);
 
   useEffect(() => {
     if (!resizeState) {
@@ -366,8 +369,8 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
         return;
       }
 
-      const currentZoom = activeWorkspaceId
-        ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+      const currentZoom = activePageId
+        ? useWorkspaceUIStore.getState().pageViewportById[activePageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
         : DEFAULT_WORKSPACE_ZOOM;
       const safeZoom = currentZoom > 0 ? currentZoom : 1;
       const deltaX = (event.clientX - resizeState.startClientX) / safeZoom;
@@ -449,7 +452,7 @@ const WorkspaceWidgetCardComponent: React.FC<WorkspaceWidgetCardProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeWorkspaceId, heightMv, onWidgetMove, resizeConfig.maxWidth, resizeConfig.minHeight, resizeConfig.minWidth, resizeState, widget.id, widget.layout?.zIndex, widthMv, xMv, yMv]);
+  }, [activePageId, heightMv, onWidgetMove, resizeConfig.maxWidth, resizeConfig.minHeight, resizeConfig.minWidth, resizeState, widget.id, widget.layout?.zIndex, widthMv, xMv, yMv]);
 
   const startResize = (handle: ResizeHandle) => (event: React.PointerEvent<HTMLDivElement>) => {
     if (!resizeConfig.canResize) {

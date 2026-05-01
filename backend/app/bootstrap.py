@@ -5,8 +5,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy import text
 from sqlmodel import SQLModel, select
 
-from app.db.models import KanbanTask, Task, Widget, Workspace
-from app.services import kanban_service, workflow_service
+from app.db.models import KanbanTask, Page, Task, Widget, Workspace
+from app.services import kanban_service, page_service, workflow_service
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
         "DELETE FROM initiative WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = initiative.workspace_id)",
         "DELETE FROM tasktype WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = tasktype.workspace_id)",
         "DELETE FROM chathistory WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = chathistory.workspace_id)",
+        "DELETE FROM pagedocumentstate WHERE NOT EXISTS (SELECT 1 FROM page WHERE page.id = pagedocumentstate.page_id)",
+        "DELETE FROM page WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = page.workspace_id)",
         "DELETE FROM widget WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = widget.workspace_id)",
         "DELETE FROM workspacecreationsession WHERE created_workspace_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacecreationsession.created_workspace_id)",
         "DELETE FROM workspacetag WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE workspace.id = workspacetag.workspace_id)",
@@ -100,6 +102,13 @@ async def ensure_sqlite_schema_compatibility(db_engine) -> None:
             await conn.execute(text("ALTER TABLE chathistory ADD COLUMN assistant_response TEXT"))
             logger.info("Migración SQLite: añadida columna chathistory.assistant_response.")
 
+        widget_result = await conn.execute(text("PRAGMA table_info('widget')"))
+        widget_columns = {row[1] for row in widget_result.fetchall()}
+
+        if "page_id" not in widget_columns:
+            await conn.execute(text("ALTER TABLE widget ADD COLUMN page_id TEXT"))
+            logger.info("Migración SQLite: añadida columna widget.page_id.")
+
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
     async_session = sessionmaker(
@@ -159,6 +168,32 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
         await session.commit()
 
 
+async def ensure_pages_compatibility(db_engine) -> None:
+    async_session = sessionmaker(
+        db_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    async with async_session() as session:
+        workspaces_result = await session.execute(select(Workspace))
+        workspaces = list(workspaces_result.scalars().all())
+
+        for workspace in workspaces:
+            default_page = await page_service.ensure_default_whiteboard_page(session, workspace.id)
+            widgets_result = await session.execute(
+                select(Widget).where(Widget.workspace_id == workspace.id)
+            )
+            widgets = list(widgets_result.scalars().all())
+            for widget in widgets:
+                if not widget.page_id:
+                    widget.page_id = default_page.id
+                    widget.updated_at = page_service._utcnow()
+                    session.add(widget)
+
+        await session.commit()
+
+
 async def purge_archived_widgets(db_engine, retention_days: int = 7) -> int:
     async with db_engine.begin() as conn:
         result = await conn.execute(
@@ -195,6 +230,7 @@ async def run_startup_tasks(db_engine) -> None:
     await ensure_database_ready(db_engine)
     await ensure_sqlite_schema_compatibility(db_engine)
     await cleanup_orphan_workspace_domain_rows(db_engine)
+    await ensure_pages_compatibility(db_engine)
     await ensure_task_domain_compatibility(db_engine)
     logger.info("Base de datos lista.")
 

@@ -210,6 +210,7 @@ export interface WidgetInstance {
   config?: WidgetConfigUpdate;
   layout?: WidgetLayout;
   workspace_id?: string;
+  page_id?: string | null;
 }
 
 export interface AIOperationPatch extends WidgetConfigRecord {

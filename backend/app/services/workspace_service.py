@@ -11,6 +11,8 @@ from app.db.models import (
     Event,
     Initiative,
     KanbanTask,
+    Page,
+    PageDocumentState,
     Task,
     TaskScheduleBlock,
     TaskTimeEntry,
@@ -23,13 +25,14 @@ from app.db.models import (
     WorkspaceCreationSession,
 )
 from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
-from app.services import workflow_service
+from app.services import page_service, workflow_service
 from app.services.service_errors import ServiceNotFoundError
 
 
 def filter_archived_widgets(workspaces: List[Workspace]) -> List[Workspace]:
     for workspace in workspaces:
         workspace.widgets = [widget for widget in workspace.widgets if not widget.is_archived]
+        workspace.pages = [page for page in workspace.pages if not page_service.is_page_archived(page)]
     return workspaces
 
 
@@ -48,7 +51,10 @@ async def get_workspace_or_raise(
     statement = (
         select(Workspace)
         .where(Workspace.id == workspace_id)
-        .options(selectinload(Workspace.widgets))
+        .options(
+            selectinload(Workspace.widgets),
+            selectinload(Workspace.pages).selectinload(Page.document_state),
+        )
     )
     result = await session.execute(statement)
     workspace = result.scalar_one_or_none()
@@ -61,7 +67,10 @@ async def get_workspace_or_raise(
 async def list_workspaces(session: AsyncSession) -> List[Workspace]:
     statement = (
         select(Workspace)
-        .options(selectinload(Workspace.widgets))
+        .options(
+            selectinload(Workspace.widgets),
+            selectinload(Workspace.pages).selectinload(Page.document_state),
+        )
         .order_by(Workspace.is_pinned.desc(), Workspace.created_at)
     )
     result = await session.execute(statement)
@@ -71,6 +80,8 @@ async def list_workspaces(session: AsyncSession) -> List[Workspace]:
 async def create_workspace(session: AsyncSession, data: WorkspaceCreate) -> Workspace:
     workspace = Workspace(name=data.name, description=data.description)
     session.add(workspace)
+    await session.flush()
+    await page_service.create_default_whiteboard_page(session, workspace.id)
     await workflow_service.ensure_simple_tasks_workflow(session, workspace.id)
     await session.commit()
     return await get_workspace_or_raise(session, workspace.id, include_widgets=True)
@@ -123,6 +134,16 @@ async def delete_workspace(session: AsyncSession, workspace_id: str) -> Dict[str
     )
     await session.execute(
         sa_delete(ChatHistory).where(ChatHistory.workspace_id == workspace_id)
+    )
+    await session.execute(
+        sa_delete(PageDocumentState).where(
+            PageDocumentState.page_id.in_(
+                select(Page.id).where(Page.workspace_id == workspace_id)
+            )
+        )
+    )
+    await session.execute(
+        sa_delete(Page).where(Page.workspace_id == workspace_id)
     )
     await session.execute(
         sa_delete(Widget).where(Widget.workspace_id == workspace_id)

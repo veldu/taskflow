@@ -1,13 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, MoreHorizontal, Pin, Pencil, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FileText, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion'; // Importamos motion
+import type { WorkspacePage } from '../../types/page';
 import type { Workspace } from '../../types/workspace';
 
 // Props para controlar la selección de workspaces
 interface SidebarProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
+  activeWorkspace: Workspace | null;
+  activePageId: string | null;
   onSelectWorkspace: (id: string) => void;
+  onSelectPage?: (pageId: string) => void;
+  onCreatePage?: (kind: 'whiteboard' | 'document') => void;
   onCreateWorkspace?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
@@ -17,7 +22,11 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   workspaces,
   activeWorkspaceId,
+  activeWorkspace,
+  activePageId,
   onSelectWorkspace,
+  onSelectPage,
+  onCreatePage,
   onCreateWorkspace,
   onTogglePin,
   onRenameWorkspace,
@@ -50,6 +59,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     e.stopPropagation();
     setMenuOpenId(menuOpenId === id ? null : id);
   };
+
+  const orderedPages = useMemo<WorkspacePage[]>(
+    () => activeWorkspace
+      ? [...activeWorkspace.pages]
+        .filter((page) => !page.archived_at)
+        .sort((left, right) => left.position - right.position)
+      : [],
+    [activeWorkspace],
+  );
 
   return (
     <motion.aside
@@ -212,6 +230,66 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           );
         })}
+
+        {activeWorkspace ? (
+          <div className="mt-6 space-y-2 px-1">
+            <div className="flex items-center justify-between px-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+                Pages
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onCreatePage?.('whiteboard');
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                  title="New whiteboard page"
+                >
+                  <LayoutPanelTop size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onCreatePage?.('document');
+                  }}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                  title="New document page"
+                >
+                  <FileText size={13} />
+                </button>
+              </div>
+            </div>
+
+            {orderedPages.map((page) => {
+              const isActivePage = page.id === activePageId;
+              const PageIcon = page.kind === 'document' ? FileText : LayoutPanelTop;
+              return (
+                <button
+                  key={page.id}
+                  type="button"
+                  onClick={() => onSelectPage?.(page.id)}
+                  className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left transition"
+                  style={isActivePage
+                    ? { background: 'var(--accent-color-transparent)' }
+                    : undefined}
+                >
+                  <PageIcon
+                    size={14}
+                    className={isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)]'}
+                  />
+                  <span
+                    className={`truncate text-[12px] ${isActivePage ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)]'}`}
+                  >
+                    {page.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       <div className="px-6 py-5">

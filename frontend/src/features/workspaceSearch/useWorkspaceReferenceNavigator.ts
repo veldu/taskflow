@@ -18,6 +18,8 @@ export const useWorkspaceReferenceNavigator = () => {
   const bringWidgetToFront = useWidgetStore((state) => state.bringWidgetToFront);
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
+  const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
+  const registerOpenedPage = useWorkspaceUIStore((state) => state.registerOpenedPage);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
   const setTaskSearchQuery = useWorkspaceUIStore((state) => state.setTaskSearchQuery);
@@ -28,7 +30,17 @@ export const useWorkspaceReferenceNavigator = () => {
     [workspaces],
   );
 
-  const focusWidget = useCallback(async (widgetId: string, minimized?: boolean | null) => {
+  const focusWidget = useCallback(async (
+    workspaceId: string,
+    widgetId: string,
+    pageId?: string | null,
+    minimized?: boolean | null,
+  ) => {
+    if (pageId) {
+      setActivePage(workspaceId, pageId);
+      registerOpenedPage(workspaceId, pageId);
+    }
+
     if (minimized) {
       await restoreMinimizedWidget(widgetId);
     } else {
@@ -37,7 +49,7 @@ export const useWorkspaceReferenceNavigator = () => {
     }
 
     setViewportTargetWidgetId(widgetId);
-  }, [bringWidgetToFront, restoreMinimizedWidget, setFocusedWidgetId, setViewportTargetWidgetId]);
+  }, [bringWidgetToFront, registerOpenedPage, restoreMinimizedWidget, setActivePage, setFocusedWidgetId, setViewportTargetWidgetId]);
 
   const isReferenceUnavailable = useCallback((reference: InternalReferenceChipPayload) => {
     const workspace = workspacesById.get(reference.workspaceId);
@@ -62,7 +74,7 @@ export const useWorkspaceReferenceNavigator = () => {
 
   const navigateToReference = useCallback(async (
     reference: InternalReferenceChipPayload,
-    options?: { revealTaskInList?: boolean },
+    options?: { revealTaskInList?: boolean; onBeforeNavigate?: () => void },
   ) => {
     const workspace = workspacesById.get(reference.workspaceId);
     if (!workspace) {
@@ -75,7 +87,8 @@ export const useWorkspaceReferenceNavigator = () => {
         return false;
       }
 
-      await focusWidget(widget.id, widget.layout?.minimized);
+      options?.onBeforeNavigate?.();
+      await focusWidget(reference.workspaceId, widget.id, widget.page_id, widget.layout?.minimized);
       return true;
     }
 
@@ -85,9 +98,10 @@ export const useWorkspaceReferenceNavigator = () => {
         return false;
       }
 
+      options?.onBeforeNavigate?.();
       const navigationWidget = findTaskNavigationWidget(task, workspace.widgets);
       if (navigationWidget) {
-        await focusWidget(navigationWidget.id, navigationWidget.layout?.minimized);
+        await focusWidget(reference.workspaceId, navigationWidget.id, navigationWidget.page_id, navigationWidget.layout?.minimized);
         if (navigationWidget.type === 'task_list' && options?.revealTaskInList) {
           setTaskSearchQuery(task.title);
         }
@@ -103,9 +117,10 @@ export const useWorkspaceReferenceNavigator = () => {
         return false;
       }
 
+      options?.onBeforeNavigate?.();
       const navigationWidget = findEpicNavigationWidget(workspace.widgets);
       if (navigationWidget) {
-        await focusWidget(navigationWidget.id, navigationWidget.layout?.minimized);
+        await focusWidget(reference.workspaceId, navigationWidget.id, navigationWidget.page_id, navigationWidget.layout?.minimized);
       }
 
       openEpicEditModal(epic.id);
@@ -127,7 +142,8 @@ export const useWorkspaceReferenceNavigator = () => {
       return false;
     }
 
-    await focusWidget(navigationWidget.id, navigationWidget.layout?.minimized);
+    options?.onBeforeNavigate?.();
+    await focusWidget(reference.workspaceId, navigationWidget.id, navigationWidget.page_id, navigationWidget.layout?.minimized);
     requestCalendarEventDeepLink({
       eventId: event.id,
       preferredWidgetId: navigationWidget.id,

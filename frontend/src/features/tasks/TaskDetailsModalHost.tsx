@@ -28,6 +28,7 @@ export const TaskDetailsModalHost: React.FC = () => {
   const openedTaskId = useWorkspaceUIStore((state) => state.openedTaskId);
   const taskCreationDraft = useWorkspaceUIStore((state) => state.taskCreationDraft);
   const closeTaskDetails = useWorkspaceUIStore((state) => state.closeTaskDetails);
+  const dismissTaskDetails = useWorkspaceUIStore((state) => state.dismissTaskDetails);
   const openEpicCreateFromTask = useWorkspaceUIStore((state) => state.openEpicCreateFromTask);
   const openEpicEditFromTask = useWorkspaceUIStore((state) => state.openEpicEditFromTask);
   const openTaskTypeModal = useWorkspaceUIStore((state) => state.openTaskTypeModal);
@@ -298,6 +299,7 @@ export const TaskDetailsModalHost: React.FC = () => {
       preferredInitiativeId={preferredInitiativeId}
       preferredTaskTypeId={preferredTaskTypeId}
       onClose={closeTaskDetails}
+      onDismissForNavigation={dismissTaskDetails}
       onConsumePreferredInitiative={() => setPendingTaskInitiativeSelection(null)}
       onConsumePreferredTaskType={() => setPendingTaskTypeSelection(null)}
       onOpenEpicCreate={() => {

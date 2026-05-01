@@ -39,6 +39,7 @@ import {
 } from '../../features/workspace/workspaceZoom';
 import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
 import type { Workspace } from '../../types/workspace';
+import { getOrderedWorkspacePages } from '../../store/workspaceStoreUtils';
 
 export const MainLayout = () => {
   const [appView, setAppView] = useState<'home' | 'create_with_ai' | 'workspace'>('home');
@@ -61,6 +62,9 @@ export const MainLayout = () => {
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const activePageId = useWorkspaceUIStore((state) => (
+    activeWorkspaceId ? state.activePageIdByWorkspace[activeWorkspaceId] ?? null : null
+  ));
   const isLoading = useWorkspaceStore((state) => state.isLoading);
   const error = useWorkspaceStore((state) => state.error);
   const recentWorkspaceIds = useWorkspaceUIStore((state) => state.recentWorkspaceIds);
@@ -68,8 +72,8 @@ export const MainLayout = () => {
   const requestWorkspaceOverview = useWorkspaceUIStore((state) => state.requestWorkspaceOverview);
   const requestWorkspaceZoom = useWorkspaceUIStore((state) => state.requestWorkspaceZoom);
   const workspaceZoom = useWorkspaceUIStore((state) => (
-    activeWorkspaceId
-      ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+    activePageId
+      ? state.pageViewportById[activePageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
       : DEFAULT_WORKSPACE_ZOOM
   ));
 
@@ -78,6 +82,7 @@ export const MainLayout = () => {
   const loadAISettings = useAISettingsStore((state) => state.loadSettings);
   const aiSettings = useAISettingsStore((state) => state.settings);
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
+  const createPage = useWorkspaceStore((state) => state.createPage);
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
   const togglePin = useWorkspaceStore((state) => state.togglePin);
   const renameWorkspace = useWorkspaceStore((state) => state.renameWorkspace);
@@ -244,17 +249,31 @@ export const MainLayout = () => {
   };
 
   const handleAddWidget = async (widgetType: string) => {
+    if (activePage?.kind !== 'whiteboard') {
+      setIsWidgetSelectorOpen(false);
+      return;
+    }
+
     setIsWidgetSelectorOpen(false);
     await addWidget(widgetType, getViewportCenter() ?? undefined);
   };
 
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
+  const activePage = activeWorkspace && activePageId
+    ? activeWorkspace.pages.find((page) => page.id === activePageId) ?? getOrderedWorkspacePages(activeWorkspace)[0] ?? null
+    : null;
+
   const handleOpenWidgetSelector = useCallback(() => {
+    if (activePage?.kind !== 'whiteboard') {
+      return;
+    }
+
     aiInputBarRestoreRef.current = isAIInputBarVisible;
     if (isAIInputBarVisible) {
       setIsAIInputBarVisible(false);
     }
     setIsWidgetSelectorOpen(true);
-  }, [isAIInputBarVisible]);
+  }, [activePage?.kind, isAIInputBarVisible]);
 
   const handleCloseWidgetSelector = useCallback(() => {
     setIsWidgetSelectorOpen(false);
@@ -412,7 +431,25 @@ export const MainLayout = () => {
               <Sidebar
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
+                activeWorkspace={activeWorkspace}
+                activePageId={activePage?.id ?? null}
                 onSelectWorkspace={openWorkspace}
+                onSelectPage={(pageId) => {
+                  if (!activeWorkspaceId) {
+                    return;
+                  }
+
+                  useWorkspaceUIStore.getState().setActivePage(activeWorkspaceId, pageId);
+                  useWorkspaceUIStore.getState().registerOpenedPage(activeWorkspaceId, pageId);
+                }}
+                onCreatePage={async (kind) => {
+                  if (!activeWorkspaceId) {
+                    return;
+                  }
+
+                  const title = kind === 'document' ? 'New Document' : 'New Whiteboard';
+                  await createPage(activeWorkspaceId, { kind, title });
+                }}
                 onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
                 onTogglePin={togglePin}
                 onRenameWorkspace={renameWorkspace}

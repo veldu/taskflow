@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 from sqlmodel import SQLModel
+from app.schemas.page import PageRead
 
 
 class WorkspaceCreate(BaseModel):
@@ -21,6 +22,7 @@ class WidgetRead(SQLModel):
     type: str
     name: str
     workspace_id: str
+    page_id: Optional[str] = None
     layout: Dict[str, Any]
     config: Dict[str, Any]
 
@@ -36,6 +38,7 @@ class WorkspaceRead(SQLModel):
     description: Optional[str] = None
     is_pinned: bool
     updated_at: datetime
+    pages: List[PageRead] = []
     widgets: List[WidgetRead] = []
 
     model_config = {

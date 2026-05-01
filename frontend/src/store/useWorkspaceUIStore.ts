@@ -73,7 +73,7 @@ type FeedbackPillState = {
   message: string;
 };
 
-type WorkspaceViewport = {
+type PageViewport = {
   x: number;
   y: number;
   zoom: number;
@@ -92,7 +92,9 @@ type WorkspaceUIStore = {
   viewportOverviewRequestId: number;
   viewportZoomRequest: { id: number; zoom: number } | null;
   calendarEventDeepLinkRequest: CalendarEventDeepLinkRequest;
-  workspaceViewportById: Record<string, WorkspaceViewport>;
+  pageViewportById: Record<string, PageViewport>;
+  activePageIdByWorkspace: Record<string, string>;
+  openedPageIdsByWorkspace: Record<string, string[]>;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
   feedbackPill: FeedbackPillState | null;
@@ -111,9 +113,13 @@ type WorkspaceUIStore = {
   requestWorkspaceOverview: () => void;
   requestWorkspaceZoom: (zoom: number) => void;
   requestCalendarEventDeepLink: (payload: { eventId: string; preferredWidgetId?: string | null }) => void;
-  setWorkspaceViewport: (workspaceId: string, viewport: WorkspaceViewport) => void;
-  clearWorkspaceViewport: (workspaceId: string) => void;
-  setWorkspaceZoom: (workspaceId: string, zoom: number) => void;
+  setActivePage: (workspaceId: string, pageId: string) => void;
+  registerOpenedPage: (workspaceId: string, pageId: string) => void;
+  closeOpenedPage: (workspaceId: string, pageId: string) => void;
+  setPageViewport: (pageId: string, viewport: PageViewport) => void;
+  clearPageViewport: (pageId: string) => void;
+  setPageZoom: (pageId: string, zoom: number) => void;
+  removeWorkspacePages: (workspaceId: string) => void;
   setLastActiveWorkspaceId: (id: string | null) => void;
   registerOpenedWorkspace: (workspaceId: string) => void;
   removeRecentWorkspace: (workspaceId: string) => void;
@@ -132,6 +138,7 @@ type WorkspaceUIStore = {
   setPendingTaskInitiativeSelection: (selection: PendingTaskInitiativeSelection | null) => void;
   setPendingTaskTypeSelection: (selection: PendingTaskTypeSelection | null) => void;
   closeTaskDetails: () => void;
+  dismissTaskDetails: () => void;
   setTaskSearchQuery: (value: string) => void;
   setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
   clearTaskFocus: () => void;
@@ -146,7 +153,9 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       viewportOverviewRequestId: 0,
       viewportZoomRequest: null,
       calendarEventDeepLinkRequest: null,
-      workspaceViewportById: {},
+      pageViewportById: {},
+      activePageIdByWorkspace: {},
+      openedPageIdsByWorkspace: {},
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
       feedbackPill: null,
@@ -172,40 +181,91 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
           preferredWidgetId: preferredWidgetId ?? null,
         },
       }),
-      setWorkspaceViewport: (workspaceId, viewport) => set((state) => ({
-        workspaceViewportById: {
-          ...state.workspaceViewportById,
-          [workspaceId]: viewport,
-        },
-      })),
-      clearWorkspaceViewport: (workspaceId) => set((state) => {
-        if (!(workspaceId in state.workspaceViewportById)) {
+      setActivePage: (workspaceId, pageId) => set((state) => {
+        if (state.activePageIdByWorkspace[workspaceId] === pageId) {
           return state;
         }
 
-        const remainingViewports = { ...state.workspaceViewportById };
-        delete remainingViewports[workspaceId];
         return {
-          workspaceViewportById: remainingViewports,
+          activePageIdByWorkspace: {
+            ...state.activePageIdByWorkspace,
+            [workspaceId]: pageId,
+          },
         };
       }),
-      setWorkspaceZoom: (workspaceId, zoom) => set((state) => {
+      registerOpenedPage: (workspaceId, pageId) => set((state) => {
+        const currentOpenedPages = state.openedPageIdsByWorkspace[workspaceId] ?? [];
+        const nextOpenedPages = [
+          pageId,
+          ...currentOpenedPages.filter((id) => id !== pageId),
+        ].slice(0, 12);
+
+        if (
+          currentOpenedPages.length === nextOpenedPages.length
+          && currentOpenedPages.every((id, index) => id === nextOpenedPages[index])
+        ) {
+          return state;
+        }
+
+        return {
+          openedPageIdsByWorkspace: {
+            ...state.openedPageIdsByWorkspace,
+            [workspaceId]: nextOpenedPages,
+          },
+        };
+      }),
+      closeOpenedPage: (workspaceId, pageId) => set((state) => ({
+        openedPageIdsByWorkspace: {
+          ...state.openedPageIdsByWorkspace,
+          [workspaceId]: (state.openedPageIdsByWorkspace[workspaceId] ?? []).filter((id) => id !== pageId),
+        },
+      })),
+      setPageViewport: (pageId, viewport) => set((state) => ({
+        pageViewportById: {
+          ...state.pageViewportById,
+          [pageId]: viewport,
+        },
+      })),
+      clearPageViewport: (pageId) => set((state) => {
+        if (!(pageId in state.pageViewportById)) {
+          return state;
+        }
+
+        const remainingViewports = { ...state.pageViewportById };
+        delete remainingViewports[pageId];
+        return {
+          pageViewportById: remainingViewports,
+        };
+      }),
+      setPageZoom: (pageId, zoom) => set((state) => {
         const nextZoom = clampWorkspaceZoom(zoom);
-        const previousViewport = state.workspaceViewportById[workspaceId];
+        const previousViewport = state.pageViewportById[pageId];
 
         if (previousViewport && Math.abs(previousViewport.zoom - nextZoom) < 0.0001) {
           return state;
         }
 
         return {
-          workspaceViewportById: {
-            ...state.workspaceViewportById,
-            [workspaceId]: {
+          pageViewportById: {
+            ...state.pageViewportById,
+            [pageId]: {
               x: previousViewport?.x ?? 0,
               y: previousViewport?.y ?? 0,
               zoom: nextZoom,
             },
           },
+        };
+      }),
+      removeWorkspacePages: (workspaceId) => set((state) => {
+        const nextActivePageIdByWorkspace = { ...state.activePageIdByWorkspace };
+        delete nextActivePageIdByWorkspace[workspaceId];
+
+        const nextOpenedPageIdsByWorkspace = { ...state.openedPageIdsByWorkspace };
+        delete nextOpenedPageIdsByWorkspace[workspaceId];
+
+        return {
+          activePageIdByWorkspace: nextActivePageIdByWorkspace,
+          openedPageIdsByWorkspace: nextOpenedPageIdsByWorkspace,
         };
       }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
@@ -281,6 +341,12 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         epicModalState: state.returnEpicModalState ?? state.epicModalState,
         returnEpicModalState: null,
       })),
+      dismissTaskDetails: () => set({
+        openedTaskId: null,
+        taskCreationDraft: null,
+        pendingTaskInitiativeSelection: null,
+        returnEpicModalState: null,
+      }),
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
@@ -292,22 +358,24 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       name: 'taskflow-workspace-ui',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
-        workspaceViewportById: state.workspaceViewportById,
+        pageViewportById: state.pageViewportById,
+        activePageIdByWorkspace: state.activePageIdByWorkspace,
+        openedPageIdsByWorkspace: state.openedPageIdsByWorkspace,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds,
       }),
       merge: (persistedState, currentState) => {
         const typedPersistedState = persistedState as Partial<WorkspaceUIStore> & {
           workspaceZoom?: number;
-          workspaceViewportById?: Record<string, Partial<WorkspaceViewport>>;
+          pageViewportById?: Record<string, Partial<PageViewport>>;
         };
         const legacyZoom = clampWorkspaceZoom(typedPersistedState.workspaceZoom ?? DEFAULT_WORKSPACE_ZOOM);
-        const persistedViewports = typedPersistedState.workspaceViewportById ?? {};
+        const persistedViewports = typedPersistedState.pageViewportById ?? {};
 
         return {
           ...currentState,
           ...typedPersistedState,
-          workspaceViewportById: Object.fromEntries(
+          pageViewportById: Object.fromEntries(
             Object.entries(persistedViewports).map(([workspaceId, viewport]) => [
               workspaceId,
               {

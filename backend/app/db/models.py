@@ -16,6 +16,10 @@ class Workspace(SQLModel, table=True):
     is_pinned: bool = Field(default=False) 
     
     metadata_config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    pages: List["Page"] = Relationship(
+        back_populates="workspace",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
     widgets: List["Widget"] = Relationship(
         back_populates="workspace", 
         sa_relationship_kwargs={"cascade": "all, delete-orphan"}
@@ -69,11 +73,38 @@ class WorkspaceTag(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class Page(SQLModel, table=True):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    parent_page_id: Optional[str] = Field(default=None, foreign_key="page.id", index=True)
+    kind: str = Field(default="whiteboard", index=True)
+    title: str = Field(default="Untitled Page")
+    icon: Optional[str] = Field(default=None)
+    position: int = Field(default=0, index=True)
+    archived_at: Optional[datetime] = Field(default=None, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    workspace: Optional[Workspace] = Relationship(back_populates="pages")
+    document_state: Optional["PageDocumentState"] = Relationship(
+        sa_relationship_kwargs={"uselist": False}
+    )
+
+
+class PageDocumentState(SQLModel, table=True):
+    page_id: str = Field(primary_key=True, foreign_key="page.id")
+    content: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    presentation: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 
 # --- WIDGET ---
 class Widget(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
+    page_id: Optional[str] = Field(default=None, foreign_key="page.id", index=True)
     type: str = Field(index=True) # ej: "kanban", "notes"
     name: str = Field(default="Nuevo Widget")
     

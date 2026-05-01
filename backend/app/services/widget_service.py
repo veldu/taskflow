@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
 from app.services.html_sanitizer import sanitize_rich_text_html
+from app.services import page_service
 from app.services.service_errors import ServiceNotFoundError
 from app.services import kanban_service
 
@@ -37,10 +38,16 @@ def _normalize_widget_layout(current_layout: Dict[str, Any], layout_patch: Dict[
 
 
 async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widget:
+    page_id = widget_in.page_id
+    if not page_id:
+        page = await page_service.ensure_default_whiteboard_page(session, widget_in.workspace_id)
+        page_id = page.id
+
     widget = Widget(
         name=widget_in.name,
         type=widget_in.type,
         workspace_id=widget_in.workspace_id,
+        page_id=page_id,
         config=_sanitize_widget_config(widget_in.type, widget_in.config or {}),
         layout=widget_in.layout,
     )
@@ -123,6 +130,7 @@ async def restore_widget(session: AsyncSession, widget_id: str) -> Dict[str, Any
             "config": widget.config,
             "layout": widget.layout,
             "workspace_id": widget.workspace_id,
+            "page_id": widget.page_id,
         },
     }
 

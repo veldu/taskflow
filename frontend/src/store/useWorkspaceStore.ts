@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/apiClient';
 import type { Workspace } from '../types/workspace';
+import type { PageKind, WorkspacePage } from '../types/page';
 import {
   createWorkspacePatch,
+  getInitialWorkspacePage,
 } from './workspaceStoreUtils';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
@@ -22,6 +24,7 @@ export type WorkspaceStore = {
   setActiveWorkspace: (id: string | null) => void;
   hydrateWorkspace: (workspace: Workspace) => Promise<void>;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
+  createPage: (workspaceId: string, payload: { kind: PageKind; title: string }) => Promise<WorkspacePage | null>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<void>;
@@ -61,6 +64,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           await preloadWorkspaceResources(activeWorkspaceId);
         }
 
+        const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null;
+        const initialPage = getInitialWorkspacePage(activeWorkspace);
+
         set({
           workspaces,
           activeWorkspaceId,
@@ -68,6 +74,14 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         });
         if (activeWorkspaceId) {
           useWorkspaceUIStore.getState().registerOpenedWorkspace(activeWorkspaceId);
+          if (initialPage) {
+            const rememberedPageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[activeWorkspaceId];
+            const nextPageId = activeWorkspace?.pages.some((page) => page.id === rememberedPageId && !page.archived_at)
+              ? rememberedPageId!
+              : initialPage.id;
+            useWorkspaceUIStore.getState().setActivePage(activeWorkspaceId, nextPageId);
+            useWorkspaceUIStore.getState().registerOpenedPage(activeWorkspaceId, nextPageId);
+          }
         } else {
           useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
         }
@@ -97,6 +111,16 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkspaceUIStore.getState().closeTaskDetails();
       useWorkspaceUIStore.getState().closeEpicModal();
       useWorkspaceUIStore.getState().registerOpenedWorkspace(id);
+      const targetWorkspace = get().workspaces.find((workspace) => workspace.id === id) ?? null;
+      const initialPage = getInitialWorkspacePage(targetWorkspace);
+      if (initialPage) {
+        const rememberedPageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[id];
+        const nextPageId = targetWorkspace?.pages.some((page) => page.id === rememberedPageId && !page.archived_at)
+          ? rememberedPageId!
+          : initialPage.id;
+        useWorkspaceUIStore.getState().setActivePage(id, nextPageId);
+        useWorkspaceUIStore.getState().registerOpenedPage(id, nextPageId);
+      }
       set({ activeWorkspaceId: id });
 
       void (async () => {
@@ -110,6 +134,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkspaceUIStore.getState().closeTaskDetails();
       useWorkspaceUIStore.getState().closeEpicModal();
       await preloadWorkspaceResources(workspace.id);
+      const initialPage = getInitialWorkspacePage(workspace);
 
       set((state) => {
         const existingWorkspace = state.workspaces.find((item) => item.id === workspace.id);
@@ -126,6 +151,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       });
 
       useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
+      if (initialPage) {
+        useWorkspaceUIStore.getState().setActivePage(workspace.id, initialPage.id);
+        useWorkspaceUIStore.getState().registerOpenedPage(workspace.id, initialPage.id);
+      }
     },
 
     createWorkspace: async (name = 'Espacio de Trabajo') => {
@@ -139,6 +168,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           activeWorkspaceId: workspace.id,
         }));
         useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
+        const initialPage = getInitialWorkspacePage(workspace);
+        if (initialPage) {
+          useWorkspaceUIStore.getState().setActivePage(workspace.id, initialPage.id);
+          useWorkspaceUIStore.getState().registerOpenedPage(workspace.id, initialPage.id);
+        }
         return workspace;
       } catch (error) {
         console.error(error);
@@ -157,7 +191,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkflowStore.getState().removeWorkspaceWorkflowCache(workspaceId);
       useInitiativeStore.getState().removeWorkspaceInitiativeCache(workspaceId);
       useCalendarStore.getState().invalidateWorkspaceCalendar(workspaceId);
-      useWorkspaceUIStore.getState().clearWorkspaceViewport(workspaceId);
+      useWorkspaceUIStore.getState().removeWorkspacePages(workspaceId);
       const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
       const nextActiveWorkspaceId =
         previousActiveWorkspaceId === workspaceId
@@ -189,6 +223,36 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         if (previousActiveWorkspaceId) {
           useWorkspaceUIStore.getState().registerOpenedWorkspace(previousActiveWorkspaceId);
         }
+      }
+    },
+
+    createPage: async (workspaceId, payload) => {
+      try {
+        const page = await apiRequest<WorkspacePage>('/pages/', {
+          method: 'POST',
+          body: {
+            workspace_id: workspaceId,
+            kind: payload.kind,
+            title: payload.title,
+          },
+        });
+
+        set((state) => ({
+          workspaces: state.workspaces.map((workspace) => (
+            workspace.id === workspaceId
+              ? {
+                ...workspace,
+                pages: [...workspace.pages, page],
+              }
+              : workspace
+          )),
+        }));
+        useWorkspaceUIStore.getState().setActivePage(workspaceId, page.id);
+        useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, page.id);
+        return page;
+      } catch (error) {
+        console.error(error);
+        return null;
       }
     },
 

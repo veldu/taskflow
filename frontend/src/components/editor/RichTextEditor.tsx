@@ -48,6 +48,7 @@ interface RichTextEditorProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  onBeforeNavigateToReference?: () => void;
 }
 
 type SlashCommand = {
@@ -140,7 +141,7 @@ const renderInternalReferenceIcon = (
   return <CalendarDays size={12} />;
 };
 
-const InternalReferenceChipComponent = ({ node }: NodeViewProps) => {
+const InternalReferenceChipComponent = ({ node, extension }: NodeViewProps) => {
   const reference = node.attrs as InternalReferenceChipPayload;
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const tasksByWorkspace = useTaskStore((state) => state.tasksByWorkspace);
@@ -189,7 +190,10 @@ const InternalReferenceChipComponent = ({ node }: NodeViewProps) => {
             return;
           }
 
-          void navigateToReference(reference, { revealTaskInList: false });
+          void navigateToReference(reference, {
+            revealTaskInList: false,
+            onBeforeNavigate: extension.options.onBeforeNavigateToReference as (() => void) | undefined,
+          });
         }}
         className={cn(
           'mx-0.5 inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 align-middle text-left shadow-sm transition',
@@ -220,6 +224,12 @@ const InternalReferenceChipExtension = Node.create({
   inline: true,
   atom: true,
   selectable: true,
+
+  addOptions() {
+    return {
+      onBeforeNavigateToReference: undefined as (() => void) | undefined,
+    };
+  },
 
   addAttributes() {
     return {
@@ -397,6 +407,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   onChange,
   placeholder = "Write '/' to see commands...",
   className,
+  onBeforeNavigateToReference,
 }) => {
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -448,7 +459,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       StarterKit.configure({
         codeBlock: false,
       }),
-      InternalReferenceChipExtension,
+      InternalReferenceChipExtension.configure({
+        onBeforeNavigateToReference,
+      }),
       CodeBlockLowlight.extend({
         addNodeView() {
           return ReactNodeViewRenderer(CodeBlockComponent);

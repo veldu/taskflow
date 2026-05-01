@@ -34,6 +34,7 @@ interface TaskDetailsModalProps {
   preferredInitiativeId?: string | null;
   preferredTaskTypeId?: string | null;
   onClose: () => void;
+  onDismissForNavigation: () => void;
   onConsumePreferredInitiative?: () => void;
   onConsumePreferredTaskType?: () => void;
   onOpenEpicCreate: () => void;
@@ -136,6 +137,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
   preferredInitiativeId,
   preferredTaskTypeId,
   onClose,
+  onDismissForNavigation,
   onConsumePreferredInitiative,
   onConsumePreferredTaskType,
   onOpenEpicCreate,
@@ -662,6 +664,7 @@ const TaskDetailsModalContent: React.FC<TaskDetailsModalContentProps> = ({
                         onChange={setDescription}
                         placeholder="Add a description..."
                         className="h-[clamp(18rem,34vh,24rem)] min-h-0"
+                        onBeforeNavigateToReference={onDismissForNavigation}
                       />
                     </div>
                   </section>

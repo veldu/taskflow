@@ -1,6 +1,6 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceCanvas.tsx
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { animate, motion, useDragControls, useMotionValue, type Transition } from "framer-motion";
 import { useWorkspaceUIStore } from "../../store/useWorkspaceUIStore";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
@@ -57,11 +57,14 @@ export const WorkspaceCanvas: React.FC<{
   const initialX = -(CANVAS_SIZE / 2) + 500;
   const initialY = -(CANVAS_SIZE / 2) + 400;
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const initialViewport = activeWorkspaceId
-    ? useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const activePageIdByWorkspace = useWorkspaceUIStore((state) => state.activePageIdByWorkspace);
+  const activePageId = activeWorkspaceId ? activePageIdByWorkspace[activeWorkspaceId] ?? null : null;
+  const initialViewport = activePageId
+    ? useWorkspaceUIStore.getState().pageViewportById[activePageId]
     : null;
   const currentWorkspaceViewport = useWorkspaceUIStore((state) => (
-    activeWorkspaceId ? state.workspaceViewportById[activeWorkspaceId] ?? null : null
+    activePageId ? state.pageViewportById[activePageId] ?? null : null
   ));
   const currentWorkspaceZoom = clampWorkspaceZoom(currentWorkspaceViewport?.zoom ?? DEFAULT_WORKSPACE_ZOOM);
   const x = useMotionValue(initialViewport?.x ?? initialX);
@@ -73,14 +76,17 @@ export const WorkspaceCanvas: React.FC<{
   const viewportOverviewRequestId = useWorkspaceUIStore((state) => state.viewportOverviewRequestId);
   const viewportZoomRequest = useWorkspaceUIStore((state) => state.viewportZoomRequest);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
-  const setWorkspaceViewport = useWorkspaceUIStore((state) => state.setWorkspaceViewport);
-  const widgets = useWorkspaceStore((state) => {
-    if (!state.activeWorkspaceId) {
-      return [];
-    }
-
-    return state.workspaces.find((workspace) => workspace.id === state.activeWorkspaceId)?.widgets ?? [];
-  });
+  const setPageViewport = useWorkspaceUIStore((state) => state.setPageViewport);
+  const workspaceWidgets = useMemo(() => (
+    activeWorkspaceId
+      ? workspaces.find((workspace) => workspace.id === activeWorkspaceId)?.widgets ?? []
+      : []
+  ), [activeWorkspaceId, workspaces]);
+  const widgets = useMemo(() => (
+    activePageId
+      ? workspaceWidgets.filter((widget) => widget.page_id === activePageId)
+      : []
+  ), [activePageId, workspaceWidgets]);
   const appearance = useSettingsStore((state) => state.settings.appearance);
   const workspaceSettings = useSettingsStore((state) => state.settings.workspace);
   const keyboardNavigationEnabled = workspaceSettings.keyboardNavigationEnabled;
@@ -89,8 +95,8 @@ export const WorkspaceCanvas: React.FC<{
     ? getWorkspacePatternStyle(appearance.workspacePattern, appearance.patternIntensity)
     : { backgroundImage: 'none', backgroundSize: 'auto' as const };
 
-  const scheduleZoomPersistence = useCallback((workspaceId: string | null, nextScale: number) => {
-    if (!workspaceId) {
+  const scheduleZoomPersistence = useCallback((pageId: string | null, nextScale: number) => {
+    if (!pageId) {
       return;
     }
 
@@ -100,17 +106,17 @@ export const WorkspaceCanvas: React.FC<{
 
     persistZoomTimeoutRef.current = setTimeout(() => {
       persistZoomTimeoutRef.current = null;
-      const persistedZoom = useWorkspaceUIStore.getState().workspaceViewportById[workspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
+      const persistedZoom = useWorkspaceUIStore.getState().pageViewportById[pageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
       if (Math.abs(persistedZoom - nextScale) < 0.0001) {
         return;
       }
 
-      useWorkspaceUIStore.getState().setWorkspaceZoom(workspaceId, nextScale);
+      useWorkspaceUIStore.getState().setPageZoom(pageId, nextScale);
     }, 140);
   }, []);
 
-  const scheduleViewportPersistence = useCallback((workspaceId: string | null) => {
-    if (!workspaceId) {
+  const scheduleViewportPersistence = useCallback((pageId: string | null) => {
+    if (!pageId) {
       return;
     }
 
@@ -125,7 +131,7 @@ export const WorkspaceCanvas: React.FC<{
         y: y.get(),
         zoom: scale.get(),
       };
-      const persistedViewport = useWorkspaceUIStore.getState().workspaceViewportById[workspaceId];
+      const persistedViewport = useWorkspaceUIStore.getState().pageViewportById[pageId];
       if (
         persistedViewport
         && Math.abs(persistedViewport.x - nextViewport.x) < 0.0001
@@ -135,7 +141,7 @@ export const WorkspaceCanvas: React.FC<{
         return;
       }
 
-      useWorkspaceUIStore.getState().setWorkspaceViewport(workspaceId, nextViewport);
+      useWorkspaceUIStore.getState().setPageViewport(pageId, nextViewport);
     }, 140);
   }, [scale, x, y]);
 
@@ -173,17 +179,17 @@ export const WorkspaceCanvas: React.FC<{
     });
   }, [onViewportCenterChange, scale]);
 
-  const persistViewport = useCallback((workspaceId: string | null) => {
-    if (!workspaceId) {
+  const persistViewport = useCallback((pageId: string | null) => {
+    if (!pageId) {
       return;
     }
 
-    setWorkspaceViewport(workspaceId, {
+    setPageViewport(pageId, {
       x: x.get(),
       y: y.get(),
       zoom: scale.get(),
     });
-  }, [scale, setWorkspaceViewport, x, y]);
+  }, [scale, setPageViewport, x, y]);
 
   const stopKeyboardNavigation = useCallback(() => {
     pressedKeysRef.current.clear();
@@ -270,20 +276,20 @@ export const WorkspaceCanvas: React.FC<{
       if (keyboardNavigationActiveRef.current) {
         return;
       }
-      scheduleViewportPersistence(activeWorkspaceId);
+      scheduleViewportPersistence(activePageId);
     });
     const unsubscribeY = y.on("change", (val) => {
       reportCenter(x.get(), val);
       if (keyboardNavigationActiveRef.current) {
         return;
       }
-      scheduleViewportPersistence(activeWorkspaceId);
+      scheduleViewportPersistence(activePageId);
     });
     return () => {
       unsubscribeX();
       unsubscribeY();
     };
-  }, [activeWorkspaceId, reportCenter, scheduleViewportPersistence, x, y]);
+  }, [activePageId, reportCenter, scheduleViewportPersistence, x, y]);
 
   useEffect(() => () => {
     if (persistViewportTimeoutRef.current) {
@@ -291,43 +297,43 @@ export const WorkspaceCanvas: React.FC<{
       persistViewportTimeoutRef.current = null;
     }
 
-    persistViewport(activeWorkspaceId);
+    persistViewport(activePageId);
 
     if (persistZoomTimeoutRef.current) {
       clearTimeout(persistZoomTimeoutRef.current);
       persistZoomTimeoutRef.current = null;
-      if (activeWorkspaceId) {
+      if (activePageId) {
         const currentScale = scale.get();
-        const persistedZoom = useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
+        const persistedZoom = useWorkspaceUIStore.getState().pageViewportById[activePageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM;
         if (Math.abs(persistedZoom - currentScale) >= 0.0001) {
-          useWorkspaceUIStore.getState().setWorkspaceZoom(activeWorkspaceId, currentScale);
+          useWorkspaceUIStore.getState().setPageZoom(activePageId, currentScale);
         }
       }
     }
 
     stopTargetViewportAnimation();
     stopKeyboardNavigation();
-  }, [activeWorkspaceId, persistViewport, scale, stopKeyboardNavigation, stopTargetViewportAnimation]);
+  }, [activePageId, persistViewport, scale, stopKeyboardNavigation, stopTargetViewportAnimation]);
 
-  const previousWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+  const previousPageIdRef = useRef<string | null>(activePageId);
 
   useEffect(() => {
-    const previousWorkspaceId = previousWorkspaceIdRef.current;
+    const previousPageId = previousPageIdRef.current;
     if (persistViewportTimeoutRef.current) {
       clearTimeout(persistViewportTimeoutRef.current);
       persistViewportTimeoutRef.current = null;
     }
-    if (previousWorkspaceId && previousWorkspaceId !== activeWorkspaceId) {
-      persistViewport(previousWorkspaceId);
+    if (previousPageId && previousPageId !== activePageId) {
+      persistViewport(previousPageId);
     }
 
-    previousWorkspaceIdRef.current = activeWorkspaceId;
+    previousPageIdRef.current = activePageId;
 
-    if (!activeWorkspaceId) {
+    if (!activePageId) {
       return;
     }
 
-    const nextViewport = useWorkspaceUIStore.getState().workspaceViewportById[activeWorkspaceId];
+    const nextViewport = useWorkspaceUIStore.getState().pageViewportById[activePageId];
     const nextX = nextViewport?.x ?? initialX;
     const nextY = nextViewport?.y ?? initialY;
     const nextScale = clampWorkspaceZoom(nextViewport?.zoom ?? DEFAULT_WORKSPACE_ZOOM);
@@ -338,7 +344,7 @@ export const WorkspaceCanvas: React.FC<{
     y.set(clampedY);
     setConstraints(bounds);
     reportCenter(clampedX, clampedY);
-  }, [activeWorkspaceId, clampPosition, initialX, initialY, persistViewport, reportCenter, scale, x, y]);
+  }, [activePageId, clampPosition, initialX, initialY, persistViewport, reportCenter, scale, x, y]);
 
   const applyZoom = useCallback((targetScale: number, clientX: number, clientY: number) => {
     stopTargetViewportAnimation();
@@ -366,12 +372,12 @@ export const WorkspaceCanvas: React.FC<{
     setConstraints(bounds);
     x.set(clampedX);
     y.set(clampedY);
-    scheduleZoomPersistence(activeWorkspaceId, nextScale);
-  }, [activeWorkspaceId, clampPosition, scale, scheduleZoomPersistence, stopTargetViewportAnimation, x, y]);
+    scheduleZoomPersistence(activePageId, nextScale);
+  }, [activePageId, clampPosition, scale, scheduleZoomPersistence, stopTargetViewportAnimation, x, y]);
 
   const applyKeyboardZoom = useCallback((targetScale: number) => {
     stopTargetViewportAnimation();
-    if (!activeWorkspaceId) {
+    if (!activePageId) {
       return;
     }
 
@@ -401,9 +407,9 @@ export const WorkspaceCanvas: React.FC<{
     x.set(nextPosition.x);
     y.set(nextPosition.y);
     reportCenter(nextPosition.x, nextPosition.y);
-    scheduleViewportPersistence(activeWorkspaceId);
+    scheduleViewportPersistence(activePageId);
   }, [
-    activeWorkspaceId,
+    activePageId,
     clampPosition,
     reportCenter,
     scale,
@@ -434,10 +440,10 @@ export const WorkspaceCanvas: React.FC<{
   }, [applyZoom, currentWorkspaceZoom, scale]);
 
   useEffect(() => {
-    if (!keyboardNavigationEnabled || !activeWorkspaceId) {
+    if (!keyboardNavigationEnabled || !activePageId) {
       stopKeyboardNavigation();
     }
-  }, [activeWorkspaceId, keyboardNavigationEnabled, keyboardNavigationPreset, stopKeyboardNavigation]);
+  }, [activePageId, keyboardNavigationEnabled, keyboardNavigationPreset, stopKeyboardNavigation]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -468,12 +474,12 @@ export const WorkspaceCanvas: React.FC<{
   }, [applyZoom, scale]);
 
   useEffect(() => {
-    if (!activeWorkspaceId || !keyboardNavigationEnabled) {
+    if (!activeWorkspaceId || !activePageId || !keyboardNavigationEnabled) {
       return;
     }
 
     const stepKeyboardNavigation = (frameTime: number) => {
-      if (!activeWorkspaceId || !keyboardNavigationEnabled || hasBlockingWorkspaceOverlay(document)) {
+      if (!activeWorkspaceId || !activePageId || !keyboardNavigationEnabled || hasBlockingWorkspaceOverlay(document)) {
         stopKeyboardNavigation();
         return;
       }
@@ -509,7 +515,7 @@ export const WorkspaceCanvas: React.FC<{
         y.set(nextPosition.y);
         setConstraints(nextPosition.bounds);
         reportCenter(nextPosition.x, nextPosition.y);
-        scheduleViewportPersistence(activeWorkspaceId);
+        scheduleViewportPersistence(activePageId);
       }
 
       if (intent.zoom) {
@@ -595,6 +601,7 @@ export const WorkspaceCanvas: React.FC<{
     };
   }, [
     activeWorkspaceId,
+    activePageId,
     applyKeyboardZoom,
     clampPosition,
     keyboardNavigationEnabled,
@@ -609,7 +616,7 @@ export const WorkspaceCanvas: React.FC<{
   ]);
 
   useEffect(() => {
-    if (!viewportTargetWidgetId || !activeWorkspaceId) {
+    if (!viewportTargetWidgetId || !activePageId) {
       return;
     }
 
@@ -643,14 +650,14 @@ export const WorkspaceCanvas: React.FC<{
       nextScale,
     );
 
-    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activePageId);
     setViewportTargetWidgetId(null);
-  }, [activeWorkspaceId, animateViewportTo, clampPosition, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets]);
+  }, [activePageId, animateViewportTo, clampPosition, scale, setViewportTargetWidgetId, viewportTargetWidgetId, widgets]);
 
   const previousOverviewRequestIdRef = useRef(viewportOverviewRequestId);
 
   useEffect(() => {
-    if (!activeWorkspaceId || viewportOverviewRequestId === previousOverviewRequestIdRef.current) {
+    if (!activePageId || viewportOverviewRequestId === previousOverviewRequestIdRef.current) {
       return;
     }
     previousOverviewRequestIdRef.current = viewportOverviewRequestId;
@@ -664,7 +671,7 @@ export const WorkspaceCanvas: React.FC<{
     if (visibleWidgets.length === 0) {
       const nextScale = DEFAULT_WORKSPACE_ZOOM;
       const nextPosition = clampPosition(initialX, initialY, nextScale);
-      animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
+      animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activePageId);
       return;
     }
 
@@ -705,9 +712,9 @@ export const WorkspaceCanvas: React.FC<{
       nextScale,
     );
 
-    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId);
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activePageId);
   }, [
-    activeWorkspaceId,
+    activePageId,
     animateViewportTo,
     clampPosition,
     initialX,
@@ -719,7 +726,7 @@ export const WorkspaceCanvas: React.FC<{
   const previousZoomRequestIdRef = useRef(viewportZoomRequest?.id ?? null);
 
   useEffect(() => {
-    if (!activeWorkspaceId || !viewportZoomRequest || viewportZoomRequest.id === previousZoomRequestIdRef.current) {
+    if (!activePageId || !viewportZoomRequest || viewportZoomRequest.id === previousZoomRequestIdRef.current) {
       return;
     }
     previousZoomRequestIdRef.current = viewportZoomRequest.id;
@@ -745,9 +752,9 @@ export const WorkspaceCanvas: React.FC<{
       nextScale,
     );
 
-    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activeWorkspaceId, BUTTON_ZOOM_TRANSITION);
+    animateViewportTo(nextPosition.x, nextPosition.y, nextScale, nextPosition.bounds, activePageId, BUTTON_ZOOM_TRANSITION);
   }, [
-    activeWorkspaceId,
+    activePageId,
     animateViewportTo,
     clampPosition,
     scale,
@@ -768,7 +775,7 @@ export const WorkspaceCanvas: React.FC<{
         dragConstraints={constraints}
         dragMomentum={false}
         onDragEnd={() => {
-          persistViewport(activeWorkspaceId);
+          persistViewport(activePageId);
         }}
         onPointerDown={(e) => {
           // Solo arrastrar el canvas si clicamos directamente en el fondo (no en un widget)

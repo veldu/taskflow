@@ -39,6 +39,9 @@ const updateWidgetInDomainStore = (
 
 export const applyAIOperation = (operation: string, widgetId: string, patch: AIOperationPatch) => {
   const activeId = useWorkspaceStore.getState().activeWorkspaceId;
+  const activePageId = activeId
+    ? useWorkspaceUIStore.getState().activePageIdByWorkspace[activeId] ?? null
+    : null;
   if (!activeId) return;
 
   if (operation === 'CREATE') {
@@ -48,6 +51,8 @@ export const applyAIOperation = (operation: string, widgetId: string, patch: AIO
       name: patch.title || getDefaultWidgetName(patch.type || 'notes'),
       config: patch.config || getDefaultWidgetConfig(patch.type || 'notes'),
       layout: asWidgetLayout(patch.layout, patch.type || 'notes'),
+      workspace_id: activeId,
+      page_id: activePageId,
     };
 
     useWorkspaceStore.setState((state) => ({

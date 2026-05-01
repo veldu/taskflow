@@ -15,7 +15,7 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationTaskListModule,
     WorkspaceCreationTrackerModule,
 )
-from app.services import kanban_service, workflow_service, workspace_service
+from app.services import kanban_service, page_service, workflow_service, workspace_service
 from app.features.orchestrator.support import render_markdown_to_html
 
 
@@ -106,6 +106,7 @@ def _build_notes_content(
 async def _create_widget(
     session: AsyncSession,
     workspace_id: str,
+    page_id: str,
     module: WorkspaceCreationModule,
     role_index: int,
     workspace_goal: str,
@@ -201,6 +202,7 @@ async def _create_widget(
 
     widget = Widget(
         workspace_id=workspace_id,
+        page_id=page_id,
         type=module.module_type,
         name=module.name,
         config=config,
@@ -291,6 +293,7 @@ async def build_workspace_from_blueprint(
     session.add(workspace)
     await session.flush()
 
+    default_page = await page_service.create_default_whiteboard_page(session, workspace.id)
     await workflow_service.ensure_simple_tasks_workflow(session, workspace.id)
 
     role_counts: Dict[str, int] = {}
@@ -305,6 +308,7 @@ async def build_workspace_from_blueprint(
         widget = await _create_widget(
             session,
             workspace.id,
+            default_page.id,
             module,
             role_index,
             blueprint.workspace_goal,

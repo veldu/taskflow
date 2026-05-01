@@ -62,9 +62,12 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
   const widgetSearchContainerRef = useRef<HTMLDivElement | null>(null);
   const widgetSearchInputRef = useRef<HTMLInputElement | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const activePageId = useWorkspaceUIStore((state) => (
+    activeWorkspaceId ? state.activePageIdByWorkspace[activeWorkspaceId] ?? null : null
+  ));
   const workspaceZoom = useWorkspaceUIStore((state) => (
-    activeWorkspaceId
-      ? state.workspaceViewportById[activeWorkspaceId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
+    activePageId
+      ? state.pageViewportById[activePageId]?.zoom ?? DEFAULT_WORKSPACE_ZOOM
       : DEFAULT_WORKSPACE_ZOOM
   ));
   const requestWorkspaceZoom = useWorkspaceUIStore((state) => state.requestWorkspaceZoom);

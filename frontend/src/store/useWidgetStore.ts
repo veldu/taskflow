@@ -48,7 +48,7 @@ const DEFAULT_WIDGET_LAYOUT: WidgetLayout = {
 
 const Z_INDEX_NORMALIZATION_DEBOUNCE_MS = 1200;
 const Z_INDEX_NORMALIZATION_BASE_THRESHOLD = 48;
-const pendingWorkspaceZIndexNormalizations = new Map<string, ReturnType<typeof setTimeout>>();
+const pendingPageZIndexNormalizations = new Map<string, ReturnType<typeof setTimeout>>();
 
 const updateWidgetInDomainStore = (
   widgetId: string,
@@ -109,8 +109,14 @@ const getWidgetById = (widgetId: string): WidgetInstance | null =>
     .flatMap((workspace) => workspace.widgets)
     .find((widget) => widget.id === widgetId) ?? null;
 
-const getWorkspaceWidgets = (workspaceId: string): WidgetInstance[] =>
-  useWorkspaceStore.getState().workspaces.find((workspace) => workspace.id === workspaceId)?.widgets ?? [];
+const getWorkspaceWidgets = (workspaceId: string, pageId?: string | null): WidgetInstance[] => {
+  const widgets = useWorkspaceStore.getState().workspaces.find((workspace) => workspace.id === workspaceId)?.widgets ?? [];
+  if (!pageId) {
+    return widgets;
+  }
+
+  return widgets.filter((widget) => widget.page_id === pageId);
+};
 
 const getTopZIndex = (widgets: WidgetInstance[]): number =>
   widgets.reduce((maxValue, widget) => Math.max(maxValue, widget.layout?.zIndex ?? 0), 0);
@@ -194,26 +200,26 @@ const persistZIndexAssignments = async (assignments: WidgetZIndexAssignment[]) =
     })));
 };
 
-const clearPendingWorkspaceZIndexNormalization = (workspaceId: string) => {
-  const pendingTimeout = pendingWorkspaceZIndexNormalizations.get(workspaceId);
+const clearPendingWorkspaceZIndexNormalization = (pageId: string) => {
+  const pendingTimeout = pendingPageZIndexNormalizations.get(pageId);
   if (!pendingTimeout) {
     return;
   }
 
   clearTimeout(pendingTimeout);
-  pendingWorkspaceZIndexNormalizations.delete(workspaceId);
+  pendingPageZIndexNormalizations.delete(pageId);
 };
 
 const shouldNormalizeWorkspaceZIndexes = (widgets: WidgetInstance[], nextTopZIndex: number): boolean =>
   nextTopZIndex > Math.max(Z_INDEX_NORMALIZATION_BASE_THRESHOLD, widgets.length * 4);
 
-const scheduleWorkspaceZIndexNormalization = (workspaceId: string) => {
-  clearPendingWorkspaceZIndexNormalization(workspaceId);
+const scheduleWorkspaceZIndexNormalization = (workspaceId: string, pageId: string) => {
+  clearPendingWorkspaceZIndexNormalization(pageId);
 
   const timeout = setTimeout(async () => {
-    pendingWorkspaceZIndexNormalizations.delete(workspaceId);
+    pendingPageZIndexNormalizations.delete(pageId);
 
-    const workspaceWidgets = getWorkspaceWidgets(workspaceId);
+    const workspaceWidgets = getWorkspaceWidgets(workspaceId, pageId);
     if (workspaceWidgets.length === 0) {
       return;
     }
@@ -241,19 +247,23 @@ const scheduleWorkspaceZIndexNormalization = (workspaceId: string) => {
     }
   }, Z_INDEX_NORMALIZATION_DEBOUNCE_MS);
 
-  pendingWorkspaceZIndexNormalizations.set(workspaceId, timeout);
+  pendingPageZIndexNormalizations.set(pageId, timeout);
 };
 
 export const useWidgetStore = create<WidgetStore>()(() => ({
   addWidget: async (type, center) => {
     const { activeWorkspaceId } = useWorkspaceStore.getState();
+    const activePageId = activeWorkspaceId
+      ? useWorkspaceUIStore.getState().activePageIdByWorkspace[activeWorkspaceId] ?? null
+      : null;
     if (!activeWorkspaceId) return null;
+    if (!activePageId) return null;
 
     const widgetDef = WIDGET_CATALOG.find((widget) => widget.type === type);
     if (!widgetDef) return null;
 
     const targetCenter = center ?? DEFAULT_WORKSPACE_VIEWPORT_CENTER;
-    const nextZIndex = getTopZIndex(getWorkspaceWidgets(activeWorkspaceId)) + 1;
+    const nextZIndex = getTopZIndex(getWorkspaceWidgets(activeWorkspaceId, activePageId)) + 1;
     const layout = {
       x: targetCenter.x - widgetDef.defaultWidth / 2,
       y: targetCenter.y - widgetDef.defaultHeight / 2,
@@ -269,6 +279,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
           name: widgetDef.title,
           type,
           workspace_id: activeWorkspaceId,
+          page_id: activePageId,
           config: getDefaultWidgetConfig(type),
           layout,
         },
@@ -295,8 +306,8 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     useWorkspaceStore.setState((state) => ({
       workspaces: removeWidgetFromWorkspaces(state.workspaces, widgetId),
     }));
-    if (widget?.workspace_id) {
-      clearPendingWorkspaceZIndexNormalization(widget.workspace_id);
+    if (widget?.page_id) {
+      clearPendingWorkspaceZIndexNormalization(widget.page_id);
     }
     if (wasFocused) {
       useWorkspaceUIStore.getState().setFocusedWidgetId(null);
@@ -323,7 +334,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       return;
     }
 
-    const workspaceWidgets = getWorkspaceWidgets(widget.workspace_id);
+    const workspaceWidgets = getWorkspaceWidgets(widget.workspace_id, widget.page_id);
     const currentTopWidget = getTopWidget(workspaceWidgets);
     if (currentTopWidget?.id === widgetId) {
       return;
@@ -345,8 +356,8 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
         method: 'PATCH',
         body: { layout: { zIndex: nextZIndex } },
       });
-      if (shouldNormalizeWorkspaceZIndexes(workspaceWidgets, nextZIndex)) {
-        scheduleWorkspaceZIndexNormalization(widget.workspace_id);
+      if (widget.page_id && shouldNormalizeWorkspaceZIndexes(workspaceWidgets, nextZIndex)) {
+        scheduleWorkspaceZIndexNormalization(widget.workspace_id, widget.page_id);
       }
     } catch (error) {
       console.error('Error trayendo widget al frente', error);
