@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Settings, Trash2 } from 'lucide-react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, ChevronRight, Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import type { Workspace } from '../../types/workspace';
 import { getOrderedWorkspacePages } from '../../store/workspaceStoreUtils';
 
@@ -42,6 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [createPageMenuOpenId, setCreatePageMenuOpenId] = useState<string | null>(null);
   const [pageMenuOpenId, setPageMenuOpenId] = useState<string | null>(null);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [editingPageWorkspaceId, setEditingPageWorkspaceId] = useState<string | null>(null);
@@ -50,6 +52,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ));
   const [editValue, setEditValue] = useState("");
   const [editPageValue, setEditPageValue] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const hasActiveSearch = normalizedSearchQuery.length > 0;
+
+  const filteredWorkspaces = useMemo(() => {
+    if (!hasActiveSearch) {
+      return workspaces;
+    }
+
+    return workspaces.filter((workspace) => {
+      const workspaceMatches = workspace.name.toLowerCase().includes(normalizedSearchQuery);
+      const pageMatches = workspace.pages.some((page) => page.title.toLowerCase().includes(normalizedSearchQuery));
+      return workspaceMatches || pageMatches;
+    });
+  }, [hasActiveSearch, normalizedSearchQuery, workspaces]);
 
   const handleSaveRename = (id: string) => {
     if (editValue.trim() && onRenameWorkspace) {
@@ -77,6 +95,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     return () => document.removeEventListener('click', handleGlobalClick);
   }, [createPageMenuOpenId, menuOpenId, pageMenuOpenId]);
+
+  useEffect(() => {
+    if (!isSearchOpen) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }, 20);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [isSearchOpen]);
+
+  const handleCloseSearch = () => {
+    setIsSearchOpen(false);
+    setSearchQuery('');
+  };
 
   const handleToggleMenu = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -129,7 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         border-r shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
-      <div className="px-4 mb-5">
+      <div className="px-4 mb-5 space-y-1">
         {onGoHome ? (
           <button
             type="button"
@@ -154,6 +192,74 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
           </button>
         ) : null}
+
+        <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <AnimatePresence mode="wait" initial={false}>
+            {isSearchOpen ? (
+              <motion.div
+                key="sidebar-search-open"
+                initial={{ opacity: 0, scaleX: 0.72, x: -16 }}
+                animate={{ opacity: 1, scaleX: 1, x: 0 }}
+                exit={{ opacity: 0, scaleX: 0.72, x: -16 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="relative flex h-10 origin-left items-center overflow-hidden rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] text-[var(--text-secondary)] backdrop-blur-xl shadow-lg"
+              >
+                <div className="flex h-full shrink-0 items-center px-3 text-[var(--text-secondary)]">
+                  <Search size={16} strokeWidth={2.2} />
+                </div>
+                <motion.div
+                  key="sidebar-search-input"
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -12 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
+                  className="flex min-w-0 flex-1 items-center"
+                >
+                  <input
+                    autoFocus
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search workspaces or pages"
+                    className="h-10 w-full bg-transparent pl-1 pr-2 text-[13px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]/70"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCloseSearch}
+                    className="mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-300 hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)] hover:text-[var(--text-primary)]"
+                    aria-label="Close search"
+                    title="Close search"
+                  >
+                    <X size={14} strokeWidth={2.2} />
+                  </button>
+                </motion.div>
+              </motion.div>
+            ) : (
+              <motion.button
+                key="sidebar-search-closed"
+                type="button"
+                onClick={() => setIsSearchOpen(true)}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                className="flex h-10 w-full items-center gap-2.5 rounded-full px-3 text-[13px] transition-colors hover:bg-[var(--bg-surface-hover)]"
+                aria-label="Search workspaces and pages"
+                title="Search workspaces and pages"
+              >
+                <Search
+                  size={16}
+                  strokeWidth={2.2}
+                  className="text-[var(--text-secondary)]"
+                />
+                <span className="font-medium text-[var(--text-secondary)] transition-colors duration-200">
+                  Search
+                </span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       <div className="flex-1 px-3 space-y-2 overflow-y-auto no-scrollbar">
@@ -170,13 +276,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {workspaces.map((ws) => {
+        {filteredWorkspaces.length === 0 ? (
+          <div
+            className="mx-1 rounded-[18px] border px-4 py-4 text-[13px] font-medium text-[var(--text-secondary)]"
+            style={{
+              borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.26)',
+              background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)',
+            }}
+          >
+            {hasActiveSearch ? 'No matching workspaces or pages.' : 'No workspaces yet.'}
+          </div>
+        ) : filteredWorkspaces.map((ws) => {
           const isActive = activeWorkspaceId === ws.id;
           const isMenuOpen = menuOpenId === ws.id;
           const isCreatePageMenuOpen = createPageMenuOpenId === ws.id;
           const isExpanded = expandedWorkspaceIds.includes(ws.id);
           const orderedPages = getOrderedWorkspacePages(ws);
-          const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
+          const visiblePages = hasActiveSearch
+            ? orderedPages.filter((page) => page.title.toLowerCase().includes(normalizedSearchQuery))
+            : orderedPages;
+          const workspaceMatchesSearch = hasActiveSearch
+            ? ws.name.toLowerCase().includes(normalizedSearchQuery)
+            : false;
+          const shouldForceExpanded = hasActiveSearch && visiblePages.length > 0;
+          const shouldShowPages = (isExpanded || shouldForceExpanded) && visiblePages.length > 0;
+          const ChevronIcon = isExpanded || shouldForceExpanded ? ChevronDown : ChevronRight;
 
           return (
             <div key={ws.id} className="space-y-1">
@@ -233,7 +357,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ) : (
                       <div className="min-w-0 overflow-hidden pr-1">
                         <span
-                          className="block truncate text-[13px] font-medium text-[var(--text-secondary)] transition-colors duration-200 group-hover:text-[var(--text-primary)]"
+                          className={`block truncate text-[13px] font-medium transition-colors duration-200 group-hover:text-[var(--text-primary)] ${workspaceMatchesSearch ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}
                         >
                           {ws.name}
                         </span>
@@ -332,9 +456,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
               </div>
 
-              {isExpanded && orderedPages.length > 0 ? (
+              {shouldShowPages ? (
                 <div className="ml-5 space-y-1">
-                  {orderedPages.map((page) => {
+                  {visiblePages.map((page) => {
                     const isActivePage = isActive && page.id === activePageId;
                     const isPageMenuOpen = pageMenuOpenId === page.id;
                     const PageIcon = page.kind === 'document' ? FileText : LayoutPanelTop;
