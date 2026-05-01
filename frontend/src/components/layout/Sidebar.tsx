@@ -1,19 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
-import { motion } from 'framer-motion'; // Importamos motion
+import { Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Settings, Trash2 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import type { WorkspacePage } from '../../types/page';
 import type { Workspace } from '../../types/workspace';
 
-// Props para controlar la selección de workspaces
 interface SidebarProps {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
   activeWorkspace: Workspace | null;
   activePageId: string | null;
+  isHomeActive?: boolean;
   onSelectWorkspace: (id: string) => void;
   onSelectPage?: (pageId: string) => void;
   onCreatePage?: (kind: 'whiteboard' | 'document') => void;
   onCreateWorkspace?: () => void;
+  onGoHome?: () => void;
+  onOpenSettings?: () => void;
   onTogglePin?: (id: string, currentPinStatus: boolean) => void;
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
@@ -24,21 +26,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeWorkspaceId,
   activeWorkspace,
   activePageId,
+  isHomeActive = false,
   onSelectWorkspace,
   onSelectPage,
   onCreatePage,
   onCreateWorkspace,
+  onGoHome,
+  onOpenSettings,
   onTogglePin,
   onRenameWorkspace,
   onDeleteRequest,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-
-  // Estados para el RENAME
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
 
-  // Función auxiliar para guardar y salir del modo edición
   const handleSaveRename = (id: string) => {
     if (editValue.trim() && onRenameWorkspace) {
       onRenameWorkspace(id, editValue.trim());
@@ -46,7 +48,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setEditingId(null);
   };
 
-  // Listener para cerrar menú contextual
   useEffect(() => {
     const handleGlobalClick = () => {
       if (menuOpenId !== null) setMenuOpenId(null);
@@ -85,30 +86,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
         borderRightColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.4)',
       }}
       className="
-        /* CAMBIO CLAVE: De relative a absolute */
         absolute top-0 left-0 h-full w-64 
         flex flex-col pt-[60px] z-[60] select-none
         border-r shadow-[4px_0_24px_rgba(0,0,0,0.02)]
       "
     >
-      {/* 1. MAIN ACTION */}
       <div className="px-4 mb-5">
-        <button
-          onClick={onCreateWorkspace}
-          className="flex h-10 w-full items-center gap-2.5 rounded-full border px-3 text-[13px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
-          style={{
-            background: 'var(--bg-surface)',
-            borderColor: 'var(--border-color)',
-          }}
-        >
-          <Plus size={16} className="text-[var(--text-secondary)]" strokeWidth={2.5} />
-          <span>New Space</span>
-        </button>
+        {onGoHome ? (
+          <button
+            type="button"
+            onClick={onGoHome}
+            className={`flex h-10 w-full items-center gap-2.5 rounded-full px-3 text-[13px] transition-colors ${isHomeActive
+                ? 'bg-[var(--accent-color-transparent)]'
+                : 'hover:bg-[var(--bg-surface-hover)]'
+              }`}
+          >
+            <House
+              size={16}
+              strokeWidth={2.2}
+              className={isHomeActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)]'}
+            />
+            <span
+              className={`transition-colors duration-200 ${isHomeActive
+                  ? 'font-semibold text-[var(--accent-color)]'
+                  : 'font-medium text-[var(--text-secondary)]'
+                }`}
+            >
+              Home
+            </span>
+          </button>
+        ) : null}
       </div>
 
-      {/* 3. LISTA DE WORKSPACES */}
       <div className="flex-1 px-3 space-y-2 overflow-y-auto no-scrollbar">
-        <p className="px-3 text-[10px] font-bold text-[var(--text-secondary)] uppercase mb-2 tracking-[0.14em]">My Spaces</p>
+        <div className="mb-2 flex items-center justify-between px-3">
+          <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-[0.14em]">My Spaces</p>
+          <button
+            type="button"
+            onClick={onCreateWorkspace}
+            className="flex h-5 w-5 items-center justify-center rounded-md text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            title="New space"
+            aria-label="New space"
+          >
+            <Plus size={13} strokeWidth={2.4} />
+          </button>
+        </div>
 
         {workspaces.map((ws) => {
           const isActive = activeWorkspaceId === ws.id;
@@ -131,13 +153,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
                   aria-hidden="true"
                 >
-                  <div
-                    className="h-2.5 w-2.5 rounded-full border transition-colors duration-200"
+                  <Circle
+                    size={11}
+                    strokeWidth={2}
+                    className="transition-colors duration-200"
                     style={{
-                      borderColor: isActive
+                      color: isActive
                         ? 'var(--accent-color)'
                         : 'color-mix(in srgb, var(--text-secondary) 55%, transparent)',
-                      background: isActive ? 'var(--accent-color)' : 'transparent',
+                      fill: isActive ? 'var(--accent-color)' : 'transparent',
                     }}
                   />
                 </div>
@@ -148,12 +172,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       autoFocus
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
-                      onBlur={() => handleSaveRename(ws.id)} // Guarda al hacer clic fuera
+                      onBlur={() => handleSaveRename(ws.id)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSaveRename(ws.id); // Guarda con Enter
-                        if (e.key === 'Escape') setEditingId(null); // Cancela con Escape
+                        if (e.key === 'Enter') handleSaveRename(ws.id);
+                        if (e.key === 'Escape') setEditingId(null);
                       }}
-                      onClick={(e) => e.stopPropagation()} // Evita que se cambie de workspace al hacer clic en el input
+                      onClick={(e) => e.stopPropagation()}
                       className="text-[13px] bg-transparent outline-none border-b text-[var(--text-primary)] font-semibold w-full px-1"
                       style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
                     />
@@ -175,13 +199,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className={isActive ? 'text-[var(--accent-color)] fill-current opacity-80 -rotate-45' : 'text-[var(--text-secondary)] fill-current opacity-70 -rotate-45'}
                   />
                 )}
-              <button
-                onClick={(e) => handleToggleMenu(e, ws.id)}
-                className={`p-1 rounded-[6px] transition-all duration-200 z-10 ${isMenuOpen ? '' : 'opacity-0 group-hover:opacity-100'} ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
-                style={isMenuOpen ? { background: 'var(--bg-surface)', color: isActive ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
-              >
-                <MoreHorizontal size={16} />
-              </button>
+                <button
+                  onClick={(e) => handleToggleMenu(e, ws.id)}
+                  className={`p-1 rounded-[6px] transition-all duration-200 z-10 ${isMenuOpen ? '' : 'opacity-0 group-hover:opacity-100'} ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
+                  style={isMenuOpen ? { background: 'var(--bg-surface)', color: isActive ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
               </div>
               {isMenuOpen && (
                 <div
@@ -207,9 +231,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     icon={<Pencil size={13} />}
                     label="Rename"
                     onClick={() => {
-                      setEditingId(ws.id);       // Activamos el modo edición
-                      setEditValue(ws.name);     // Rellenamos el input
-                      setMenuOpenId(null);       // Cerramos el menú
+                      setEditingId(ws.id);
+                      setEditValue(ws.name);
+                      setMenuOpenId(null);
                     }}
                   />
 
@@ -221,7 +245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     label="Delete"
                     isDanger
                     onClick={() => {
-                      onDeleteRequest?.(ws.id); // Avisamos al MainLayout que queremos eliminar este workspace
+                      onDeleteRequest?.(ws.id);
                       setMenuOpenId(null);
                     }}
                   />
@@ -292,10 +316,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : null}
       </div>
 
-      <div className="px-6 py-5">
+      <div className="flex items-center justify-between px-6 py-5">
         <span className="text-[10px] font-black tracking-[0.18em] text-[var(--text-secondary)] uppercase select-none">
           TaskFlow
         </span>
+        {onOpenSettings ? (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            title="Settings"
+            aria-label="Open settings"
+          >
+            <Settings size={14} strokeWidth={2.2} />
+          </button>
+        ) : null}
       </div>
 
       <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>

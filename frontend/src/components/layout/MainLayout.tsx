@@ -400,9 +400,6 @@ export const MainLayout = () => {
           onAddWidget={handleOpenWidgetSelector}
           isAIInputBarVisible={isAIInputBarVisible}
           onToggleAIInputBar={() => setIsAIInputBarVisible((current) => !current)}
-          onGoHome={handleOpenHome}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          isHomeActive={appView === 'home'}
           showWorkspaceActions={appView === 'workspace'}
           showThemeControl={appView === 'workspace'}
         />
@@ -451,6 +448,8 @@ export const MainLayout = () => {
                   await createPage(activeWorkspaceId, { kind, title });
                 }}
                 onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
+                onGoHome={handleOpenHome}
+                onOpenSettings={() => setIsSettingsOpen(true)}
                 onTogglePin={togglePin}
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
