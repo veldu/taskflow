@@ -23,6 +23,8 @@ import {
 } from "../../features/workspace/workspaceZoom";
 import type { AppSettings } from "../../types/settings";
 
+const MACOS_TRAFFIC_LIGHTS_SAFE_WIDTH = 78;
+
 interface TitleBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -229,7 +231,11 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
         className="fixed top-0 left-0 right-0 h-[52px] flex items-center justify-between px-4 z-[100] select-none"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
-        <div className="w-[70px] h-full shrink-0" />
+        <div
+          className="h-full shrink-0"
+          style={{ width: `${MACOS_TRAFFIC_LIGHTS_SAFE_WIDTH}px` }}
+          aria-hidden="true"
+        />
 
         {showWorkspaceActions ? (
           <ActiveTimeTrackingPill isSidebarOpen={isSidebarOpen} />

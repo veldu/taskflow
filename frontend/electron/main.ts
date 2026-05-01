@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isMac = process.platform === 'darwin';
 app.setName('TaskFlow');
+const MACOS_TRAFFIC_LIGHT_POSITION = { x: 16, y: 18 };
 
 function resolveAppBundleIconPath() {
   if (app.isPackaged) {
@@ -36,6 +37,7 @@ function createWindow() {
     visualEffectState: 'active',
     frame: false,                 // Quita la barra superior estándar
     titleBarStyle: 'hiddenInset', // Mantiene botones de cerrar pero integrados
+    ...(isMac ? { trafficLightPosition: MACOS_TRAFFIC_LIGHT_POSITION } : {}),
     ...(isMac ? {} : { icon: iconPath }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.ts'),
