@@ -19,7 +19,6 @@ export const useWorkspaceReferenceNavigator = () => {
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
-  const registerOpenedPage = useWorkspaceUIStore((state) => state.registerOpenedPage);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const openEpicEditModal = useWorkspaceUIStore((state) => state.openEpicEditModal);
   const setTaskSearchQuery = useWorkspaceUIStore((state) => state.setTaskSearchQuery);
@@ -38,7 +37,6 @@ export const useWorkspaceReferenceNavigator = () => {
   ) => {
     if (pageId) {
       setActivePage(workspaceId, pageId);
-      registerOpenedPage(workspaceId, pageId);
     }
 
     if (minimized) {
@@ -49,7 +47,7 @@ export const useWorkspaceReferenceNavigator = () => {
     }
 
     setViewportTargetWidgetId(widgetId);
-  }, [bringWidgetToFront, registerOpenedPage, restoreMinimizedWidget, setActivePage, setFocusedWidgetId, setViewportTargetWidgetId]);
+  }, [bringWidgetToFront, restoreMinimizedWidget, setActivePage, setFocusedWidgetId, setViewportTargetWidgetId]);
 
   const isReferenceUnavailable = useCallback((reference: InternalReferenceChipPayload) => {
     const workspace = workspacesById.get(reference.workspaceId);

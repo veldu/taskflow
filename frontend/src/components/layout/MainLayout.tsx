@@ -436,7 +436,6 @@ export const MainLayout = () => {
                 onSelectPage={(workspaceId, pageId) => {
                   setActiveWorkspace(workspaceId);
                   useWorkspaceUIStore.getState().setActivePage(workspaceId, pageId);
-                  useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, pageId);
                 }}
                 onCreatePage={async (workspaceId, kind) => {
                   setActiveWorkspace(workspaceId);

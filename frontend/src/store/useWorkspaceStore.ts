@@ -82,7 +82,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
               ? rememberedPageId!
               : initialPage.id;
             useWorkspaceUIStore.getState().setActivePage(activeWorkspaceId, nextPageId);
-            useWorkspaceUIStore.getState().registerOpenedPage(activeWorkspaceId, nextPageId);
           }
         } else {
           useWorkspaceUIStore.getState().setLastActiveWorkspaceId(null);
@@ -121,7 +120,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           ? rememberedPageId!
           : initialPage.id;
         useWorkspaceUIStore.getState().setActivePage(id, nextPageId);
-        useWorkspaceUIStore.getState().registerOpenedPage(id, nextPageId);
       }
       set({ activeWorkspaceId: id });
 
@@ -155,7 +153,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
       if (initialPage) {
         useWorkspaceUIStore.getState().setActivePage(workspace.id, initialPage.id);
-        useWorkspaceUIStore.getState().registerOpenedPage(workspace.id, initialPage.id);
       }
     },
 
@@ -173,7 +170,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         const initialPage = getInitialWorkspacePage(workspace);
         if (initialPage) {
           useWorkspaceUIStore.getState().setActivePage(workspace.id, initialPage.id);
-          useWorkspaceUIStore.getState().registerOpenedPage(workspace.id, initialPage.id);
         }
         return workspace;
       } catch (error) {
@@ -250,7 +246,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
           )),
         }));
         useWorkspaceUIStore.getState().setActivePage(workspaceId, page.id);
-        useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, page.id);
         return page;
       } catch (error) {
         console.error(error);
@@ -302,7 +297,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         return;
       }
       const previousActivePageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[workspaceId] ?? null;
-      const previousOpenedPageIds = useWorkspaceUIStore.getState().openedPageIdsByWorkspace[workspaceId] ?? [];
 
       const remainingPages = targetWorkspace.pages.filter((page) => page.id !== pageId && !page.archived_at);
       const nextActivePageId = remainingPages
@@ -346,12 +340,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         if (previousActivePageId) {
           useWorkspaceUIStore.getState().setActivePage(workspaceId, previousActivePageId);
         }
-        previousOpenedPageIds
-          .slice()
-          .reverse()
-          .forEach((openedPageId) => {
-            useWorkspaceUIStore.getState().registerOpenedPage(workspaceId, openedPageId);
-          });
         if (!previousActivePageId && nextActivePageId) {
           useWorkspaceUIStore.getState().setActivePage(workspaceId, nextActivePageId);
         }

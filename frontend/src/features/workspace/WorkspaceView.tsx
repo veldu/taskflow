@@ -5,7 +5,6 @@ import { MinimizedWidgetRail } from "./MinimizedWidgetRail";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { WorkspaceRenderer } from "./WorkspaceRenderer";
 import { DocumentPageSurface } from "./DocumentPageSurface";
-import { PageTabs } from "./PageTabs";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useTaskStore } from "../../store/useTaskStore";
 import { useTaskTypeStore } from "../../store/useTaskTypeStore";
@@ -21,29 +20,23 @@ interface WorkspaceViewProps {
 }
 
 const EMPTY_WIDGETS: WidgetInstance[] = [];
-const EMPTY_PAGE_IDS: string[] = [];
 
-const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenterChange, getViewportCenter }) => {
+const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
+  onViewportCenterChange,
+  getViewportCenter,
+}) => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activePageIdByWorkspace = useWorkspaceUIStore((state) => state.activePageIdByWorkspace);
-  const openedPageIdsByWorkspace = useWorkspaceUIStore((state) => state.openedPageIdsByWorkspace);
   const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
-  const registerOpenedPage = useWorkspaceUIStore((state) => state.registerOpenedPage);
   const activeWorkspace = useMemo(() => (
     activeWorkspaceId
       ? workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null
       : null
   ), [activeWorkspaceId, workspaces]);
   const activePageId = activeWorkspaceId ? activePageIdByWorkspace[activeWorkspaceId] ?? null : null;
-  const openedPageIds = activeWorkspaceId ? openedPageIdsByWorkspace[activeWorkspaceId] ?? EMPTY_PAGE_IDS : EMPTY_PAGE_IDS;
   const orderedPages = getOrderedWorkspacePages(activeWorkspace);
   const activePage = orderedPages.find((page) => page.id === activePageId) ?? getInitialWorkspacePage(activeWorkspace);
-  const openedPages = useMemo(() => (
-    openedPageIds
-      .map((pageId) => orderedPages.find((page) => page.id === pageId) ?? null)
-      .filter((page): page is NonNullable<typeof page> => page !== null)
-  ), [openedPageIds, orderedPages]);
   const workspaceWidgets = activeWorkspace?.widgets ?? EMPTY_WIDGETS;
   const widgets = useMemo(() => (
     activePageId
@@ -78,31 +71,10 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({ onViewportCenter
     }
   }, [activePage, activePageId, activeWorkspaceId, setActivePage]);
 
-  useEffect(() => {
-    if (!activeWorkspaceId || !activePage) {
-      return;
-    }
-
-    if (openedPageIds[0] === activePage.id) {
-      return;
-    }
-
-    registerOpenedPage(activeWorkspaceId, activePage.id);
-  }, [activePage, activeWorkspaceId, openedPageIds, registerOpenedPage]);
-
   if (!activeWorkspaceId) return null;
-
 
   return (
     <div className="relative h-full w-full">
-      <PageTabs
-        pages={openedPages.length > 0 ? openedPages : orderedPages.slice(0, 1)}
-        activePageId={activePage?.id ?? null}
-        onSelectPage={(pageId) => {
-          setActivePage(activeWorkspaceId, pageId);
-          registerOpenedPage(activeWorkspaceId, pageId);
-        }}
-      />
       {activePage?.kind === 'document' ? (
         <DocumentPageSurface page={activePage} />
       ) : (

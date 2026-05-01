@@ -44,7 +44,6 @@ export const ActiveTimeTrackingPill: React.FC<ActiveTimeTrackingPillProps> = ({ 
   const setFocusedWidgetId = useWorkspaceUIStore((state) => state.setFocusedWidgetId);
   const setViewportTargetWidgetId = useWorkspaceUIStore((state) => state.setViewportTargetWidgetId);
   const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
-  const registerOpenedPage = useWorkspaceUIStore((state) => state.registerOpenedPage);
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -84,7 +83,6 @@ export const ActiveTimeTrackingPill: React.FC<ActiveTimeTrackingPillProps> = ({ 
     if (trackerWidget) {
       if (activeWorkspaceId && trackerWidget.page_id) {
         setActivePage(activeWorkspaceId, trackerWidget.page_id);
-        registerOpenedPage(activeWorkspaceId, trackerWidget.page_id);
       }
 
       if (trackerWidget.layout?.minimized) {

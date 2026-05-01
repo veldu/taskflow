@@ -94,7 +94,6 @@ type WorkspaceUIStore = {
   calendarEventDeepLinkRequest: CalendarEventDeepLinkRequest;
   pageViewportById: Record<string, PageViewport>;
   activePageIdByWorkspace: Record<string, string>;
-  openedPageIdsByWorkspace: Record<string, string[]>;
   lastActiveWorkspaceId: string | null;
   recentWorkspaceIds: string[];
   feedbackPill: FeedbackPillState | null;
@@ -114,8 +113,6 @@ type WorkspaceUIStore = {
   requestWorkspaceZoom: (zoom: number) => void;
   requestCalendarEventDeepLink: (payload: { eventId: string; preferredWidgetId?: string | null }) => void;
   setActivePage: (workspaceId: string, pageId: string) => void;
-  registerOpenedPage: (workspaceId: string, pageId: string) => void;
-  closeOpenedPage: (workspaceId: string, pageId: string) => void;
   removePageState: (workspaceId: string, pageId: string, nextActivePageId?: string | null) => void;
   setPageViewport: (pageId: string, viewport: PageViewport) => void;
   clearPageViewport: (pageId: string) => void;
@@ -156,7 +153,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       calendarEventDeepLinkRequest: null,
       pageViewportById: {},
       activePageIdByWorkspace: {},
-      openedPageIdsByWorkspace: {},
       lastActiveWorkspaceId: null,
       recentWorkspaceIds: [],
       feedbackPill: null,
@@ -194,40 +190,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
           },
         };
       }),
-      registerOpenedPage: (workspaceId, pageId) => set((state) => {
-        const currentOpenedPages = state.openedPageIdsByWorkspace[workspaceId] ?? [];
-        const nextOpenedPages = [
-          pageId,
-          ...currentOpenedPages.filter((id) => id !== pageId),
-        ].slice(0, 12);
-
-        if (
-          currentOpenedPages.length === nextOpenedPages.length
-          && currentOpenedPages.every((id, index) => id === nextOpenedPages[index])
-        ) {
-          return state;
-        }
-
-        return {
-          openedPageIdsByWorkspace: {
-            ...state.openedPageIdsByWorkspace,
-            [workspaceId]: nextOpenedPages,
-          },
-        };
-      }),
-      closeOpenedPage: (workspaceId, pageId) => set((state) => ({
-        openedPageIdsByWorkspace: {
-          ...state.openedPageIdsByWorkspace,
-          [workspaceId]: (state.openedPageIdsByWorkspace[workspaceId] ?? []).filter((id) => id !== pageId),
-        },
-      })),
       removePageState: (workspaceId, pageId, nextActivePageId = null) => set((state) => {
-        const nextOpenedPageIds = (state.openedPageIdsByWorkspace[workspaceId] ?? []).filter((id) => id !== pageId);
-        const nextOpenedPageIdsByWorkspace = {
-          ...state.openedPageIdsByWorkspace,
-          [workspaceId]: nextOpenedPageIds,
-        };
-
         const nextActivePageIdByWorkspace = { ...state.activePageIdByWorkspace };
         if (nextActivePageId) {
           nextActivePageIdByWorkspace[workspaceId] = nextActivePageId;
@@ -239,7 +202,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         delete nextPageViewportById[pageId];
 
         return {
-          openedPageIdsByWorkspace: nextOpenedPageIdsByWorkspace,
           activePageIdByWorkspace: nextActivePageIdByWorkspace,
           pageViewportById: nextPageViewportById,
         };
@@ -284,12 +246,8 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         const nextActivePageIdByWorkspace = { ...state.activePageIdByWorkspace };
         delete nextActivePageIdByWorkspace[workspaceId];
 
-        const nextOpenedPageIdsByWorkspace = { ...state.openedPageIdsByWorkspace };
-        delete nextOpenedPageIdsByWorkspace[workspaceId];
-
         return {
           activePageIdByWorkspace: nextActivePageIdByWorkspace,
-          openedPageIdsByWorkspace: nextOpenedPageIdsByWorkspace,
         };
       }),
       setLastActiveWorkspaceId: (id) => set({ lastActiveWorkspaceId: id }),
@@ -384,7 +342,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       partialize: (state) => ({
         pageViewportById: state.pageViewportById,
         activePageIdByWorkspace: state.activePageIdByWorkspace,
-        openedPageIdsByWorkspace: state.openedPageIdsByWorkspace,
         lastActiveWorkspaceId: state.lastActiveWorkspaceId,
         recentWorkspaceIds: state.recentWorkspaceIds,
       }),
