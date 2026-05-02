@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EditorContent, useEditor, type Editor, type Range } from '@tiptap/react';
+import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor, type Range } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
@@ -21,6 +21,7 @@ import { cn } from '../../lib/utils';
 import type { DocumentContent } from '../../lib/document';
 import { normalizeDocumentContent } from '../../lib/document';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
+import { CodeBlockNodeView } from './CodeBlockNodeView';
 
 interface DocumentEditorProps {
   value: DocumentContent;
@@ -175,8 +176,13 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       StarterKit.configure({
         codeBlock: false,
       }),
-      CodeBlockLowlight.configure({
+      CodeBlockLowlight.extend({
+        addNodeView() {
+          return ReactNodeViewRenderer(CodeBlockNodeView);
+        },
+      }).configure({
         lowlight,
+        defaultLanguage: 'javascript',
       }),
       Placeholder.configure({
         placeholder,
@@ -491,26 +497,30 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         }
         .document-editor-prosemirror code {
           border-radius: 8px;
-          border: 1px solid rgba(255,255,255,0.08);
-          background: rgba(255,255,255,0.05);
+          border: 1px solid var(--surface-border);
+          background: var(--surface-2);
           padding: 0.14em 0.42em;
           font-size: 0.88em;
           font-family: 'JetBrains Mono', 'Fira Code', monospace;
         }
         .document-editor-prosemirror pre {
           overflow-x: auto;
-          border-radius: 18px;
-          border: 1px solid rgba(255,255,255,0.08);
-          background: rgba(10,14,22,0.9);
-          padding: 1rem 1.1rem;
-          line-height: 1.6;
+          border-radius: 8px;
+          border: 1px solid var(--surface-border);
+          background: var(--surface-1);
+          color: var(--text-primary);
+          padding: 1rem;
+          line-height: 1.5;
           white-space: pre;
+          font-family: 'JetBrains Mono', 'Fira Code', monospace;
+          tab-size: 2;
         }
         .document-editor-prosemirror pre code {
-          background: transparent;
+          background: none;
           border: none;
+          color: inherit;
           padding: 0;
-          font-size: 0.84em;
+          font-size: 0.85em;
         }
         .document-editor-prosemirror hr {
           border: none;
