@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EditorContent,
   NodeViewContent,
@@ -24,6 +24,8 @@ import {
   Heading3,
   Layers,
   Link2,
+  List,
+  ListOrdered,
   Minus,
   Quote,
   Search,
@@ -89,6 +91,20 @@ const SLASH_BASE_COMMANDS = [
     action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run(),
   },
   {
+    id: 'bullet-list',
+    label: 'Bullet list',
+    desc: 'Unordered list',
+    icon: List,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).toggleBulletList().run(),
+  },
+  {
+    id: 'ordered-list',
+    label: 'Ordered list',
+    desc: 'Numbered list',
+    icon: ListOrdered,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
+  },
+  {
     id: 'code',
     label: 'Code',
     desc: 'Code block',
@@ -116,6 +132,7 @@ const lowlight = createLowlight(all);
 const normalizeText = (text: string) => (
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 );
+const SLASH_MENU_VERTICAL_OFFSET = 980;
 
 const getWidgetIcon = (widgetTypeSnapshot?: string | null) => (
   WIDGET_CATALOG.find((widget) => widget.type === widgetTypeSnapshot)?.icon ?? Type
@@ -415,6 +432,51 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const [referenceInsertPos, setReferenceInsertPos] = useState<number | null>(null);
   const [referenceQuery, setReferenceQuery] = useState('');
   const [referenceSelectedIndex, setReferenceSelectedIndex] = useState(0);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  const menuRangeRef = useRef({ from: 0, to: 0 });
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const getDOMRangeRect = useCallback((editorInstance: Editor, from: number, to: number): DOMRect | null => {
+    const { view } = editorInstance;
+    const doc = view.dom.ownerDocument;
+    const range = doc.createRange();
+
+    try {
+      const start = view.domAtPos(from);
+      const end = view.domAtPos(Math.max(to, from + 1));
+      range.setStart(start.node, start.offset);
+      range.setEnd(end.node, end.offset);
+    } catch {
+      return null;
+    }
+
+    const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 || rect.height > 0);
+    return rects.at(-1) ?? range.getBoundingClientRect();
+  }, []);
+
+  const updateMenuPosition = useCallback((editorInstance: Editor, from: number, to: number) => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+
+    const domRect = getDOMRangeRect(editorInstance, from, to);
+    if (!domRect) {
+      return;
+    }
+
+    const rootRect = root.getBoundingClientRect();
+    const scaleX = rootRect.width > 0 ? rootRect.width / root.offsetWidth : 1;
+    const scaleY = rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
+    const menuWidth = Math.min(360, Math.max(root.offsetWidth - 24, 280));
+    const left = (domRect.left - rootRect.left) / scaleX;
+    const top = (domRect.bottom - rootRect.top) / scaleY + 8;
+
+    setMenuPos({
+      top: Math.max(12, top - SLASH_MENU_VERTICAL_OFFSET),
+      left: Math.max(12, Math.min(left, root.offsetWidth - menuWidth - 12)),
+    });
+  }, [getDOMRangeRect]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -571,6 +633,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           slashQueryRef.current = query;
           setSelectedIndex(0);
         }
+        menuRangeRef.current = { from, to };
         setSlashState({ isOpen: true, query, range: { from, to } });
         return;
       }
@@ -628,6 +691,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       setReferenceInsertPos(slashState.range.from);
       setReferenceQuery('');
       setReferenceSelectedIndex(0);
+      menuRangeRef.current = { from: slashState.range.from, to: slashState.range.from };
       setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
       slashQueryRef.current = '';
       setIsReferencePickerOpen(true);
@@ -684,181 +748,199 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   }, [isReferencePickerOpen]);
 
   useEffect(() => {
-    if (editor && value !== editor.getHTML()) {
+    if (!editor || editor.isFocused) return;
+    if (value !== editor.getHTML()) {
       editor.commands.setContent(value, { emitUpdate: false });
     }
   }, [editor, value]);
+
+  useEffect(() => {
+    const isMenuOpen = slashState.isOpen || isReferencePickerOpen;
+    if (!editor || !isMenuOpen) return;
+    const updatePosition = () => updateMenuPosition(editor, menuRangeRef.current.from, menuRangeRef.current.to);
+    updatePosition();
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [editor, filteredCommands.length, isReferencePickerOpen, referenceResults.length, slashState.isOpen, updateMenuPosition]);
 
   if (!editor) {
     return null;
   }
 
+  const overlayMenu = slashState.isOpen || isReferencePickerOpen ? (
+    <LiquidContainer
+      as="div"
+      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 10, scale: 0.95 }}
+      transition={{ duration: 0.15 }}
+      ref={menuRef}
+      className="absolute z-[9999] flex w-[min(360px,calc(100%-24px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      style={{
+        top: menuPos.top,
+        left: menuPos.left,
+        background: 'rgba(var(--theme-r,255),var(--theme-g,255),var(--theme-b,255),0.94)',
+        borderColor: 'rgba(var(--theme-r,255),var(--theme-g,255),var(--theme-b,255),0.34)',
+        backdropFilter: 'blur(30px) saturate(1.15)',
+        WebkitBackdropFilter: 'blur(30px) saturate(1.15)',
+        boxShadow: '0 28px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.14)',
+      }}
+      {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+    >
+      <div
+        className="flex items-center gap-2 border-b px-3 py-2.5"
+        style={{
+          borderColor: 'rgba(255,255,255,0.12)',
+          background: 'rgba(255,255,255,0.10)',
+        }}
+      >
+        <Search size={14} className="text-[var(--text-secondary,#6b7280)] opacity-70" />
+        {isReferencePickerOpen ? (
+          <input
+            ref={referenceInputRef}
+            value={referenceQuery}
+            onChange={(event) => {
+              setReferenceQuery(event.target.value);
+              setReferenceSelectedIndex(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setReferenceSelectedIndex((prev) => (
+                  referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0
+                ));
+                return;
+              }
+
+              if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setReferenceSelectedIndex((prev) => (
+                  prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1
+                ));
+                return;
+              }
+
+              if (event.key === 'Enter') {
+                const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
+                if (!selectedReference) {
+                  event.preventDefault();
+                  return;
+                }
+
+                event.preventDefault();
+                insertReferenceAtSelection(selectedReference.reference);
+                return;
+              }
+
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeReferencePicker();
+              }
+            }}
+            placeholder="Search widgets, tasks, epics or events..."
+            className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary,#111827)] outline-none placeholder:text-[var(--text-secondary,#6b7280)]"
+          />
+        ) : (
+          <span className="text-[12px] font-medium text-[var(--text-primary,#111827)]">
+            {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
+          </span>
+        )}
+      </div>
+
+      <div
+        ref={scrollContainerRef}
+        className="custom-scrollbar flex max-h-[220px] flex-col overflow-y-auto p-2 scroll-smooth"
+        style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
+      >
+        {isReferencePickerOpen ? (
+          <WorkspaceEntityResultList
+            results={referenceResults}
+            highlightedIndex={effectiveReferenceSelectedIndex}
+            itemRefs={referenceItemRefs}
+            onHover={setReferenceSelectedIndex}
+            onSelect={(result) => insertReferenceAtSelection(result.reference)}
+            emptyLabel={referenceQuery.trim() ? 'No matching items found.' : 'Start typing to search the current workspace.'}
+          />
+        ) : filteredCommands.length > 0 ? (
+          filteredCommands.map((cmd, index) => {
+            const Icon = cmd.icon;
+            const isSelected = index === selectedIndex;
+            return (
+              <button
+                key={cmd.id}
+                ref={(element) => {
+                  itemRefs.current[index] = element;
+                }}
+                type="button"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => {
+                  runSlashCommand(cmd.id);
+                  if (cmd.id !== 'internal-link') {
+                    editor.commands.focus();
+                  }
+                }}
+                onPointerMove={(event) => {
+                  if (event.movementX !== 0 || event.movementY !== 0) {
+                    setSelectedIndex(index);
+                  }
+                }}
+                style={isSelected
+                  ? {
+                    backgroundColor: 'var(--surface-1)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
+                    boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
+                  }
+                  : {}}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all',
+                  isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-80',
+                )}
+              >
+                <div className={cn(
+                  'flex items-center justify-center rounded-lg p-1.5',
+                  isSelected ? 'text-current' : 'text-[var(--text-primary)]',
+                )}>
+                  <Icon size={16} className={isSelected ? '' : 'opacity-90'} />
+                </div>
+                <div className="flex flex-col">
+                  <span
+                    className="text-[13px] font-bold"
+                    style={{ color: isSelected ? 'var(--text-primary,#111827)' : 'var(--text-primary,#111827)' }}
+                  >
+                    {cmd.label}
+                  </span>
+                  <span
+                    className="text-[10px] leading-tight opacity-80"
+                    style={{ color: isSelected ? 'var(--text-secondary,#6b7280)' : 'var(--text-secondary,#6b7280)' }}
+                  >
+                    {cmd.desc}
+                  </span>
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary,#6b7280)]">
+            No results for "{slashState.query}"
+          </div>
+        )}
+      </div>
+    </LiquidContainer>
+  ) : null;
+
   return (
     <div ref={rootRef} className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
       <EditorContent editor={editor} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
 
-      <AnimatePresence>
-        {slashState.isOpen || isReferencePickerOpen ? (
-          <LiquidContainer
-            as="div"
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className="absolute bottom-4 left-4 right-4 z-50 flex flex-col overflow-hidden rounded-2xl shadow-2xl"
-            style={{
-              background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)',
-              borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.34)',
-              backdropFilter: 'blur(30px) saturate(1.15)',
-              WebkitBackdropFilter: 'blur(30px) saturate(1.15)',
-              boxShadow: '0 28px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.14)',
-            }}
-            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
-          >
-            <div
-              className="flex items-center gap-2 border-b px-3 py-2.5"
-              style={{
-                borderColor: 'rgba(255,255,255,0.12)',
-                background: 'rgba(255,255,255,0.10)',
-              }}
-            >
-              <Search size={14} className="text-[var(--text-secondary)] opacity-70" />
-              {isReferencePickerOpen ? (
-                <input
-                  ref={referenceInputRef}
-                  value={referenceQuery}
-                  onChange={(event) => {
-                    setReferenceQuery(event.target.value);
-                    setReferenceSelectedIndex(0);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      setReferenceSelectedIndex((prev) => (
-                        referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0
-                      ));
-                      return;
-                    }
-
-                    if (event.key === 'ArrowUp') {
-                      event.preventDefault();
-                      setReferenceSelectedIndex((prev) => (
-                        prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1
-                      ));
-                      return;
-                    }
-
-                    if (event.key === 'Enter') {
-                      const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
-                      if (!selectedReference) {
-                        event.preventDefault();
-                        return;
-                      }
-
-                      event.preventDefault();
-                      insertReferenceAtSelection(selectedReference.reference);
-                      return;
-                    }
-
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      closeReferencePicker();
-                    }
-                  }}
-                  placeholder="Search widgets, tasks, epics or events..."
-                  className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
-                />
-              ) : (
-                <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                  {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
-                </span>
-              )}
-            </div>
-
-            <div
-              ref={scrollContainerRef}
-              className="custom-scrollbar flex max-h-[220px] flex-col overflow-y-auto p-2 scroll-smooth"
-              style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
-            >
-              {isReferencePickerOpen ? (
-                <WorkspaceEntityResultList
-                  results={referenceResults}
-                  highlightedIndex={effectiveReferenceSelectedIndex}
-                  itemRefs={referenceItemRefs}
-                  onHover={setReferenceSelectedIndex}
-                  onSelect={(result) => insertReferenceAtSelection(result.reference)}
-                  emptyLabel={referenceQuery.trim() ? 'No matching items found.' : 'Start typing to search the current workspace.'}
-                />
-              ) : filteredCommands.length > 0 ? (
-                filteredCommands.map((cmd, index) => {
-                  const Icon = cmd.icon;
-                  const isSelected = index === selectedIndex;
-                  return (
-                    <button
-                      key={cmd.id}
-                      ref={(element) => {
-                        itemRefs.current[index] = element;
-                      }}
-                      type="button"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                      }}
-                      onClick={() => {
-                        runSlashCommand(cmd.id);
-                        if (cmd.id !== 'internal-link') {
-                          editor.commands.focus();
-                        }
-                      }}
-                      onPointerMove={(event) => {
-                        if (event.movementX !== 0 || event.movementY !== 0) {
-                          setSelectedIndex(index);
-                        }
-                      }}
-                      style={isSelected
-                        ? {
-                          backgroundColor: 'var(--surface-1)',
-                          color: 'var(--text-primary)',
-                          border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
-                          boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
-                        }
-                        : {}}
-                      className={cn(
-                        'flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all',
-                        isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-80',
-                      )}
-                    >
-                      <div className={cn(
-                        'flex items-center justify-center rounded-lg p-1.5',
-                        isSelected ? 'text-current' : 'text-[var(--text-primary)]',
-                      )}>
-                        <Icon size={16} className={isSelected ? '' : 'opacity-90'} />
-                      </div>
-                      <div className="flex flex-col">
-                        <span
-                          className="text-[13px] font-bold"
-                          style={{ color: isSelected ? 'var(--text-primary)' : 'var(--text-primary)' }}
-                        >
-                          {cmd.label}
-                        </span>
-                        <span
-                          className="text-[10px] leading-tight opacity-80"
-                          style={{ color: isSelected ? 'var(--text-secondary)' : 'var(--text-secondary)' }}
-                        >
-                          {cmd.desc}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary)]">
-                  No results for "{slashState.query}"
-                </div>
-              )}
-            </div>
-          </LiquidContainer>
-        ) : null}
-      </AnimatePresence>
+      <AnimatePresence>{overlayMenu}</AnimatePresence>
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 4px; }

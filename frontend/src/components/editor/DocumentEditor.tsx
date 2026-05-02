@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor, type Range } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -106,6 +106,7 @@ const SLASH_COMMANDS: SlashCommandDefinition[] = [
 ];
 
 const normalizeText = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const SLASH_MENU_VERTICAL_OFFSET = 980;
 
 export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   value,
@@ -115,10 +116,54 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
 }) => {
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [slashMenuPosition, setSlashMenuPosition] = useState({ top: 0, left: 0 });
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const slashQueryRef = useRef('');
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuRangeRef = useRef({ from: 0, to: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  const getDOMRangeRect = useCallback((editorInstance: Editor, from: number, to: number): DOMRect | null => {
+    const { view } = editorInstance;
+    const doc = view.dom.ownerDocument;
+    const range = doc.createRange();
+
+    try {
+      const start = view.domAtPos(from);
+      const end = view.domAtPos(Math.max(to, from + 1));
+      range.setStart(start.node, start.offset);
+      range.setEnd(end.node, end.offset);
+    } catch {
+      return null;
+    }
+
+    const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 || rect.height > 0);
+    return rects.at(-1) ?? range.getBoundingClientRect();
+  }, []);
+
+  const updateMenuPosition = useCallback((editorInstance: Editor, from: number, to: number) => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+
+    const domRect = getDOMRangeRect(editorInstance, from, to);
+    if (!domRect) {
+      return;
+    }
+
+    const rootRect = root.getBoundingClientRect();
+    const scaleX = rootRect.width > 0 ? rootRect.width / root.offsetWidth : 1;
+    const scaleY = rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
+    const menuWidth = Math.min(360, Math.max(root.offsetWidth - 24, 280));
+    const left = (domRect.left - rootRect.left) / scaleX;
+    const top = (domRect.bottom - rootRect.top) / scaleY + 8;
+
+    setMenuPos({
+      top: Math.max(12, top - SLASH_MENU_VERTICAL_OFFSET),
+      left: Math.max(12, Math.min(left, root.offsetWidth - menuWidth - 12)),
+    });
+  }, [getDOMRangeRect]);
 
   const closeSlashMenu = () => {
     setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
@@ -211,6 +256,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           setSelectedIndex(0);
         }
 
+        menuRangeRef.current = { from, to };
         setSlashState({ isOpen: true, query, range: { from, to } });
         return;
       }
@@ -232,150 +278,150 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     });
 
   useEffect(() => {
-    if (editor && JSON.stringify(editor.getJSON()) !== JSON.stringify(normalizeDocumentContent(value))) {
+    if (!editor || editor.isFocused) {
+      return;
+    }
+
+    const currentContent = JSON.stringify(normalizeDocumentContent(editor.getJSON() as DocumentContent));
+    const newContent = JSON.stringify(normalizeDocumentContent(value));
+
+    if (currentContent !== newContent) {
       editor.commands.setContent(normalizeDocumentContent(value), { emitUpdate: false });
     }
   }, [editor, value]);
 
   useEffect(() => {
-    if (!slashState.isOpen) {
-      return;
-    }
-
-    itemRefs.current[selectedIndex]?.scrollIntoView({
-      block: 'nearest',
-      behavior: 'auto',
-    });
+    if (!slashState.isOpen) return;
+    itemRefs.current[selectedIndex]?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }, [selectedIndex, slashState.isOpen]);
 
   useEffect(() => {
-    if (!editor || !slashState.isOpen || !rootRef.current) {
-      return;
-    }
-
-    const updatePosition = () => {
-      if (!editor || !rootRef.current) {
-        return;
-      }
-
-      const rootRect = rootRef.current.getBoundingClientRect();
-      const coords = editor.view.coordsAtPos(slashState.range.to);
-      const estimatedMenuWidth = Math.min(360, Math.max(rootRect.width - 24, 280));
-      const estimatedMenuHeight = Math.min(320, 56 + filteredCommands.length * 64);
-      const horizontalPadding = 12;
-      const verticalOffset = 12;
-
-      let left = coords.left - rootRect.left;
-      let top = coords.bottom - rootRect.top + verticalOffset;
-
-      left = Math.max(horizontalPadding, Math.min(left, rootRect.width - estimatedMenuWidth - horizontalPadding));
-
-      const maxTop = rootRect.height - estimatedMenuHeight - horizontalPadding;
-      if (top > maxTop) {
-        top = Math.max(horizontalPadding, coords.top - rootRect.top - estimatedMenuHeight - 10);
-      }
-
-      setSlashMenuPosition({
-        top,
-        left,
-      });
-    };
-
+    if (!editor || !slashState.isOpen) return;
+    const updatePosition = () => updateMenuPosition(editor, menuRangeRef.current.from, menuRangeRef.current.to);
     updatePosition();
 
     window.addEventListener('resize', updatePosition);
-    return () => window.removeEventListener('resize', updatePosition);
-  }, [editor, filteredCommands.length, slashState.isOpen, slashState.range.to]);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [editor, filteredCommands.length, slashState.isOpen, slashState.range.to, updateMenuPosition]);
 
   if (!editor) {
     return null;
   }
 
+  const slashMenu = slashState.isOpen ? (
+    <LiquidContainer
+      as="div"
+      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 10, scale: 0.95 }}
+      transition={{ duration: 0.15 }}
+      ref={menuRef}
+      className="absolute z-[9999] flex w-[min(360px,calc(100%-24px))] flex-col overflow-hidden rounded-2xl shadow-2xl"
+      style={{
+        top: menuPos.top,
+        left: menuPos.left,
+        background: 'rgba(var(--theme-r,255),var(--theme-g,255),var(--theme-b,255),0.94)',
+        borderColor: 'rgba(var(--theme-r,255),var(--theme-g,255),var(--theme-b,255),0.34)',
+        backdropFilter: 'blur(30px) saturate(1.15)',
+        WebkitBackdropFilter: 'blur(30px) saturate(1.15)',
+        boxShadow: '0 28px 90px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.14)',
+      }}
+      {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
+    >
+      <div
+        className="flex items-center gap-2 border-b px-3 py-2.5"
+        style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.10)' }}
+      >
+        <span className="text-[12px] font-medium text-[var(--text-primary,#111827)]">
+          {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
+        </span>
+      </div>
+      <div
+        className="custom-scrollbar flex max-h-[220px] flex-col overflow-y-auto p-2 scroll-smooth"
+        style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
+      >
+        {filteredCommands.map((command, index) => {
+          const Icon = command.icon;
+          const isSelected = index === selectedIndex;
+
+          return (
+            <button
+              key={command.id}
+              ref={(element) => {
+                itemRefs.current[index] = element;
+              }}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                command.action(editor, slashState.range);
+                closeSlashMenu();
+                editor.commands.focus();
+              }}
+              onPointerMove={(event) => {
+                if (event.movementX !== 0 || event.movementY !== 0) {
+                  setSelectedIndex(index);
+                }
+              }}
+              style={isSelected
+                ? {
+                  backgroundColor: 'var(--surface-1)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.55)',
+                  boxShadow: 'inset 3px 0 0 rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
+                }
+                : {}}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2 text-left transition-all',
+                isSelected ? 'scale-[1.01] shadow-md' : 'text-[var(--text-primary)] opacity-80',
+              )}
+            >
+              <div className={cn(
+                'flex items-center justify-center rounded-lg p-1.5',
+                isSelected ? 'text-current' : 'text-[var(--text-primary)]',
+              )}>
+                <Icon size={16} className={isSelected ? '' : 'opacity-90'} />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[13px] font-bold" style={{ color: 'var(--text-primary,#111827)' }}>
+                  {command.label}
+                </span>
+                <span className="text-[10px] leading-tight opacity-80" style={{ color: 'var(--text-secondary,#6b7280)' }}>
+                  {command.desc}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+
+        {filteredCommands.length === 0 ? (
+          <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary,#6b7280)]">
+            No results for "{slashState.query}"
+          </div>
+        ) : null}
+      </div>
+    </LiquidContainer>
+  ) : null;
+
   return (
     <div ref={rootRef} className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
-      <EditorContent editor={editor} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
+      <EditorContent editor={editor} className="min-h-0 min-w-0 w-full flex-1 overflow-hidden" />
 
-      <AnimatePresence>
-        {slashState.isOpen ? (
-          <LiquidContainer
-            as="div"
-            initial={{ opacity: 0, y: 6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            className="absolute z-40 flex w-[min(360px,calc(100%-24px))] flex-col overflow-hidden rounded-[22px] border shadow-[0_18px_50px_rgba(15,23,42,0.16)]"
-            style={{
-              top: slashMenuPosition.top,
-              left: slashMenuPosition.left,
-              background: 'rgba(255,255,255,0.94)',
-              borderColor: 'rgba(15,23,42,0.08)',
-              backdropFilter: 'blur(14px) saturate(1.08)',
-              WebkitBackdropFilter: 'blur(14px) saturate(1.08)',
-            }}
-            {...{ [WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE]: 'true' }}
-          >
-            <div className="border-b border-[rgba(15,23,42,0.08)] px-4 py-3 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              {slashState.query ? `Block: ${slashState.query}` : 'Insert block'}
-            </div>
-            <div className="custom-scrollbar flex max-h-[260px] flex-col gap-1 overflow-y-auto p-2">
-              {filteredCommands.map((command, index) => {
-                const Icon = command.icon;
-                const isSelected = index === selectedIndex;
-
-                return (
-                  <button
-                    key={command.id}
-                    ref={(element) => {
-                      itemRefs.current[index] = element;
-                    }}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      command.action(editor, slashState.range);
-                      closeSlashMenu();
-                      editor.commands.focus();
-                    }}
-                    onPointerMove={(event) => {
-                      if (event.movementX !== 0 || event.movementY !== 0) {
-                        setSelectedIndex(index);
-                      }
-                    }}
-                    className={cn(
-                      'flex items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors',
-                      isSelected
-                        ? 'bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[rgba(15,23,42,0.04)] hover:text-[var(--text-primary)]',
-                    )}
-                  >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[rgba(15,23,42,0.05)]">
-                      <Icon size={16} />
-                    </div>
-                    <div className="flex min-w-0 flex-col">
-                      <span className="text-[13px] font-semibold">{command.label}</span>
-                      <span className="text-[11px] text-[var(--text-secondary)]">{command.desc}</span>
-                    </div>
-                  </button>
-                );
-              })}
-
-              {filteredCommands.length === 0 ? (
-                <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary)]">
-                  No blocks found for "{slashState.query}"
-                </div>
-              ) : null}
-            </div>
-          </LiquidContainer>
-        ) : null}
-      </AnimatePresence>
+      <AnimatePresence>{slashMenu}</AnimatePresence>
 
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 5px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 999px; }
         .document-editor-prosemirror {
           outline: none !important;
+          width: 100%;
           min-width: 0;
-          word-break: break-word;
-          overflow-wrap: anywhere;
+          word-break: normal;
+          overflow-wrap: break-word;
           white-space: pre-wrap;
           padding: 0 0 8rem;
         }
@@ -423,6 +469,16 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         .document-editor-prosemirror ul,
         .document-editor-prosemirror ol {
           padding-left: 1.5rem;
+          list-style-position: outside;
+        }
+        .document-editor-prosemirror ul {
+          list-style: disc;
+        }
+        .document-editor-prosemirror ol {
+          list-style: decimal;
+        }
+        .document-editor-prosemirror li p {
+          margin: 0;
         }
         .document-editor-prosemirror li + li {
           margin-top: 0.35rem;
@@ -448,6 +504,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           background: rgba(10,14,22,0.9);
           padding: 1rem 1.1rem;
           line-height: 1.6;
+          white-space: pre;
         }
         .document-editor-prosemirror pre code {
           background: transparent;
