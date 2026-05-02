@@ -54,6 +54,10 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
   Para overlays y popovers que deban congelar la navegación del canvas, usar `data-workspace-keyboard-blocking="true"`.
 - Las configuraciones de widgets deben alinearse con los defaults definidos en
   [`frontend/src/store/workspaceStoreUtils.ts`](../../frontend/src/store/workspaceStoreUtils.ts).
+- Las páginas documento anidadas deben persistirse por `Page.parent_page_id`.
+  No duplicar ese árbol en otro store ni modelarlo como widget.
+  El sidebar izquierdo solo debe mostrar páginas raíz;
+  la exploración y creación de subdocumentos pertenece al inspector derecho de la `document page`.
 - Si cambias el contrato de un widget, actualiza también sus tipos en
   [`frontend/src/types/widget.ts`](../../frontend/src/types/widget.ts).
 - El estado de minimizado de un widget pertenece a `layout`, no a `config` ni a `useWorkspaceUIStore`.

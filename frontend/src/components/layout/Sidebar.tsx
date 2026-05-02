@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import type { Workspace } from '../../types/workspace';
-import { getOrderedWorkspacePages } from '../../store/workspaceStoreUtils';
+import { getWorkspaceSidebarPages } from '../../store/workspaceStoreUtils';
 
 interface SidebarProps {
   workspaces: Workspace[];
@@ -64,7 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     return workspaces.filter((workspace) => {
       const workspaceMatches = workspace.name.toLowerCase().includes(normalizedSearchQuery);
-      const pageMatches = workspace.pages.some((page) => page.title.toLowerCase().includes(normalizedSearchQuery));
+      const pageMatches = getWorkspaceSidebarPages(workspace).some((page) => page.title.toLowerCase().includes(normalizedSearchQuery));
       return workspaceMatches || pageMatches;
     });
   }, [hasActiveSearch, normalizedSearchQuery, workspaces]);
@@ -291,10 +291,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const isMenuOpen = menuOpenId === ws.id;
           const isCreatePageMenuOpen = createPageMenuOpenId === ws.id;
           const isExpanded = expandedWorkspaceIds.includes(ws.id);
-          const orderedPages = getOrderedWorkspacePages(ws);
+          const sidebarPages = getWorkspaceSidebarPages(ws);
           const visiblePages = hasActiveSearch
-            ? orderedPages.filter((page) => page.title.toLowerCase().includes(normalizedSearchQuery))
-            : orderedPages;
+            ? sidebarPages.filter((page) => page.title.toLowerCase().includes(normalizedSearchQuery))
+            : sidebarPages;
           const workspaceMatchesSearch = hasActiveSearch
             ? ws.name.toLowerCase().includes(normalizedSearchQuery)
             : false;

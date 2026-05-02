@@ -38,7 +38,7 @@ import {
   DEFAULT_WORKSPACE_ZOOM,
   WORKSPACE_ZOOM_STEP,
 } from '../../features/workspace/workspaceZoom';
-import { DEFAULT_WORKSPACE_VIEWPORT_CENTER } from '../../store/workspaceStoreUtils';
+import { DEFAULT_WORKSPACE_VIEWPORT_CENTER, getWorkspacePageDescendantIds } from '../../store/workspaceStoreUtils';
 import type { Workspace } from '../../types/workspace';
 import { getOrderedWorkspacePages } from '../../store/workspaceStoreUtils';
 
@@ -49,7 +49,12 @@ export const MainLayout = () => {
   const defaultWorkspaceName = useSettingsStore((state) => state.settings.workspace.defaultWorkspaceName);
   const [isSidebarOpen, setIsSidebarOpen] = useState(sidebarOpenOnLaunch);
   const [workspaceToDelete, setWorkspaceToDelete] = useState<string | null>(null);
-  const [pageToDelete, setPageToDelete] = useState<{ workspaceId: string; pageId: string } | null>(null);
+  const [pageToDelete, setPageToDelete] = useState<{
+    workspaceId: string;
+    pageId: string;
+    title: string;
+    descendantCount: number;
+  } | null>(null);
   const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
   const [createWithAISourceView, setCreateWithAISourceView] = useState<'home' | 'workspace'>('home');
   const [createWithAISourceWorkspaceId, setCreateWithAISourceWorkspaceId] = useState<string | null>(null);
@@ -252,6 +257,21 @@ export const MainLayout = () => {
       setAppView('home');
     }
   };
+
+  const handleRequestDeletePage = useCallback((workspaceId: string, pageId: string) => {
+    const workspace = workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
+    const targetPage = workspace?.pages.find((candidate) => candidate.id === pageId) ?? null;
+    if (!workspace || !targetPage) {
+      return;
+    }
+
+    setPageToDelete({
+      workspaceId,
+      pageId,
+      title: targetPage.title,
+      descendantCount: getWorkspacePageDescendantIds(workspace.pages, pageId).length,
+    });
+  }, [workspaces]);
 
   const handleAddWidget = async (widgetType: string) => {
     if (activePage?.kind !== 'whiteboard') {
@@ -458,7 +478,7 @@ export const MainLayout = () => {
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
                 onRenamePage={renamePage}
-                onDeletePageRequest={(workspaceId, pageId) => setPageToDelete({ workspaceId, pageId })}
+                onDeletePageRequest={handleRequestDeletePage}
               />
             )}
           </AnimatePresence>
@@ -489,6 +509,10 @@ export const MainLayout = () => {
                 onViewportCenterChange={handleViewportCenterChange}
                 getViewportCenter={getViewportCenter}
                 isDocumentInspectorOpen={isDocumentInspectorOpen}
+                onRenamePage={(workspaceId, pageId, title) => {
+                  void renamePage(workspaceId, pageId, title);
+                }}
+                onDeletePageRequest={handleRequestDeletePage}
               />
             )}
           </main>
@@ -534,9 +558,15 @@ export const MainLayout = () => {
             await deletePage(pageToDelete.workspaceId, pageToDelete.pageId);
             setPageToDelete(null);
           }}
-          title="Delete page?"
-          description="This action will permanently delete the page. This cannot be undone."
-          confirmLabel="Delete page"
+          title={pageToDelete?.descendantCount
+            ? `Delete document and ${pageToDelete.descendantCount} nested ${pageToDelete.descendantCount === 1 ? 'document' : 'documents'}?`
+            : 'Delete page?'}
+          description={pageToDelete?.descendantCount
+            ? `"${pageToDelete.title}" will be permanently deleted together with ${pageToDelete.descendantCount} child ${pageToDelete.descendantCount === 1 ? 'document' : 'documents'} in its subtree. This cannot be undone.`
+            : 'This action will permanently delete the page. This cannot be undone.'}
+          confirmLabel={pageToDelete?.descendantCount
+            ? `Delete ${pageToDelete.descendantCount + 1} documents`
+            : 'Delete page'}
           variant="danger"
           Icon={Trash2}
         />

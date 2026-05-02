@@ -31,6 +31,10 @@ La UI trabaja con:
   `whiteboard` renderiza canvas + widgets;
   `document` renderiza una surface lineal de escritura sin viewport espacial.
   No tratar una `document page` como si fuera un widget grande ni reusar la lógica del canvas para su edición.
+- Las `document pages` ahora también soportan jerarquía infinita por `parent_page_id`,
+  pero esa jerarquía no debe aparecer en el sidebar izquierdo.
+  En producto, el sidebar solo lista páginas raíz del workspace;
+  los subdocumentos viven y se navegan desde el inspector derecho de la superficie `document`.
 - El historial de "recientes" usado por Home vive de momento en `useWorkspaceUIStore` como señal local de apertura, no como fuente persistente del dominio backend.
 - La creación de workspace desde Home y desde sidebar debe compartir el mismo flujo de entrada.
   Cambiar una de esas entradas sin alinear la otra introduce incoherencia de producto.
@@ -184,6 +188,13 @@ Las `document pages` siguen el mismo patrón general, pero con su propia capa:
 4. conservar el draft si falla el guardado y exponer error/retry implícito en siguiente edición
 
 No meter persistencia documental dentro de `workspaceWidgetPersistence.ts`, porque no pertenece al dominio de widgets.
+
+La navegación jerárquica de páginas documento tampoco pertenece al dominio de widgets:
+
+1. backend persiste `Page.parent_page_id` como fuente de verdad
+2. frontend deriva el árbol documental desde `workspace.pages`
+3. el inspector derecho crea y recorre subdocumentos
+4. el sidebar sigue tratando solo páginas raíz como navegación principal del workspace
 
 El foco temporal del workspace no se persiste en `Widget.config`; es estado de sesión y debe vivir en stores UI.
 

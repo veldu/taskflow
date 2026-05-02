@@ -97,6 +97,58 @@ async def get_page_or_raise(session: AsyncSession, page_id: str) -> Page:
     return page
 
 
+async def get_parent_page_or_raise(
+    session: AsyncSession,
+    *,
+    workspace_id: str,
+    parent_page_id: Optional[str],
+    child_kind: str,
+    current_page_id: Optional[str] = None,
+) -> Optional[Page]:
+    if parent_page_id is None:
+        return None
+
+    if child_kind != "document":
+        raise ValueError("Solo las páginas de tipo document pueden anidarse dentro de otras páginas.")
+
+    parent_page = await get_page_or_raise(session, parent_page_id)
+    if parent_page.workspace_id != workspace_id:
+        raise ValueError("La página padre debe pertenecer al mismo workspace.")
+
+    if is_page_archived(parent_page):
+        raise ValueError("No se puede anidar una página dentro de una página archivada.")
+
+    if parent_page.kind != "document":
+        raise ValueError("Solo se pueden crear subdocumentos dentro de páginas document.")
+
+    if current_page_id and parent_page.id == current_page_id:
+        raise ValueError("Una página no puede ser padre de sí misma.")
+
+    if current_page_id:
+        pages = await list_workspace_pages(session, workspace_id, include_archived=True)
+        children_by_parent_id = {}
+        for existing_page in pages:
+            if existing_page.parent_page_id is None:
+                continue
+            children = children_by_parent_id.get(existing_page.parent_page_id, [])
+            children.append(existing_page.id)
+            children_by_parent_id[existing_page.parent_page_id] = children
+
+        stack = list(children_by_parent_id.get(current_page_id, []))
+        descendants = set()
+        while stack:
+            next_page_id = stack.pop()
+            if next_page_id in descendants:
+                continue
+            descendants.add(next_page_id)
+            stack.extend(children_by_parent_id.get(next_page_id, []))
+
+        if parent_page.id in descendants:
+            raise ValueError("No se puede mover una página dentro de uno de sus descendientes.")
+
+    return parent_page
+
+
 async def list_workspace_pages(session: AsyncSession, workspace_id: str, *, include_archived: bool = False) -> List[Page]:
     statement = select(Page).where(Page.workspace_id == workspace_id).options(selectinload(Page.document_state))
     if not include_archived:
@@ -169,6 +221,13 @@ async def create_page(session: AsyncSession, data: PageCreate) -> Page:
     if not workspace:
         raise ServiceNotFoundError("Workspace no encontrado")
 
+    await get_parent_page_or_raise(
+        session,
+        workspace_id=data.workspace_id,
+        parent_page_id=data.parent_page_id,
+        child_kind=data.kind,
+    )
+
     existing_pages = await list_workspace_pages(session, data.workspace_id, include_archived=True)
     next_position = max([page.position for page in existing_pages], default=-1) + 1
     page = Page(
@@ -193,16 +252,41 @@ async def create_page(session: AsyncSession, data: PageCreate) -> Page:
 
 async def update_page(session: AsyncSession, page_id: str, data: PageUpdate) -> Page:
     page = await get_page_or_raise(session, page_id)
+    page_updated_at = _utcnow()
     if data.title is not None:
         page.title = data.title
     if data.icon is not None:
         page.icon = data.icon
-    if data.parent_page_id is not None:
+    if "parent_page_id" in data.model_fields_set:
+        await get_parent_page_or_raise(
+            session,
+            workspace_id=page.workspace_id,
+            parent_page_id=data.parent_page_id,
+            child_kind=page.kind,
+            current_page_id=page.id,
+        )
         page.parent_page_id = data.parent_page_id
     if data.position is not None:
         page.position = data.position
     if data.archived is not None:
-        page.archived_at = _utcnow() if data.archived else None
+        page.archived_at = page_updated_at if data.archived else None
+        if data.archived:
+            pages = await list_workspace_pages(session, page.workspace_id, include_archived=True)
+            children_by_parent_id = {}
+            for existing_page in pages:
+                if existing_page.parent_page_id is None:
+                    continue
+                children = children_by_parent_id.get(existing_page.parent_page_id, [])
+                children.append(existing_page)
+                children_by_parent_id[existing_page.parent_page_id] = children
+
+            stack = list(children_by_parent_id.get(page.id, []))
+            while stack:
+                child_page = stack.pop()
+                child_page.archived_at = page.archived_at
+                child_page.updated_at = page_updated_at
+                session.add(child_page)
+                stack.extend(children_by_parent_id.get(child_page.id, []))
 
     if data.document_content is not None or data.document_presentation is not None:
         document_state = await initialize_document_state(session, page.id)
@@ -213,7 +297,7 @@ async def update_page(session: AsyncSession, page_id: str, data: PageUpdate) -> 
         document_state.updated_at = _utcnow()
         session.add(document_state)
 
-    page.updated_at = _utcnow()
+    page.updated_at = page_updated_at
     session.add(page)
     await session.commit()
     return await get_page_or_raise(session, page.id)

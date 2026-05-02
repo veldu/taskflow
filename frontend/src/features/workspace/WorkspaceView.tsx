@@ -20,6 +20,8 @@ interface WorkspaceViewProps {
   onViewportCenterChange?: (center: { x: number; y: number }) => void;
   getViewportCenter?: () => { x: number; y: number } | null;
   isDocumentInspectorOpen?: boolean;
+  onRenamePage?: (workspaceId: string, pageId: string, title: string) => void;
+  onDeletePageRequest?: (workspaceId: string, pageId: string) => void;
 }
 
 const EMPTY_WIDGETS: WidgetInstance[] = [];
@@ -28,6 +30,8 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
   onViewportCenterChange,
   getViewportCenter,
   isDocumentInspectorOpen = false,
+  onRenamePage,
+  onDeletePageRequest,
 }) => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
@@ -83,7 +87,15 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
         <>
           <DocumentPageSurface page={activePage} />
           <AnimatePresence>
-            {isDocumentInspectorOpen ? <DocumentPageInspector /> : null}
+            {isDocumentInspectorOpen ? (
+              <DocumentPageInspector
+                workspaceId={activeWorkspaceId}
+                page={activePage}
+                pages={orderedPages}
+                onRenamePage={onRenamePage}
+                onDeletePageRequest={onDeletePageRequest}
+              />
+            ) : null}
           </AnimatePresence>
         </>
       ) : (

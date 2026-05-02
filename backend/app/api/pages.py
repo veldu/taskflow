@@ -17,6 +17,8 @@ async def create_page(data: PageCreate, session: AsyncSession = Depends(get_sess
         return await page_service.create_page(session, data)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.patch("/{page_id}", response_model=PageRead)
@@ -25,6 +27,8 @@ async def update_page(page_id: str, data: PageUpdate, session: AsyncSession = De
         return await page_service.update_page(session, page_id, data)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/reorder/{workspace_id}", response_model=List[PageRead])

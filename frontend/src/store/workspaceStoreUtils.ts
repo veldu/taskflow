@@ -9,6 +9,11 @@ import type { WorkspacePage } from '../types/page';
 import type { Workspace } from '../types/workspace';
 import type { WidgetInstance, WidgetLayout } from '../types/widget';
 
+export type WorkspacePageTreeNode = {
+  page: WorkspacePage;
+  children: WorkspacePageTreeNode[];
+};
+
 export const DEFAULT_WORKSPACE_VIEWPORT_CENTER = {
   x: 4000,
   y: 4000,
@@ -151,6 +156,90 @@ export const getOrderedWorkspacePages = (workspace: Workspace | null | undefined
     });
 };
 
+export const getWorkspaceSidebarPages = (workspace: Workspace | null | undefined): WorkspacePage[] => (
+  getOrderedWorkspacePages(workspace).filter((page) => page.parent_page_id === null)
+);
+
+export const getWorkspaceDocumentPages = (workspace: Workspace | null | undefined): WorkspacePage[] => (
+  getOrderedWorkspacePages(workspace).filter((page) => page.kind === 'document')
+);
+
+export const buildWorkspacePageTree = (
+  pages: WorkspacePage[],
+  rootParentPageId: string | null = null,
+): WorkspacePageTreeNode[] => {
+  const orderedPages = [...pages].sort((left, right) => {
+    if (left.position !== right.position) {
+      return left.position - right.position;
+    }
+
+    return left.title.localeCompare(right.title);
+  });
+
+  const childrenByParentId = new Map<string | null, WorkspacePage[]>();
+  for (const page of orderedPages) {
+    const bucket = childrenByParentId.get(page.parent_page_id) ?? [];
+    bucket.push(page);
+    childrenByParentId.set(page.parent_page_id, bucket);
+  }
+
+  const buildNode = (page: WorkspacePage): WorkspacePageTreeNode => ({
+    page,
+    children: (childrenByParentId.get(page.id) ?? []).map(buildNode),
+  });
+
+  return (childrenByParentId.get(rootParentPageId) ?? []).map(buildNode);
+};
+
+export const getWorkspacePageAncestorIds = (
+  pages: WorkspacePage[],
+  pageId: string,
+): string[] => {
+  const pagesById = new Map(pages.map((page) => [page.id, page]));
+  const ancestorIds: string[] = [];
+  const visited = new Set<string>();
+  let cursor = pagesById.get(pageId)?.parent_page_id ?? null;
+
+  while (cursor && !visited.has(cursor)) {
+    visited.add(cursor);
+    ancestorIds.unshift(cursor);
+    cursor = pagesById.get(cursor)?.parent_page_id ?? null;
+  }
+
+  return ancestorIds;
+};
+
+export const getWorkspacePageDescendantIds = (
+  pages: WorkspacePage[],
+  pageId: string,
+): string[] => {
+  const childrenByParentId = new Map<string, string[]>();
+  for (const page of pages) {
+    if (!page.parent_page_id) {
+      continue;
+    }
+
+    const bucket = childrenByParentId.get(page.parent_page_id) ?? [];
+    bucket.push(page.id);
+    childrenByParentId.set(page.parent_page_id, bucket);
+  }
+
+  const descendantIds: string[] = [];
+  const stack = [...(childrenByParentId.get(pageId) ?? [])];
+
+  while (stack.length > 0) {
+    const currentId = stack.pop();
+    if (!currentId) {
+      continue;
+    }
+
+    descendantIds.push(currentId);
+    stack.push(...(childrenByParentId.get(currentId) ?? []));
+  }
+
+  return descendantIds;
+};
+
 export const getInitialWorkspacePage = (workspace: Workspace | null | undefined): WorkspacePage | null => (
-  getOrderedWorkspacePages(workspace)[0] ?? null
+  getWorkspaceSidebarPages(workspace)[0] ?? getOrderedWorkspacePages(workspace)[0] ?? null
 );

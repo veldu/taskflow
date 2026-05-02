@@ -5,6 +5,8 @@ import type { PageKind, WorkspacePage } from '../types/page';
 import {
   createWorkspacePatch,
   getInitialWorkspacePage,
+  getWorkspacePageDescendantIds,
+  getOrderedWorkspacePages,
 } from './workspaceStoreUtils';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
@@ -26,7 +28,7 @@ export type WorkspaceStore = {
   setActiveWorkspace: (id: string | null) => void;
   hydrateWorkspace: (workspace: Workspace) => Promise<void>;
   createWorkspace: (name?: string) => Promise<Workspace | null>;
-  createPage: (workspaceId: string, payload: { kind: PageKind; title: string }) => Promise<WorkspacePage | null>;
+  createPage: (workspaceId: string, payload: { kind: PageKind; title: string; parentPageId?: string | null }) => Promise<WorkspacePage | null>;
   renamePage: (workspaceId: string, pageId: string, title: string) => Promise<void>;
   deletePage: (workspaceId: string, pageId: string) => Promise<void>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
@@ -238,6 +240,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
             workspace_id: workspaceId,
             kind: payload.kind,
             title: payload.title,
+            parent_page_id: payload.parentPageId ?? null,
           },
         });
 
@@ -303,16 +306,16 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         return;
       }
       const previousActivePageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[workspaceId] ?? null;
+      const archivedPageIds = [pageId, ...getWorkspacePageDescendantIds(targetWorkspace.pages, pageId)];
 
-      const remainingPages = targetWorkspace.pages.filter((page) => page.id !== pageId && !page.archived_at);
-      const nextActivePageId = remainingPages
-        .sort((left, right) => {
-          if (left.position !== right.position) {
-            return left.position - right.position;
-          }
-
-          return left.title.localeCompare(right.title);
-        })[0]?.id ?? null;
+      const remainingPages = targetWorkspace.pages.filter((page) => !archivedPageIds.includes(page.id) && !page.archived_at);
+      const orderedRemainingPages = getOrderedWorkspacePages({
+        ...targetWorkspace,
+        pages: remainingPages,
+      });
+      const nextActivePageId = orderedRemainingPages.find((page) => page.kind === 'document')?.id
+        ?? orderedRemainingPages[0]?.id
+        ?? null;
 
       set({ error: undefined });
       set((state) => ({
@@ -321,7 +324,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
             ? {
               ...workspace,
               pages: workspace.pages.map((page) => (
-                page.id === pageId
+                archivedPageIds.includes(page.id)
                   ? { ...page, archived_at: new Date().toISOString() }
                   : page
               )),
@@ -329,8 +332,16 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
             : workspace
         )),
       }));
-      useWorkspaceUIStore.getState().removePageState(workspaceId, pageId, nextActivePageId);
-      usePageDocumentStore.getState().removeDraft(pageId);
+      const currentActivePageId = useWorkspaceUIStore.getState().activePageIdByWorkspace[workspaceId] ?? null;
+      if (currentActivePageId && archivedPageIds.includes(currentActivePageId)) {
+        useWorkspaceUIStore.getState().removePageState(workspaceId, currentActivePageId, nextActivePageId);
+      }
+      for (const archivedPageId of archivedPageIds) {
+        usePageDocumentStore.getState().removeDraft(archivedPageId);
+        if (archivedPageId !== currentActivePageId) {
+          useWorkspaceUIStore.getState().clearPageViewport(archivedPageId);
+        }
+      }
 
       try {
         await apiRequest(`/pages/${pageId}`, {
