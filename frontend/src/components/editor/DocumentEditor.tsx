@@ -3,6 +3,10 @@ import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor, type Rang
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { Table } from '@tiptap/extension-table';
+import { TableCell } from '@tiptap/extension-table-cell';
+import { TableHeader } from '@tiptap/extension-table-header';
+import { TableRow } from '@tiptap/extension-table-row';
 import { AnimatePresence } from 'framer-motion';
 import { all, createLowlight } from 'lowlight';
 import {
@@ -14,6 +18,7 @@ import {
   ListOrdered,
   Minus,
   Quote,
+  Table2,
   Type,
 } from 'lucide-react';
 import { LiquidContainer } from '../ui/LiquidContainer';
@@ -22,6 +27,7 @@ import type { DocumentContent } from '../../lib/document';
 import { normalizeDocumentContent } from '../../lib/document';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 import { CodeBlockNodeView } from './CodeBlockNodeView';
+import { EditorTableControls } from './EditorTableControls';
 
 interface DocumentEditorProps {
   value: DocumentContent;
@@ -96,6 +102,13 @@ const SLASH_COMMANDS: SlashCommandDefinition[] = [
     desc: 'Formatted code block',
     icon: Code,
     action: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    desc: 'Insert a 3x3 table',
+    icon: Table2,
+    action: (editor, range) => editor.chain().focus().deleteRange(range).insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run(),
   },
   {
     id: 'divider',
@@ -184,6 +197,13 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         lowlight,
         defaultLanguage: 'javascript',
       }),
+      Table.configure({
+        resizable: false,
+        allowTableNodeSelection: true,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
       Placeholder.configure({
         placeholder,
       }),
@@ -416,6 +436,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   return (
     <div ref={rootRef} className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
       <EditorContent editor={editor} className="min-h-0 min-w-0 w-full flex-1 overflow-hidden" />
+      <EditorTableControls editor={editor} rootRef={rootRef} />
 
       <AnimatePresence>{slashMenu}</AnimatePresence>
 
@@ -525,6 +546,70 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         .document-editor-prosemirror hr {
           border: none;
           border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        .document-editor-prosemirror .tableWrapper {
+          margin: 1.1rem 0;
+          overflow-x: visible;
+        }
+        .document-editor-prosemirror table {
+          width: 100%;
+          border-collapse: separate;
+          border-spacing: 0;
+          table-layout: fixed;
+          border-radius: 8px;
+          overflow: hidden;
+          background: var(--surface-1);
+        }
+        .document-editor-prosemirror td,
+        .document-editor-prosemirror th {
+          min-width: 52px;
+          border-right: 1px solid var(--surface-border);
+          border-bottom: 1px solid var(--surface-border);
+          border-left: none;
+          border-top: none;
+          padding: 0.45rem 0.55rem;
+          vertical-align: top;
+          position: relative;
+        }
+        .document-editor-prosemirror td:first-child,
+        .document-editor-prosemirror th:first-child {
+          border-left: 1px solid var(--surface-border);
+        }
+        .document-editor-prosemirror tr:first-child td,
+        .document-editor-prosemirror tr:first-child th {
+          border-top: 1px solid var(--surface-border);
+        }
+        .document-editor-prosemirror tr:first-child th:first-child,
+        .document-editor-prosemirror tr:first-child td:first-child {
+          border-top-left-radius: 8px;
+        }
+        .document-editor-prosemirror tr:first-child th:last-child,
+        .document-editor-prosemirror tr:first-child td:last-child {
+          border-top-right-radius: 8px;
+        }
+        .document-editor-prosemirror tr:last-child td:first-child,
+        .document-editor-prosemirror tr:last-child th:first-child {
+          border-bottom-left-radius: 8px;
+        }
+        .document-editor-prosemirror tr:last-child td:last-child,
+        .document-editor-prosemirror tr:last-child th:last-child {
+          border-bottom-right-radius: 8px;
+        }
+        .document-editor-prosemirror th {
+          background: var(--surface-2);
+          font-weight: 600;
+          text-align: left;
+        }
+        .document-editor-prosemirror .selectedCell {
+          position: relative;
+        }
+        .document-editor-prosemirror .selectedCell::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 15%, transparent);
+          pointer-events: none;
+          z-index: 1;
         }
       `}</style>
     </div>

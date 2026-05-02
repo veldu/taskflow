@@ -12,6 +12,10 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { Table } from '@tiptap/extension-table';
+import { TableCell } from '@tiptap/extension-table-cell';
+import { TableHeader } from '@tiptap/extension-table-header';
+import { TableRow } from '@tiptap/extension-table-row';
 import { AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -27,6 +31,7 @@ import {
   Minus,
   Quote,
   Search,
+  Table2,
   Type,
 } from 'lucide-react';
 import { all, createLowlight } from 'lowlight';
@@ -43,6 +48,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { InternalReferenceChipPayload } from '../../types/internalReference';
 import { CodeBlockNodeView } from './CodeBlockNodeView';
+import { EditorTableControls } from './EditorTableControls';
 
 interface RichTextEditorProps {
   value: string;
@@ -116,6 +122,13 @@ const SLASH_BASE_COMMANDS = [
     desc: 'Quote block',
     icon: Quote,
     action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).setBlockquote().run(),
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    desc: 'Insert a 3x3 table',
+    icon: Table2,
+    action: (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range).insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run(),
   },
   {
     id: 'divider',
@@ -422,6 +435,13 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         lowlight,
         defaultLanguage: 'javascript',
       }),
+      Table.configure({
+        resizable: false,
+        allowTableNodeSelection: true,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
       Placeholder.configure({ placeholder }),
     ],
     content: value,
@@ -829,6 +849,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   return (
     <div ref={rootRef} className={cn('relative flex h-full min-h-0 w-full min-w-0 flex-col', className)}>
       <EditorContent editor={editor} className="min-h-0 min-w-0 flex-1 overflow-hidden" />
+      <EditorTableControls editor={editor} rootRef={rootRef} />
 
       <AnimatePresence>{overlayMenu}</AnimatePresence>
 
@@ -871,6 +892,69 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             line-height: 1.5;
         }
         .ProseMirror pre code { background: none; border: none; color: inherit; padding: 0; font-size: 0.85em; }
+        .ProseMirror .tableWrapper {
+            margin: 1.1rem 0;
+            overflow-x: visible;
+        }
+        .ProseMirror table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: fixed;
+            border-radius: 8px;
+            background: var(--surface-1);
+        }
+        .ProseMirror td,
+        .ProseMirror th {
+            min-width: 52px;
+            border-right: 1px solid var(--surface-border);
+            border-bottom: 1px solid var(--surface-border);
+            border-left: none;
+            border-top: none;
+            padding: 0.45rem 0.55rem;
+            vertical-align: top;
+            position: relative;
+        }
+        .ProseMirror td:first-child,
+        .ProseMirror th:first-child {
+            border-left: 1px solid var(--surface-border);
+        }
+        .ProseMirror tr:first-child td,
+        .ProseMirror tr:first-child th {
+            border-top: 1px solid var(--surface-border);
+        }
+        .ProseMirror tr:first-child th:first-child,
+        .ProseMirror tr:first-child td:first-child {
+            border-top-left-radius: 8px;
+        }
+        .ProseMirror tr:first-child th:last-child,
+        .ProseMirror tr:first-child td:last-child {
+            border-top-right-radius: 8px;
+        }
+        .ProseMirror tr:last-child td:first-child,
+        .ProseMirror tr:last-child th:first-child {
+            border-bottom-left-radius: 8px;
+        }
+        .ProseMirror tr:last-child td:last-child,
+        .ProseMirror tr:last-child th:last-child {
+            border-bottom-right-radius: 8px;
+        }
+        .ProseMirror th {
+            background: var(--surface-2);
+            font-weight: 700;
+            text-align: left;
+        }
+        .ProseMirror .selectedCell {
+            position: relative;
+        }
+        .ProseMirror .selectedCell::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 18%, transparent);
+            pointer-events: none;
+            z-index: 1;
+        }
         .code-block {
             position: relative;
             margin: 1.5rem 0;
