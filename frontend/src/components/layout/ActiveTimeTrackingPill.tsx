@@ -5,6 +5,7 @@ import { useCalendarStore } from '../../store/useCalendarStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { flushPendingPageDocumentSaves } from '../../store/workspacePageDocumentPersistence';
 import { formatMillisecondsAsClockDuration } from '../../lib/taskTime';
 import type { WidgetInstance } from '../../types/widget';
 
@@ -82,6 +83,7 @@ export const ActiveTimeTrackingPill: React.FC<ActiveTimeTrackingPillProps> = ({ 
   const handleClick = async () => {
     if (trackerWidget) {
       if (activeWorkspaceId && trackerWidget.page_id) {
+        await flushPendingPageDocumentSaves();
         setActivePage(activeWorkspaceId, trackerWidget.page_id);
       }
 

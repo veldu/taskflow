@@ -11,8 +11,10 @@ import { useTaskTypeStore } from './useTaskTypeStore';
 import { useWorkflowStore } from './useWorkflowStore';
 import { useInitiativeStore } from './useInitiativeStore';
 import { flushPendingWidgetSaves } from './workspaceWidgetPersistence';
+import { flushPendingPageDocumentSaves } from './workspacePageDocumentPersistence';
 import { useWorkspaceUIStore } from './useWorkspaceUIStore';
 import { useCalendarStore } from './useCalendarStore';
+import { usePageDocumentStore } from './usePageDocumentStore';
 
 export type WorkspaceStore = {
   workspaces: Workspace[];
@@ -53,6 +55,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
     loadWorkspaces: async (preferredWorkspaceId = null) => {
       set({ isLoading: true, error: undefined });
       await flushPendingWidgetSaves();
+      await flushPendingPageDocumentSaves();
       try {
         const workspaces = await apiRequest<Workspace[]>('/workspaces/');
         const previousActiveWorkspaceId = get().activeWorkspaceId;
@@ -125,6 +128,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
 
       void (async () => {
         await flushPendingWidgetSaves();
+        await flushPendingPageDocumentSaves();
         await preloadWorkspaceResources(id);
       })();
     },
@@ -182,6 +186,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       const previousWorkspaces = get().workspaces;
       const previousActiveWorkspaceId = get().activeWorkspaceId;
       const previousFocusedWidgetId = useWorkspaceUIStore.getState().focusedWidgetId;
+      const targetWorkspace = previousWorkspaces.find((workspace) => workspace.id === workspaceId) ?? null;
 
       set({ error: undefined });
       useTaskStore.getState().removeWorkspaceTaskCache(workspaceId);
@@ -190,6 +195,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useInitiativeStore.getState().removeWorkspaceInitiativeCache(workspaceId);
       useCalendarStore.getState().invalidateWorkspaceCalendar(workspaceId);
       useWorkspaceUIStore.getState().removeWorkspacePages(workspaceId);
+      usePageDocumentStore.getState().removeWorkspaceDrafts(targetWorkspace?.pages.map((page) => page.id) ?? []);
       const remainingWorkspaces = previousWorkspaces.filter((ws) => ws.id !== workspaceId);
       const nextActiveWorkspaceId =
         previousActiveWorkspaceId === workspaceId
@@ -324,6 +330,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         )),
       }));
       useWorkspaceUIStore.getState().removePageState(workspaceId, pageId, nextActivePageId);
+      usePageDocumentStore.getState().removeDraft(pageId);
 
       try {
         await apiRequest(`/pages/${pageId}`, {

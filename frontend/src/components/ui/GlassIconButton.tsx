@@ -10,6 +10,7 @@ interface GlassIconButtonProps {
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
+  style?: React.CSSProperties;
   onClick?: React.MouseEventHandler<HTMLDivElement>;
   title?: string;
   'aria-label'?: string;
@@ -22,7 +23,7 @@ const sizeClasses: Record<GlassIconButtonSize, string> = {
 };
 
 export const GlassIconButton = React.forwardRef<HTMLDivElement, GlassIconButtonProps>(
-  ({ size = 'sm', isActive = false, className, children, disabled, ...props }, ref) => (
+  ({ size = 'sm', isActive = false, className, children, disabled, style, ...props }, ref) => (
     <LiquidContainer
       ref={ref}
       as="button"
@@ -38,13 +39,16 @@ export const GlassIconButton = React.forwardRef<HTMLDivElement, GlassIconButtonP
             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
         className,
       )}
-      style={isActive
-        ? {
-          background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
-          borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)',
-          boxShadow: 'inset 0 0 0 1px rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)',
-        }
-        : undefined}
+      style={{
+        ...(isActive
+          ? {
+            background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
+            borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.5)',
+            boxShadow: 'inset 0 0 0 1px rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.14)',
+          }
+          : {}),
+        ...(style ?? {}),
+      }}
       {...props}
     >
       {children}

@@ -1,9 +1,11 @@
+import type { DocumentContent, DocumentPresentation } from '../lib/document';
+
 export type PageKind = 'whiteboard' | 'document';
 
 export interface PageDocumentState {
   page_id: string;
-  content: Record<string, unknown>;
-  presentation: Record<string, unknown>;
+  content: DocumentContent;
+  presentation: DocumentPresentation;
 }
 
 export interface WorkspacePage {

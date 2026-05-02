@@ -28,6 +28,7 @@ import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { flushPendingPageDocumentSaves } from '../../store/workspacePageDocumentPersistence';
 import {
   hasBlockingWorkspaceOverlay,
   isEditableWorkspaceKeyboardTarget,
@@ -56,6 +57,7 @@ export const MainLayout = () => {
   const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
+  const [isDocumentInspectorOpen, setIsDocumentInspectorOpen] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const viewportCenterRef = useRef<{ x: number; y: number } | null>(DEFAULT_WORKSPACE_VIEWPORT_CENTER);
   const aiInputBarRestoreRef = useRef(false);
@@ -265,6 +267,7 @@ export const MainLayout = () => {
   const activePage = activeWorkspace && activePageId
     ? activeWorkspace.pages.find((page) => page.id === activePageId) ?? getOrderedWorkspacePages(activeWorkspace)[0] ?? null
     : null;
+  const isDocumentPage = activePage?.kind === 'document';
 
   const handleOpenWidgetSelector = useCallback(() => {
     if (activePage?.kind !== 'whiteboard') {
@@ -301,7 +304,7 @@ export const MainLayout = () => {
         || isEditableWorkspaceKeyboardTarget(document.activeElement);
 
       if (isModKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'n') {
-        if (hasBlockingOverlay || isEditableTarget) {
+        if (hasBlockingOverlay || isEditableTarget || isDocumentPage) {
           return;
         }
 
@@ -311,7 +314,7 @@ export const MainLayout = () => {
       }
 
       if (isModKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
-        if (hasBlockingOverlay) {
+        if (hasBlockingOverlay || isDocumentPage) {
           return;
         }
 
@@ -341,7 +344,7 @@ export const MainLayout = () => {
       }
 
       if (!isModKey && !event.altKey && event.shiftKey && event.code === 'Digit1') {
-        if (hasBlockingOverlay || isEditableTarget) {
+        if (hasBlockingOverlay || isEditableTarget || isDocumentPage) {
           return;
         }
 
@@ -350,7 +353,7 @@ export const MainLayout = () => {
         return;
       }
 
-      if (!isModKey || event.altKey || hasBlockingOverlay || isEditableTarget) {
+      if (!isModKey || event.altKey || hasBlockingOverlay || isEditableTarget || isDocumentPage) {
         return;
       }
 
@@ -377,6 +380,7 @@ export const MainLayout = () => {
   }, [
     activeWorkspaceId,
     appView,
+    isDocumentPage,
     handleOpenWidgetSelector,
     requestWorkspaceOverview,
     requestWorkspaceZoom,
@@ -403,8 +407,11 @@ export const MainLayout = () => {
           onAddWidget={handleOpenWidgetSelector}
           isAIInputBarVisible={isAIInputBarVisible}
           onToggleAIInputBar={() => setIsAIInputBarVisible((current) => !current)}
+          isDocumentInspectorOpen={isDocumentInspectorOpen}
+          onToggleDocumentInspector={() => setIsDocumentInspectorOpen((current) => !current)}
           showWorkspaceActions={appView === 'workspace'}
           showThemeControl={appView === 'workspace'}
+          activePageKind={activePage?.kind ?? null}
         />
 
         <div className="relative w-full h-full pt-0" style={{ background: 'transparent' }}>
@@ -433,11 +440,13 @@ export const MainLayout = () => {
                 activeWorkspaceId={activeWorkspaceId}
                 activePageId={activePage?.id ?? null}
                 onSelectWorkspace={openWorkspace}
-                onSelectPage={(workspaceId, pageId) => {
+                onSelectPage={async (workspaceId, pageId) => {
+                  await flushPendingPageDocumentSaves();
                   setActiveWorkspace(workspaceId);
                   useWorkspaceUIStore.getState().setActivePage(workspaceId, pageId);
                 }}
                 onCreatePage={async (workspaceId, kind) => {
+                  await flushPendingPageDocumentSaves();
                   setActiveWorkspace(workspaceId);
                   const title = kind === 'document' ? 'Document' : 'Whiteboard';
                   await createPage(workspaceId, { kind, title });
@@ -479,6 +488,7 @@ export const MainLayout = () => {
               <WorkspaceView
                 onViewportCenterChange={handleViewportCenterChange}
                 getViewportCenter={getViewportCenter}
+                isDocumentInspectorOpen={isDocumentInspectorOpen}
               />
             )}
           </main>
@@ -495,6 +505,7 @@ export const MainLayout = () => {
               <AIInputBar
                 isSidebarOpen={isSidebarOpen}
                 isVisible={isAIInputBarVisible && !isWidgetSelectorOpen}
+                isDocumentPage={isDocumentPage}
                 onSubmit={submitPrompt}
               />
             </>

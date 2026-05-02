@@ -29,6 +29,8 @@ Archivo principal:
 Entidades relevantes hoy:
 
 - `Workspace`
+- `Page`
+- `PageDocumentState`
 - `Widget`
 - `ChatHistory`
 - `Workflow`
@@ -92,6 +94,10 @@ Nota práctica de workflows:
 
 ## Patrón híbrido real
 
+- `Page` ya es una entidad de navegación de primer nivel del workspace.
+  `kind=whiteboard` representa la surface espacial y `kind=document` representa una surface documental lineal.
+- `PageDocumentState` persiste el contenido y la presentación mínima de las `document pages`.
+  El contrato vigente para `content` debe leerse como JSON canónico de TipTap/ProseMirror, no como HTML.
 - `Workspace` y `Widget` son entidades base.
 - `Widget.layout` y `Widget.config` se guardan como JSON.
 - Kanban y tareas tienen tablas relacionales propias para el dominio vivo.
@@ -103,6 +109,8 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
 
 - Workspaces:
   [`backend/app/api/workspaces.py`](../../backend/app/api/workspaces.py)
+- Pages:
+  [`backend/app/api/pages.py`](../../backend/app/api/pages.py)
 - Widgets:
   [`backend/app/api/widgets.py`](../../backend/app/api/widgets.py)
 - Kanban:
@@ -127,6 +135,7 @@ Esto se parece a la visión híbrida original del proyecto, pero debe leerse des
 Priorizar mutaciones atómicas y acotadas:
 
 - `PATCH /workspaces/:id`
+- `PATCH /pages/:id`
 - `PATCH /widgets/:id`
 - `PATCH /widgets/:id/config`
 - `PATCH /widgets/:id/layout`

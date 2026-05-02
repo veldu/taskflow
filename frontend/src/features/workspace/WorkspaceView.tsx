@@ -1,10 +1,12 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceView.tsx
 
 import React, { useEffect, useMemo } from "react";
+import { AnimatePresence } from "framer-motion";
 import { MinimizedWidgetRail } from "./MinimizedWidgetRail";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
 import { WorkspaceRenderer } from "./WorkspaceRenderer";
 import { DocumentPageSurface } from "./DocumentPageSurface";
+import { DocumentPageInspector } from "./DocumentPageInspector";
 import { useWorkspaceStore } from "../../store/useWorkspaceStore";
 import { useTaskStore } from "../../store/useTaskStore";
 import { useTaskTypeStore } from "../../store/useTaskTypeStore";
@@ -17,6 +19,7 @@ import type { WidgetInstance } from "../../types/widget";
 interface WorkspaceViewProps {
   onViewportCenterChange?: (center: { x: number; y: number }) => void;
   getViewportCenter?: () => { x: number; y: number } | null;
+  isDocumentInspectorOpen?: boolean;
 }
 
 const EMPTY_WIDGETS: WidgetInstance[] = [];
@@ -24,6 +27,7 @@ const EMPTY_WIDGETS: WidgetInstance[] = [];
 const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
   onViewportCenterChange,
   getViewportCenter,
+  isDocumentInspectorOpen = false,
 }) => {
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
@@ -76,7 +80,12 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
   return (
     <div className="relative h-full w-full">
       {activePage?.kind === 'document' ? (
-        <DocumentPageSurface page={activePage} />
+        <>
+          <DocumentPageSurface page={activePage} />
+          <AnimatePresence>
+            {isDocumentInspectorOpen ? <DocumentPageInspector /> : null}
+          </AnimatePresence>
+        </>
       ) : (
         <>
           <WorkspaceCanvas onViewportCenterChange={onViewportCenterChange}>

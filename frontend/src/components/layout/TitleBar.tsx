@@ -1,7 +1,7 @@
 // Ruta: /frontend/src/components/layout/TitleBar.tsx
 
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Minus, PanelBottom, PanelLeft, Palette, Plus, ScanSearch, Search } from "lucide-react";
+import { Minus, PanelBottom, PanelLeft, PanelRight, Palette, Plus, ScanSearch, Search } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ThemePicker } from "../ui/ThemePicker";
 import { GlassIconButton } from "../ui/GlassIconButton";
@@ -22,6 +22,7 @@ import {
   WORKSPACE_ZOOM_STEP,
 } from "../../features/workspace/workspaceZoom";
 import type { AppSettings } from "../../types/settings";
+import type { PageKind } from "../../types/page";
 
 const MACOS_TRAFFIC_LIGHTS_SAFE_WIDTH = 78;
 
@@ -31,8 +32,11 @@ interface TitleBarProps {
   onAddWidget: () => void;
   isAIInputBarVisible?: boolean;
   onToggleAIInputBar?: () => void;
+  isDocumentInspectorOpen?: boolean;
+  onToggleDocumentInspector?: () => void;
   showWorkspaceActions?: boolean;
   showThemeControl?: boolean;
+  activePageKind?: PageKind | null;
 }
 
 export type TitleBarHandle = {
@@ -45,8 +49,11 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
   onAddWidget,
   isAIInputBarVisible = true,
   onToggleAIInputBar,
+  isDocumentInspectorOpen = false,
+  onToggleDocumentInspector,
   showWorkspaceActions = true,
   showThemeControl = true,
+  activePageKind = null,
 }, ref) => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isWidgetSearchOpen, setIsWidgetSearchOpen] = useState(false);
@@ -73,6 +80,10 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
   const { setHsva } = useTheme();
   const { showZoomControls, showThemePicker } = settings.interface;
   const { navigateToReference } = useWorkspaceReferenceNavigator();
+  const isDocumentPage = activePageKind === 'document';
+  const showCanvasSearch = showWorkspaceActions && !isDocumentPage;
+  const showCanvasZoomControls = showWorkspaceActions && showZoomControls && !isDocumentPage;
+  const showAddWidgetAction = showWorkspaceActions && !isDocumentPage;
 
   const canZoomOut = workspaceZoom > MIN_WORKSPACE_ZOOM + 0.001;
   const canZoomIn = workspaceZoom < MAX_WORKSPACE_ZOOM - 0.001;
@@ -245,7 +256,7 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
           className="flex items-center gap-2"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          {showWorkspaceActions ? (
+          {showCanvasSearch ? (
             <div ref={widgetSearchContainerRef} className="relative">
               <motion.div
                 initial={false}
@@ -329,7 +340,7 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
             </div>
           ) : null}
 
-          {showWorkspaceActions && showZoomControls ? (
+          {showCanvasZoomControls ? (
             <div className="flex h-9 items-center overflow-hidden rounded-full border border-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.28)] bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.12)] text-[var(--text-secondary)] backdrop-blur-xl shadow-lg">
               <button
                 type="button"
@@ -369,7 +380,7 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
             </div>
           ) : null}
 
-          {showWorkspaceActions ? (
+          {showAddWidgetAction ? (
             <GlassIconButton onClick={onAddWidget}>
               <Plus size={16} strokeWidth={2} />
             </GlassIconButton>
@@ -427,6 +438,15 @@ export const TitleBar = React.forwardRef<TitleBarHandle, TitleBarProps>(({
               isActive={isAIInputBarVisible}
             >
               <PanelBottom size={14} strokeWidth={2} />
+            </GlassIconButton>
+          ) : null}
+
+          {showWorkspaceActions && isDocumentPage && onToggleDocumentInspector ? (
+            <GlassIconButton
+              onClick={onToggleDocumentInspector}
+              isActive={isDocumentInspectorOpen}
+            >
+              <PanelRight size={14} strokeWidth={2} />
             </GlassIconButton>
           ) : null}
         </div>

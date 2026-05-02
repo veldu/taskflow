@@ -1,4 +1,5 @@
 import type { Workspace } from '../types/workspace';
+import type { WorkspacePage } from '../types/page';
 import type { WidgetInstance } from '../types/widget';
 
 export const updateWidgetInWorkspaces = (
@@ -44,6 +45,40 @@ export const appendWidgetToWorkspace = (
     ? { ...workspace, widgets: [...workspace.widgets, widget] }
     : workspace
 ));
+
+export const updatePageInWorkspaces = (
+  workspaces: Workspace[],
+  pageId: string,
+  updater: (page: WorkspacePage) => WorkspacePage,
+): Workspace[] => {
+  const workspaceIndex = workspaces.findIndex((workspace) => workspace.pages.some((page) => page.id === pageId));
+  if (workspaceIndex === -1) {
+    return workspaces;
+  }
+
+  const workspace = workspaces[workspaceIndex];
+  const pageIndex = workspace.pages.findIndex((page) => page.id === pageId);
+  if (pageIndex === -1) {
+    return workspaces;
+  }
+
+  const currentPage = workspace.pages[pageIndex];
+  const nextPage = updater(currentPage);
+  if (nextPage === currentPage) {
+    return workspaces;
+  }
+
+  const nextPages = [...workspace.pages];
+  nextPages[pageIndex] = nextPage;
+
+  const nextWorkspaces = [...workspaces];
+  nextWorkspaces[workspaceIndex] = {
+    ...workspace,
+    pages: nextPages,
+  };
+
+  return nextWorkspaces;
+};
 
 export const removeWidgetFromWorkspaces = (
   workspaces: Workspace[],

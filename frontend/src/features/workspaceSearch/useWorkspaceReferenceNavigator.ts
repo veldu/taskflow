@@ -5,6 +5,7 @@ import { useTaskStore } from '../../store/useTaskStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { flushPendingPageDocumentSaves } from '../../store/workspacePageDocumentPersistence';
 import type { InternalReferenceChipPayload } from '../../types/internalReference';
 import { findCalendarNavigationWidget, findEpicNavigationWidget, findTaskNavigationWidget } from './navigationUtils';
 
@@ -36,6 +37,7 @@ export const useWorkspaceReferenceNavigator = () => {
     minimized?: boolean | null,
   ) => {
     if (pageId) {
+      await flushPendingPageDocumentSaves();
       setActivePage(workspaceId, pageId);
     }
 

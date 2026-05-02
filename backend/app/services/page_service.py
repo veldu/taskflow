@@ -13,7 +13,11 @@ DEFAULT_WHITEBOARD_PAGE_TITLE = "Whiteboard"
 DEFAULT_DOCUMENT_CONTENT = {
     "type": "doc",
     "version": 1,
-    "children": [],
+    "content": [
+        {
+            "type": "paragraph",
+        }
+    ],
 }
 DEFAULT_DOCUMENT_PRESENTATION = {
     "width": "normal",
@@ -30,6 +34,53 @@ def is_page_archived(page: Page) -> bool:
     return page.archived_at is not None
 
 
+def normalize_document_content(content: Optional[Dict[str, object]]) -> Dict[str, object]:
+    if not isinstance(content, dict):
+        return dict(DEFAULT_DOCUMENT_CONTENT)
+
+    legacy_children = content.get("children")
+    normalized_content = content.get("content")
+
+    if isinstance(normalized_content, list):
+        next_content = normalized_content
+    elif isinstance(legacy_children, list):
+        next_content = legacy_children
+    else:
+        next_content = []
+
+    if not next_content:
+        next_content = [{"type": "paragraph"}]
+
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": next_content,
+    }
+
+
+def normalize_document_presentation(presentation: Optional[Dict[str, object]]) -> Dict[str, object]:
+    if not isinstance(presentation, dict):
+        return dict(DEFAULT_DOCUMENT_PRESENTATION)
+
+    return {
+        **DEFAULT_DOCUMENT_PRESENTATION,
+        **presentation,
+    }
+
+
+async def touch_page_document_state(session: AsyncSession, page_id: str) -> Optional[PageDocumentState]:
+    state = await session.get(PageDocumentState, page_id)
+    if state is None:
+        return None
+
+    state.content = normalize_document_content(state.content)
+    state.presentation = normalize_document_presentation(state.presentation)
+    state.updated_at = _utcnow()
+    session.add(state)
+    await session.flush()
+    return state
+
+
 async def get_page_or_raise(session: AsyncSession, page_id: str) -> Page:
     statement = (
         select(Page)
@@ -40,6 +91,9 @@ async def get_page_or_raise(session: AsyncSession, page_id: str) -> Page:
     page = result.scalar_one_or_none()
     if not page:
         raise ServiceNotFoundError("Page no encontrada")
+
+    if page.kind == "document" and page.document_state is not None:
+        await touch_page_document_state(session, page.id)
     return page
 
 
@@ -91,12 +145,17 @@ async def ensure_default_whiteboard_page(session: AsyncSession, workspace_id: st
 async def initialize_document_state(session: AsyncSession, page_id: str) -> PageDocumentState:
     existing = await session.get(PageDocumentState, page_id)
     if existing is not None:
+        existing.content = normalize_document_content(existing.content)
+        existing.presentation = normalize_document_presentation(existing.presentation)
+        existing.updated_at = _utcnow()
+        session.add(existing)
+        await session.flush()
         return existing
 
     state = PageDocumentState(
         page_id=page_id,
-        content=DEFAULT_DOCUMENT_CONTENT,
-        presentation=DEFAULT_DOCUMENT_PRESENTATION,
+        content=normalize_document_content(DEFAULT_DOCUMENT_CONTENT),
+        presentation=normalize_document_presentation(DEFAULT_DOCUMENT_PRESENTATION),
         created_at=_utcnow(),
         updated_at=_utcnow(),
     )
@@ -144,6 +203,16 @@ async def update_page(session: AsyncSession, page_id: str, data: PageUpdate) -> 
         page.position = data.position
     if data.archived is not None:
         page.archived_at = _utcnow() if data.archived else None
+
+    if data.document_content is not None or data.document_presentation is not None:
+        document_state = await initialize_document_state(session, page.id)
+        if data.document_content is not None:
+            document_state.content = normalize_document_content(data.document_content)
+        if data.document_presentation is not None:
+            document_state.presentation = normalize_document_presentation(data.document_presentation)
+        document_state.updated_at = _utcnow()
+        session.add(document_state)
+
     page.updated_at = _utcnow()
     session.add(page)
     await session.commit()

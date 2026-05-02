@@ -11,6 +11,7 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 interface AIInputBarProps {
   isSidebarOpen: boolean;
   isVisible?: boolean;
+  isDocumentPage?: boolean;
   onSubmit?: (text: string) => Promise<{ unrecognizedMessage?: string | null; aiMessage?: string } | void>;
 }
 
@@ -18,7 +19,24 @@ const WIDGET_ICON_BY_TYPE = Object.fromEntries(
   WIDGET_CATALOG.map((widget) => [widget.type, widget.icon]),
 );
 
-const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisible = true, onSubmit }) => {
+const documentInputSurfaceStyles = {
+  background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.62)',
+  borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
+  boxShadow: '0 28px 56px -28px rgba(15,23,42,0.4), 0 14px 26px -18px rgba(15,23,42,0.22)',
+} as const;
+
+const documentActionButtonStyles = {
+  background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.62)',
+  borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.74)',
+  boxShadow: '0 18px 36px -24px rgba(15,23,42,0.34), inset 0 1px 0 rgba(255,255,255,0.08)',
+} as const;
+
+const AIInputBarComponent: React.FC<AIInputBarProps> = ({
+  isSidebarOpen,
+  isVisible = true,
+  isDocumentPage = false,
+  onSubmit,
+}) => {
   const [inputValue, setInputValue] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -90,7 +108,7 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
 
   return (
     <div
-      className={`absolute z-[100] ${isSidebarOpen ? 'left-[calc(50%+128px)]' : 'left-1/2'} -translate-x-1/2 pointer-events-none transition-[left] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]`}
+      className={`absolute z-[100] ${isDocumentPage ? 'left-1/2' : isSidebarOpen ? 'left-[calc(50%+128px)]' : 'left-1/2'} -translate-x-1/2 pointer-events-none transition-[left] duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]`}
       style={{ bottom: '2rem' }}
     >
       <AnimatePresence initial={false}>
@@ -114,28 +132,31 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
             style={{ willChange: 'transform' }}
           >
             <div className="flex items-end gap-3">
-              <GlassIconButton
-                size="md"
-                isActive={Boolean(focusedWidgetId)}
-                onClick={() => {
-                  if (focusedWidgetId) {
-                    setFocusedWidgetId(null);
-                  }
-                }}
-              >
-                {focusedWidgetId && FocusedIcon ? (
-                  <div className="relative flex items-center justify-center">
-                    <FocusedIcon size={18} strokeWidth={2.5} className="group-hover:opacity-0 transition-opacity duration-200" />
-                    <X size={18} strokeWidth={2.5} className="absolute opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
-                  </div>
-                ) : (
-                  <Globe size={18} strokeWidth={2.5} className="group-hover:-translate-y-[2px] transition-transform duration-300" />
-                )}
-              </GlassIconButton>
+              {isDocumentPage ? null : (
+                <GlassIconButton
+                  size="md"
+                  isActive={Boolean(focusedWidgetId)}
+                  onClick={() => {
+                    if (focusedWidgetId) {
+                      setFocusedWidgetId(null);
+                    }
+                  }}
+                >
+                  {focusedWidgetId && FocusedIcon ? (
+                    <div className="relative flex items-center justify-center">
+                      <FocusedIcon size={18} strokeWidth={2.5} className="group-hover:opacity-0 transition-opacity duration-200" />
+                      <X size={18} strokeWidth={2.5} className="absolute opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+                    </div>
+                  ) : (
+                    <Globe size={18} strokeWidth={2.5} className="group-hover:-translate-y-[2px] transition-transform duration-300" />
+                  )}
+                </GlassIconButton>
+              )}
 
               <LiquidContainer
-                className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] sm:w-[500px] md:w-[600px] shadow-lg flex-shrink-0"
+                className="flex min-h-[44px] h-auto rounded-[22px] w-[400px] shadow-lg flex-shrink-0 sm:w-[500px] md:w-[600px]"
                 contentClassName="w-full h-full px-5 py-[12px] flex items-center gap-3"
+                style={isDocumentPage ? documentInputSurfaceStyles : undefined}
               >
                 <AnimatePresence initial={false}>
                   {isSubmitting && (
@@ -161,6 +182,7 @@ const AIInputBarComponent: React.FC<AIInputBarProps> = ({ isSidebarOpen, isVisib
                 size="md"
                 onClick={handleSubmit}
                 disabled={isSubmitting}
+                style={isDocumentPage ? documentActionButtonStyles : undefined}
               >
                 <ArrowUp size={18} strokeWidth={2.5} className="group-hover:translate-y-[-2px] transition-transform duration-300" />
               </GlassIconButton>

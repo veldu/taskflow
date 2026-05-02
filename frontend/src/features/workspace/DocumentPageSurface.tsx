@@ -1,4 +1,8 @@
-import React from 'react';
+import React, { useEffect, useMemo } from 'react';
+import { DocumentEditor } from '../../components/editor/DocumentEditor';
+import { normalizeDocumentContent } from '../../lib/document';
+import { usePageDocumentStore } from '../../store/usePageDocumentStore';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import type { WorkspacePage } from '../../types/page';
 
 interface DocumentPageSurfaceProps {
@@ -6,39 +10,68 @@ interface DocumentPageSurfaceProps {
 }
 
 export const DocumentPageSurface: React.FC<DocumentPageSurfaceProps> = ({ page }) => {
-  return (
-    <div className="relative h-full w-full overflow-hidden px-10 pb-10 pt-24">
-      <div
-        className="mx-auto flex h-full w-full max-w-[980px] flex-col overflow-hidden rounded-[28px] border shadow-[0_28px_90px_rgba(0,0,0,0.24)]"
-        style={{
-          background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.16)',
-          borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
-          backdropFilter: 'blur(24px) saturate(1.08)',
-          WebkitBackdropFilter: 'blur(24px) saturate(1.08)',
-        }}
-      >
-        <div
-          className="border-b px-8 py-6"
-          style={{ borderColor: 'rgba(255,255,255,0.08)' }}
-        >
-          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[var(--text-secondary)]">
-            Document Page
-          </p>
-          <h1 className="mt-2 text-[30px] font-black tracking-[-0.03em] text-[var(--text-primary)]">
-            {page.title}
-          </h1>
-        </div>
+  const ensureHydrated = usePageDocumentStore((state) => state.ensureHydrated);
+  const updateDraftContent = usePageDocumentStore((state) => state.updateDraftContent);
+  const draft = usePageDocumentStore((state) => state.draftsByPageId[page.id]);
+  const renamePage = useWorkspaceStore((state) => state.renamePage);
 
-        <div className="flex flex-1 items-center justify-center px-8 py-10">
-          <div className="max-w-[520px] text-center">
-            <p className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-              This document surface is ready.
-            </p>
-            <p className="mt-3 text-[14px] leading-relaxed text-[var(--text-secondary)]">
-              Pages, navigation and persistence are already in place. The full document editor will plug into this page kind later without changing the workspace model again.
-            </p>
-          </div>
-        </div>
+  useEffect(() => {
+    ensureHydrated(page);
+  }, [ensureHydrated, page]);
+
+  const documentValue = useMemo(
+    () => normalizeDocumentContent(draft?.content ?? page.document_state?.content ?? null),
+    [draft?.content, page.document_state?.content],
+  );
+
+  const commitTitle = async (rawValue: string) => {
+    const nextTitle = rawValue.trim();
+    if (!nextTitle) {
+      return;
+    }
+
+    if (nextTitle === page.title) {
+      return;
+    }
+
+    await renamePage(page.workspace_id, page.id, nextTitle);
+  };
+
+  return (
+    <div className="relative h-full w-full overflow-y-auto overflow-x-hidden px-8 pb-20 pt-24 md:px-14">
+      <div className="mx-auto flex w-full max-w-[860px] flex-col">
+        <input
+          key={`${page.id}:${page.title}`}
+          defaultValue={page.title}
+          onBlur={(event) => void commitTitle(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              void commitTitle(event.currentTarget.value);
+              (event.currentTarget as HTMLInputElement).blur();
+            }
+
+            if (event.key === 'Escape') {
+              event.currentTarget.value = page.title;
+              (event.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+          placeholder="Untitled"
+          className="mb-8 w-full bg-transparent text-[44px] font-black tracking-[-0.06em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]/45 md:text-[62px]"
+        />
+
+        <DocumentEditor
+          value={documentValue}
+          onChange={(nextValue) => updateDraftContent(page.id, nextValue)}
+          className="min-h-[72vh]"
+          placeholder="Start writing..."
+        />
+
+        {draft?.error ? (
+          <p className="mt-6 text-[12px] font-medium text-amber-300">
+            {draft.error}
+          </p>
+        ) : null}
       </div>
     </div>
   );

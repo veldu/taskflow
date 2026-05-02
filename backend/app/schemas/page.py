@@ -19,6 +19,8 @@ class PageUpdate(BaseModel):
     parent_page_id: Optional[str] = None
     position: Optional[int] = None
     archived: Optional[bool] = None
+    document_content: Optional[Dict[str, Any]] = None
+    document_presentation: Optional[Dict[str, Any]] = None
 
 
 class PageDocumentStateRead(SQLModel):

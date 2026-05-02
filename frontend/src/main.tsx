@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { flushPendingWidgetSaves } from './store/workspaceWidgetPersistence'
+import { flushPendingPageDocumentSaves } from './store/workspacePageDocumentPersistence'
 
 declare global {
   interface Window {
@@ -12,7 +13,10 @@ declare global {
   }
 }
 
-window.electronAPI?.onFlushPendingSaves(flushPendingWidgetSaves);
+window.electronAPI?.onFlushPendingSaves(async () => {
+  await flushPendingWidgetSaves();
+  await flushPendingPageDocumentSaves();
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

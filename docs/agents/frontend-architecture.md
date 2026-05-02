@@ -27,6 +27,10 @@ La UI trabaja con:
   es una vista de shell para abrir, buscar y crear espacios.
 - La navegación a Home no debe borrar por defecto el `activeWorkspaceId`.
   Home puede actuar como capa de transición y permitir volver al workspace previo sin recomponer estado.
+- `WorkspaceView` ya soporta dos superficies reales por `Page.kind`:
+  `whiteboard` renderiza canvas + widgets;
+  `document` renderiza una surface lineal de escritura sin viewport espacial.
+  No tratar una `document page` como si fuera un widget grande ni reusar la lógica del canvas para su edición.
 - El historial de "recientes" usado por Home vive de momento en `useWorkspaceUIStore` como señal local de apertura, no como fuente persistente del dominio backend.
 - La creación de workspace desde Home y desde sidebar debe compartir el mismo flujo de entrada.
   Cambiar una de esas entradas sin alinear la otra introduce incoherencia de producto.
@@ -37,6 +41,8 @@ La UI trabaja con:
 
 - Workspace domain store:
   [`frontend/src/store/useWorkspaceStore.ts`](../../frontend/src/store/useWorkspaceStore.ts)
+- Store de drafts/persistencia documental por `page_id`:
+  [`frontend/src/store/usePageDocumentStore.ts`](../../frontend/src/store/usePageDocumentStore.ts)
 - Sesión UI local de `Create With AI`:
   [`frontend/src/store/useWorkspaceCreationStore.ts`](../../frontend/src/store/useWorkspaceCreationStore.ts)
 - Persistencia de config con debounce:
@@ -169,6 +175,15 @@ El patrón actual es:
 3. restaurar estado previo si falla
 
 Para `config` de widget hay debounce de 300 ms en `workspaceWidgetPersistence.ts`. Antes de cerrar la app, Electron intercepta `before-quit` y dispara `flush-pending-saves` por IPC para vaciar los pendientes.
+
+Las `document pages` siguen el mismo patrón general, pero con su propia capa:
+
+1. hidratar draft local desde `workspace.pages[].document_state`
+2. actualizar el draft local primero
+3. persistir `PageDocumentState` después con debounce propio
+4. conservar el draft si falla el guardado y exponer error/retry implícito en siguiente edición
+
+No meter persistencia documental dentro de `workspaceWidgetPersistence.ts`, porque no pertenece al dominio de widgets.
 
 El foco temporal del workspace no se persiste en `Widget.config`; es estado de sesión y debe vivir en stores UI.
 
