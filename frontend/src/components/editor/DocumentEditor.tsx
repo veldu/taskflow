@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { AnimatePresence } from 'framer-motion';
+import { Link2, Search } from 'lucide-react';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
 import type { DocumentContent } from '../../lib/document';
 import { areDocumentContentsEqual, normalizeDocumentContent } from '../../lib/document';
+import { WorkspaceEntityResultList } from '../../features/workspaceSearch/WorkspaceEntityResultList';
+import { useWorkspaceEntitySearch } from '../../features/workspaceSearch/useWorkspaceEntitySearch';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
+import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import type { InternalReferenceChipPayload } from '../../types/internalReference';
 import { EditorTableControls } from './EditorTableControls';
+import { InternalReferenceChipExtension } from './InternalReferenceChipExtension';
 import {
   BASE_EDITOR_SLASH_COMMANDS,
   buildSharedProseStyles,
@@ -23,6 +29,7 @@ interface DocumentEditorProps {
   onChange: (value: DocumentContent) => void;
   placeholder?: string;
   className?: string;
+  onBeforeNavigateToReference?: () => void;
 }
 
 export const DocumentEditor: React.FC<DocumentEditorProps> = ({
@@ -30,15 +37,27 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   onChange,
   placeholder = "Write '/' for document blocks...",
   className,
+  onBeforeNavigateToReference,
 }) => {
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [isReferencePickerOpen, setIsReferencePickerOpen] = useState(false);
+  const [referenceInsertPos, setReferenceInsertPos] = useState<number | null>(null);
+  const [referenceQuery, setReferenceQuery] = useState('');
+  const [referenceSelectedIndex, setReferenceSelectedIndex] = useState(0);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const referenceItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const referenceInputRef = useRef<HTMLInputElement | null>(null);
   const slashQueryRef = useRef('');
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuRangeRef = useRef({ from: 0, to: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
+  const referenceResults = useWorkspaceEntitySearch(activeWorkspaceId, referenceQuery, 12);
+  const effectiveReferenceSelectedIndex = referenceResults.length === 0
+    ? 0
+    : Math.min(referenceSelectedIndex, referenceResults.length - 1);
 
   const updateMenuPosition = useCallback((editorInstance: Editor, from: number, to: number) => {
     const domRect = getDOMRangeRect(editorInstance, from, to);
@@ -59,10 +78,42 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     slashQueryRef.current = '';
   };
 
+  const closeReferencePicker = () => {
+    setIsReferencePickerOpen(false);
+    setReferenceInsertPos(null);
+    setReferenceQuery('');
+    setReferenceSelectedIndex(0);
+  };
+
+  const insertReferenceAtSelection = (reference: InternalReferenceChipPayload) => {
+    if (!editor || referenceInsertPos === null) {
+      closeReferencePicker();
+      return;
+    }
+
+    editor.chain().focus().insertContentAt(referenceInsertPos, [
+      {
+        type: 'internalReferenceChip',
+        attrs: reference,
+      },
+      {
+        type: 'text',
+        text: ' ',
+      },
+    ]).setTextSelection(referenceInsertPos + 2).run();
+
+    closeReferencePicker();
+  };
+
   const editor = useEditor({
     extensions: [
       ...createBaseEditorExtensions({
         placeholder,
+        extraExtensions: [
+          InternalReferenceChipExtension.configure({
+            onBeforeNavigateToReference,
+          }),
+        ],
       }),
     ],
     content: normalizeDocumentContent(value),
@@ -71,6 +122,37 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         class: 'document-editor-prosemirror custom-scrollbar h-full w-full max-w-none text-[16px] leading-[1.8] text-[var(--document-text-primary)] focus:outline-none',
       },
       handleKeyDown: (view, event) => {
+        if (isReferencePickerOpen) {
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setReferenceSelectedIndex((prev) => (prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1));
+            return true;
+          }
+
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setReferenceSelectedIndex((prev) => (referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0));
+            return true;
+          }
+
+          if (event.key === 'Enter') {
+            const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
+            if (!selectedReference) {
+              return true;
+            }
+
+            event.preventDefault();
+            insertReferenceAtSelection(selectedReference.reference);
+            return true;
+          }
+
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeReferencePicker();
+            return true;
+          }
+        }
+
         if (slashState.isOpen) {
           if (event.key === 'ArrowUp') {
             event.preventDefault();
@@ -88,9 +170,8 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
             event.preventDefault();
             const command = filteredCommands[selectedIndex];
             if (command) {
-              command.action(editor, slashState.range);
+              runSlashCommand(command.id);
             }
-            closeSlashMenu();
             return true;
           }
 
@@ -131,7 +212,42 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     },
   });
 
-  const filteredCommands = filterSlashCommands(BASE_EDITOR_SLASH_COMMANDS, slashState.query);
+  const slashCommands = [
+    ...BASE_EDITOR_SLASH_COMMANDS,
+    {
+      id: 'internal-link',
+      label: 'Link item',
+      desc: 'Reference a widget, task, epic or event',
+      icon: Link2,
+      action: () => {},
+    },
+  ];
+
+  const filteredCommands = filterSlashCommands(slashCommands, slashState.query);
+
+  const runSlashCommand = (commandId: string) => {
+    if (!editor) {
+      return;
+    }
+
+    const baseCommand = BASE_EDITOR_SLASH_COMMANDS.find((command) => command.id === commandId);
+    if (baseCommand) {
+      baseCommand.action(editor, slashState.range);
+      closeSlashMenu();
+      return;
+    }
+
+    if (commandId === 'internal-link') {
+      editor.chain().focus().deleteRange(slashState.range).run();
+      setReferenceInsertPos(slashState.range.from);
+      setReferenceQuery('');
+      setReferenceSelectedIndex(0);
+      menuRangeRef.current = { from: slashState.range.from, to: slashState.range.from };
+      setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+      slashQueryRef.current = '';
+      setIsReferencePickerOpen(true);
+    }
+  };
 
   useEffect(() => {
     if (!editor || editor.isFocused) {
@@ -149,7 +265,48 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   }, [selectedIndex, slashState.isOpen]);
 
   useEffect(() => {
-    if (!editor || !slashState.isOpen) return;
+    if (!isReferencePickerOpen) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      referenceInputRef.current?.focus();
+      referenceInputRef.current?.setSelectionRange(referenceQuery.length, referenceQuery.length);
+    }, 10);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isReferencePickerOpen, referenceQuery.length]);
+
+  useEffect(() => {
+    if (isReferencePickerOpen && referenceItemRefs.current[effectiveReferenceSelectedIndex]) {
+      referenceItemRefs.current[effectiveReferenceSelectedIndex]?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'auto',
+      });
+    }
+  }, [effectiveReferenceSelectedIndex, isReferencePickerOpen]);
+
+  useEffect(() => {
+    if (!isReferencePickerOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as globalThis.Node | null;
+      if (rootRef.current?.contains(target)) {
+        return;
+      }
+
+      closeReferencePicker();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isReferencePickerOpen]);
+
+  useEffect(() => {
+    const isMenuOpen = slashState.isOpen || isReferencePickerOpen;
+    if (!editor || !isMenuOpen) return;
     const updatePosition = () => updateMenuPosition(editor, menuRangeRef.current.from, menuRangeRef.current.to);
     updatePosition();
 
@@ -160,13 +317,13 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [editor, filteredCommands.length, slashState.isOpen, slashState.range.to, updateMenuPosition]);
+  }, [editor, filteredCommands.length, isReferencePickerOpen, referenceResults.length, slashState.isOpen, updateMenuPosition]);
 
   if (!editor) {
     return null;
   }
 
-  const slashMenu = slashState.isOpen ? (
+  const slashMenu = slashState.isOpen || isReferencePickerOpen ? (
     <LiquidContainer
       as="div"
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -190,15 +347,72 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         className="flex items-center gap-2 border-b px-3 py-2.5"
         style={{ borderColor: 'rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.10)' }}
       >
-        <span className="text-[12px] font-medium text-[var(--text-primary,#111827)]">
-          {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
-        </span>
+        <Search size={14} className="text-[var(--text-secondary,#6b7280)] opacity-70" />
+        {isReferencePickerOpen ? (
+          <input
+            ref={referenceInputRef}
+            value={referenceQuery}
+            onChange={(event) => {
+              setReferenceQuery(event.target.value);
+              setReferenceSelectedIndex(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setReferenceSelectedIndex((prev) => (
+                  referenceResults.length > 0 ? (prev + 1) % referenceResults.length : 0
+                ));
+                return;
+              }
+
+              if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setReferenceSelectedIndex((prev) => (
+                  prev === 0 ? Math.max(referenceResults.length - 1, 0) : prev - 1
+                ));
+                return;
+              }
+
+              if (event.key === 'Enter') {
+                const selectedReference = referenceResults[effectiveReferenceSelectedIndex] ?? referenceResults[0];
+                if (!selectedReference) {
+                  event.preventDefault();
+                  return;
+                }
+
+                event.preventDefault();
+                insertReferenceAtSelection(selectedReference.reference);
+                return;
+              }
+
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeReferencePicker();
+              }
+            }}
+            placeholder="Search widgets, tasks, epics or events..."
+            className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary,#111827)] outline-none placeholder:text-[var(--text-secondary,#6b7280)]"
+          />
+        ) : (
+          <span className="text-[12px] font-medium text-[var(--text-primary,#111827)]">
+            {slashState.query ? `Searching: ${slashState.query}` : 'Commands'}
+          </span>
+        )}
       </div>
       <div
         className="custom-scrollbar flex max-h-[220px] flex-col overflow-y-auto p-2 scroll-smooth"
         style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(0,0,0,0.04))' }}
       >
-        {filteredCommands.map((command, index) => {
+        {isReferencePickerOpen ? (
+          <WorkspaceEntityResultList
+            results={referenceResults}
+            highlightedIndex={effectiveReferenceSelectedIndex}
+            itemRefs={referenceItemRefs}
+            onHover={setReferenceSelectedIndex}
+            onSelect={(result) => insertReferenceAtSelection(result.reference)}
+            emptyLabel={referenceQuery.trim() ? 'No matching items found.' : 'Start typing to search the current workspace.'}
+          />
+        ) : filteredCommands.map((command, index) => {
           const Icon = command.icon;
           const isSelected = index === selectedIndex;
 
@@ -211,9 +425,10 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
-                command.action(editor, slashState.range);
-                closeSlashMenu();
-                editor.commands.focus();
+                runSlashCommand(command.id);
+                if (command.id !== 'internal-link') {
+                  editor.commands.focus();
+                }
               }}
               onPointerMove={(event) => {
                 if (event.movementX !== 0 || event.movementY !== 0) {
@@ -251,7 +466,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           );
         })}
 
-        {filteredCommands.length === 0 ? (
+        {!isReferencePickerOpen && filteredCommands.length === 0 ? (
           <div className="px-3 py-4 text-center text-[12px] text-[var(--text-secondary,#6b7280)]">
             No results for "{slashState.query}"
           </div>
