@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { AnimatePresence } from 'framer-motion';
-import { Link2, Search } from 'lucide-react';
+import { Frame, Link2, Search } from 'lucide-react';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
 import type { DocumentContent } from '../../lib/document';
@@ -10,9 +10,10 @@ import { WorkspaceEntityResultList } from '../../features/workspaceSearch/Worksp
 import { useWorkspaceEntitySearch } from '../../features/workspaceSearch/useWorkspaceEntitySearch';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
-import type { InternalReferenceChipPayload } from '../../types/internalReference';
+import type { InternalReferenceChipPayload, WorkspaceEntitySearchResult } from '../../types/internalReference';
 import { EditorTableControls } from './EditorTableControls';
 import { InternalReferenceChipExtension } from './InternalReferenceChipExtension';
+import { WidgetEmbedExtension } from './WidgetEmbedExtension';
 import {
   BASE_EDITOR_SLASH_COMMANDS,
   buildSharedProseStyles,
@@ -42,6 +43,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isReferencePickerOpen, setIsReferencePickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<'link' | 'embed-widget'>('link');
   const [referenceInsertPos, setReferenceInsertPos] = useState<number | null>(null);
   const [referenceQuery, setReferenceQuery] = useState('');
   const [referenceSelectedIndex, setReferenceSelectedIndex] = useState(0);
@@ -54,7 +56,12 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   const menuRangeRef = useRef({ from: 0, to: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
-  const referenceResults = useWorkspaceEntitySearch(activeWorkspaceId, referenceQuery, 12);
+  const rawReferenceResults = useWorkspaceEntitySearch(activeWorkspaceId, referenceQuery, 12);
+  const referenceResults = useMemo(() => (
+    pickerMode === 'embed-widget'
+      ? rawReferenceResults.filter((result): result is Extract<WorkspaceEntitySearchResult, { kind: 'widget' }> => result.kind === 'widget')
+      : rawReferenceResults
+  ), [pickerMode, rawReferenceResults]);
   const effectiveReferenceSelectedIndex = referenceResults.length === 0
     ? 0
     : Math.min(referenceSelectedIndex, referenceResults.length - 1);
@@ -80,6 +87,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
 
   const closeReferencePicker = () => {
     setIsReferencePickerOpen(false);
+    setPickerMode('link');
     setReferenceInsertPos(null);
     setReferenceQuery('');
     setReferenceSelectedIndex(0);
@@ -105,6 +113,30 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     closeReferencePicker();
   };
 
+  const insertWidgetEmbedAtSelection = (result: Extract<WorkspaceEntitySearchResult, { kind: 'widget' }>) => {
+    if (!editor || referenceInsertPos === null) {
+      closeReferencePicker();
+      return;
+    }
+
+    editor.chain().focus().insertContentAt(referenceInsertPos, [
+      {
+        type: 'widgetEmbed',
+        attrs: {
+          widgetId: result.widget.id,
+          workspaceId: result.reference.workspaceId,
+          labelSnapshot: result.reference.labelSnapshot,
+          widgetTypeSnapshot: result.widget.type,
+        },
+      },
+      {
+        type: 'paragraph',
+      },
+    ]).setTextSelection(referenceInsertPos + 1).run();
+
+    closeReferencePicker();
+  };
+
   const editor = useEditor({
     extensions: [
       ...createBaseEditorExtensions({
@@ -113,6 +145,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           InternalReferenceChipExtension.configure({
             onBeforeNavigateToReference,
           }),
+          WidgetEmbedExtension,
         ],
       }),
     ],
@@ -142,6 +175,11 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
             }
 
             event.preventDefault();
+            if (pickerMode === 'embed-widget' && selectedReference.kind === 'widget') {
+              insertWidgetEmbedAtSelection(selectedReference);
+              return true;
+            }
+
             insertReferenceAtSelection(selectedReference.reference);
             return true;
           }
@@ -221,6 +259,13 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       icon: Link2,
       action: () => {},
     },
+    {
+      id: 'widget-embed',
+      label: 'Embed widget',
+      desc: 'Preview an existing workspace widget',
+      icon: Frame,
+      action: () => {},
+    },
   ];
 
   const filteredCommands = filterSlashCommands(slashCommands, slashState.query);
@@ -239,6 +284,19 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
 
     if (commandId === 'internal-link') {
       editor.chain().focus().deleteRange(slashState.range).run();
+      setPickerMode('link');
+      setReferenceInsertPos(slashState.range.from);
+      setReferenceQuery('');
+      setReferenceSelectedIndex(0);
+      menuRangeRef.current = { from: slashState.range.from, to: slashState.range.from };
+      setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
+      slashQueryRef.current = '';
+      setIsReferencePickerOpen(true);
+    }
+
+    if (commandId === 'widget-embed') {
+      editor.chain().focus().deleteRange(slashState.range).run();
+      setPickerMode('embed-widget');
       setReferenceInsertPos(slashState.range.from);
       setReferenceQuery('');
       setReferenceSelectedIndex(0);
@@ -381,6 +439,11 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
                 }
 
                 event.preventDefault();
+                if (pickerMode === 'embed-widget' && selectedReference.kind === 'widget') {
+                  insertWidgetEmbedAtSelection(selectedReference);
+                  return;
+                }
+
                 insertReferenceAtSelection(selectedReference.reference);
                 return;
               }
@@ -390,7 +453,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
                 closeReferencePicker();
               }
             }}
-            placeholder="Search widgets, tasks, epics or events..."
+            placeholder={pickerMode === 'embed-widget' ? 'Search widgets in this workspace...' : 'Search widgets, tasks, epics or events...'}
             className="w-full bg-transparent text-[13px] font-medium text-[var(--text-primary,#111827)] outline-none placeholder:text-[var(--text-secondary,#6b7280)]"
           />
         ) : (
@@ -409,8 +472,19 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
             highlightedIndex={effectiveReferenceSelectedIndex}
             itemRefs={referenceItemRefs}
             onHover={setReferenceSelectedIndex}
-            onSelect={(result) => insertReferenceAtSelection(result.reference)}
-            emptyLabel={referenceQuery.trim() ? 'No matching items found.' : 'Start typing to search the current workspace.'}
+            onSelect={(result) => {
+              if (pickerMode === 'embed-widget' && result.kind === 'widget') {
+                insertWidgetEmbedAtSelection(result);
+                return;
+              }
+
+              insertReferenceAtSelection(result.reference);
+            }}
+            emptyLabel={referenceQuery.trim()
+              ? 'No matching items found.'
+              : pickerMode === 'embed-widget'
+                ? 'Start typing to search widgets in the current workspace.'
+                : 'Start typing to search the current workspace.'}
           />
         ) : filteredCommands.map((command, index) => {
           const Icon = command.icon;
@@ -426,7 +500,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 runSlashCommand(command.id);
-                if (command.id !== 'internal-link') {
+                if (command.id !== 'internal-link' && command.id !== 'widget-embed') {
                   editor.commands.focus();
                 }
               }}

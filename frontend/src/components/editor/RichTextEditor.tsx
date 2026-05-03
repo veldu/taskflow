@@ -35,6 +35,7 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   onBeforeNavigateToReference?: () => void;
+  editable?: boolean;
 }
 
 type SlashCommand = {
@@ -51,6 +52,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   placeholder = "Write '/' to see commands...",
   className,
   onBeforeNavigateToReference,
+  editable = true,
 }) => {
   const [slashState, setSlashState] = useState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -126,6 +128,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       }),
     ],
     content: value,
+    editable,
     editorProps: {
       attributes: {
         class: 'prose prose-sm prose-invert custom-scrollbar h-full w-full max-w-none overflow-y-auto p-2 text-[14px] leading-relaxed text-[var(--text-primary)] focus:outline-none',
@@ -313,6 +316,10 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       editor.commands.setContent(value, { emitUpdate: false });
     }
   }, [editor, value]);
+
+  useEffect(() => {
+    editor?.setEditable(editable);
+  }, [editable, editor]);
 
   useEffect(() => {
     const isMenuOpen = slashState.isOpen || isReferencePickerOpen;
