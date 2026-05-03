@@ -1,8 +1,13 @@
 import { act } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useWorkspaceUIStore } from '../../src/store/useWorkspaceUIStore';
 
 describe('useWorkspaceUIStore', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    useWorkspaceUIStore.setState(useWorkspaceUIStore.getInitialState(), true);
+  });
+
   it('keeps recent workspaces unique, capped and updates last active workspace', () => {
     act(() => {
       Array.from({ length: 14 }, (_, index) => `workspace-${index + 1}`).forEach((workspaceId) => {
@@ -32,7 +37,8 @@ describe('useWorkspaceUIStore', () => {
     act(() => {
       useWorkspaceUIStore.getState().setFocusedWidgetId('widget-1');
       useWorkspaceUIStore.getState().openTaskDetails('task-1');
-      useWorkspaceUIStore.getState().setWorkspaceZoom(99);
+      useWorkspaceUIStore.getState().setPageZoom('page-1', 99);
+      useWorkspaceUIStore.getState().setActivePage('workspace-42', 'page-1');
       useWorkspaceUIStore.getState().registerOpenedWorkspace('workspace-42');
     });
 
@@ -44,7 +50,16 @@ describe('useWorkspaceUIStore', () => {
     };
 
     expect(persisted.state).toEqual({
-      workspaceZoom: 1,
+      pageViewportById: {
+        'page-1': {
+          x: 0,
+          y: 0,
+          zoom: 1.5,
+        },
+      },
+      activePageIdByWorkspace: {
+        'workspace-42': 'page-1',
+      },
       lastActiveWorkspaceId: 'workspace-42',
       recentWorkspaceIds: ['workspace-42'],
     });
@@ -77,5 +92,25 @@ describe('useWorkspaceUIStore', () => {
 
     expect(persisted.state.epicModalState).toBeUndefined();
     expect(persisted.state.pendingTaskInitiativeSelection).toBeUndefined();
+  });
+
+  it('clears widget focus when switching to a different page', () => {
+    act(() => {
+      useWorkspaceUIStore.getState().setFocusedWidgetId('widget-1');
+      useWorkspaceUIStore.getState().setActivePage('workspace-1', 'page-1');
+    });
+
+    expect(useWorkspaceUIStore.getState().focusedWidgetId).toBeNull();
+    expect(useWorkspaceUIStore.getState().activePageIdByWorkspace['workspace-1']).toBe('page-1');
+  });
+
+  it('keeps widget focus when reaffirming the same active page', () => {
+    act(() => {
+      useWorkspaceUIStore.getState().setActivePage('workspace-1', 'page-1');
+      useWorkspaceUIStore.getState().setFocusedWidgetId('widget-1');
+      useWorkspaceUIStore.getState().setActivePage('workspace-1', 'page-1');
+    });
+
+    expect(useWorkspaceUIStore.getState().focusedWidgetId).toBe('widget-1');
   });
 });

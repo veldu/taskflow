@@ -184,6 +184,7 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
         }
 
         return {
+          focusedWidgetId: null,
           activePageIdByWorkspace: {
             ...state.activePageIdByWorkspace,
             [workspaceId]: pageId,

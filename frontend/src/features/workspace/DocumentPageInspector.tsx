@@ -9,6 +9,7 @@ import { extractDocumentOutline, normalizeDocumentContent } from '../../lib/docu
 import {
   buildWorkspacePageTree,
   getWorkspacePageAncestorIds,
+  getWorkspacePageDescendantIds,
   type WorkspacePageTreeNode,
 } from '../../store/workspaceStoreUtils';
 import type { WorkspacePage } from '../../types/page';
@@ -32,13 +33,15 @@ const DOCUMENT_TREE_ROW_HEIGHT = 40;
 
 type DocumentDropZone = 'before' | 'inside' | 'after';
 
-type VisibleDocumentTreeNode = {
-  page: WorkspacePage;
-  depth: number;
-  siblingIndex: number;
-  siblingCount: number;
-  hasChildren: boolean;
-};
+const flattenMoveDestinationTree = (
+  nodes: WorkspacePageTreeNode[],
+  depth = 0,
+): Array<{ page: WorkspacePage; depth: number }> => (
+  nodes.flatMap((node) => ([
+    { page: node.page, depth },
+    ...flattenMoveDestinationTree(node.children, depth + 1),
+  ]))
+);
 
 export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   workspaceId,
@@ -58,6 +61,7 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pageMenuOpenId, setPageMenuOpenId] = useState<string | null>(null);
+  const [movePickerOpenPageId, setMovePickerOpenPageId] = useState<string | null>(null);
   const [isBreadcrumbMenuOpen, setIsBreadcrumbMenuOpen] = useState(false);
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [editPageValue, setEditPageValue] = useState('');
@@ -85,6 +89,11 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   const ancestorIds = useMemo(
     () => getWorkspacePageAncestorIds(documentPages, page.id),
     [documentPages, page.id],
+  );
+  const activeRootPageId = ancestorIds[0] ?? page.id;
+  const activeRootPage = useMemo(
+    () => documentPages.find((candidate) => candidate.id === activeRootPageId) ?? page,
+    [activeRootPageId, documentPages, page],
   );
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
   const filteredOutline = useMemo(() => {
@@ -115,8 +124,20 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
       trailing: currentPath.slice(-2),
     };
   }, [currentPath]);
+  const activeBranchPageIds = useMemo(() => {
+    const descendantIds = new Set([activeRootPageId, ...getWorkspacePageDescendantIds(documentPages, activeRootPageId)]);
+    return descendantIds;
+  }, [activeRootPageId, documentPages]);
+  const activeBranchPages = useMemo(
+    () => documentPages.filter((candidate) => activeBranchPageIds.has(candidate.id)),
+    [activeBranchPageIds, documentPages],
+  );
   const documentTree = useMemo(() => {
-    const fullTree = buildWorkspacePageTree(documentPages, null);
+    const activeBranchChildren = buildWorkspacePageTree(activeBranchPages, activeRootPageId);
+    const fullTree: WorkspacePageTreeNode[] = [{
+      page: activeRootPage,
+      children: activeBranchChildren,
+    }];
     if (!normalizedSearchQuery) {
       return fullTree;
     }
@@ -140,40 +161,15 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
     return fullTree
       .map(filterNode)
       .filter((candidate): candidate is WorkspacePageTreeNode => candidate !== null);
-  }, [documentPages, normalizedSearchQuery]);
+  }, [activeBranchPages, activeRootPage, activeRootPageId, normalizedSearchQuery]);
   const childPageCountByParentId = useMemo(() => {
     const counts = new Map<string | null, number>();
-    for (const documentPage of documentPages) {
+    for (const documentPage of activeBranchPages) {
       counts.set(documentPage.parent_page_id, (counts.get(documentPage.parent_page_id) ?? 0) + 1);
     }
     return counts;
-  }, [documentPages]);
-  const visibleDocumentNodes = useMemo(() => {
-    const flattened: VisibleDocumentTreeNode[] = [];
-
-    const walk = (
-      nodes: WorkspacePageTreeNode[],
-      depth: number,
-    ) => {
-      nodes.forEach((node, index) => {
-        flattened.push({
-          page: node.page,
-          depth,
-          siblingIndex: index,
-          siblingCount: nodes.length,
-          hasChildren: node.children.length > 0,
-        });
-
-        const isExpanded = expandedPageIds[node.page.id] ?? node.page.id === page.id;
-        if (node.children.length > 0 && isExpanded) {
-          walk(node.children, depth + 1);
-        }
-      });
-    };
-
-    walk(documentTree, 0);
-    return flattened;
-  }, [documentTree, expandedPageIds, page.id]);
+  }, [activeBranchPages]);
+  const moveDestinationTree = useMemo(() => buildWorkspacePageTree(documentPages, null), [documentPages]);
 
   useEffect(() => {
     setExpandedPageIds((current) => {
@@ -210,17 +206,20 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
       if (pageMenuOpenId !== null) {
         setPageMenuOpenId(null);
       }
+      if (movePickerOpenPageId !== null) {
+        setMovePickerOpenPageId(null);
+      }
       if (isBreadcrumbMenuOpen) {
         setIsBreadcrumbMenuOpen(false);
       }
     };
 
-    if (pageMenuOpenId !== null || isBreadcrumbMenuOpen) {
+    if (pageMenuOpenId !== null || movePickerOpenPageId !== null || isBreadcrumbMenuOpen) {
       document.addEventListener('click', handleGlobalClick);
     }
 
     return () => document.removeEventListener('click', handleGlobalClick);
-  }, [isBreadcrumbMenuOpen, pageMenuOpenId]);
+  }, [isBreadcrumbMenuOpen, movePickerOpenPageId, pageMenuOpenId]);
 
   useEffect(() => {
     if (!resizeState) {
@@ -353,11 +352,15 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
         <DocumentTreeRow
           node={node}
           siblingIndex={siblingIndex}
+          isRootNode={node.page.id === activeRootPageId}
           isExpanded={isExpanded}
           isActive={node.page.id === page.id}
           isCreatingChild={creatingParentPageId === node.page.id}
           isPageMenuOpen={pageMenuOpenId === node.page.id}
+          isMovePickerOpen={movePickerOpenPageId === node.page.id}
           childCount={childPageCountByParentId.get(node.page.id) ?? 0}
+          moveDestinationTree={moveDestinationTree}
+          disallowedMoveDestinationIds={new Set([node.page.id, ...getWorkspacePageDescendantIds(documentPages, node.page.id)])}
           editingPageId={editingPageId}
           editPageValue={editPageValue}
           onEditPageValueChange={setEditPageValue}
@@ -367,6 +370,14 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
           onActivatePage={(pageId) => setActivePage(workspaceId, pageId)}
           onTogglePageMenu={handleTogglePageMenu}
           onCreateChildDocument={handleCreateChildDocument}
+          onToggleMovePicker={(pageId) => {
+            setPageMenuOpenId(null);
+            setMovePickerOpenPageId((current) => (current === pageId ? null : pageId));
+          }}
+          onMovePageToDestination={(pageId, destinationPageId) => {
+            void movePage(workspaceId, pageId, destinationPageId, childPageCountByParentId.get(destinationPageId) ?? 0);
+            setMovePickerOpenPageId(null);
+          }}
           onStartRename={(pageId, title) => {
             setEditingPageId(pageId);
             setEditPageValue(title);
@@ -568,10 +579,6 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
               {documentTree.length > 0 ? (
                 <div className="space-y-1">
                   {documentTree.map((node, index) => renderTreeNode(node, 0, index))}
-                  <DocumentTreeRootDropZone
-                    id="document-root-drop-end"
-                    targetIndex={visibleDocumentNodes.filter((node) => node.depth === 0).length}
-                  />
                 </div>
               ) : (
                 <div className="px-2 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
@@ -672,11 +679,15 @@ const InspectorSection = ({
 const DocumentTreeRow = ({
   node,
   siblingIndex,
+  isRootNode,
   isExpanded,
   isActive,
   isCreatingChild,
   isPageMenuOpen,
+  isMovePickerOpen,
   childCount,
+  moveDestinationTree,
+  disallowedMoveDestinationIds,
   editingPageId,
   editPageValue,
   onEditPageValueChange,
@@ -686,16 +697,22 @@ const DocumentTreeRow = ({
   onActivatePage,
   onTogglePageMenu,
   onCreateChildDocument,
+  onToggleMovePicker,
+  onMovePageToDestination,
   onStartRename,
   onDeletePage,
 }: {
   node: WorkspacePageTreeNode;
   siblingIndex: number;
+  isRootNode: boolean;
   isExpanded: boolean;
   isActive: boolean;
   isCreatingChild: boolean;
   isPageMenuOpen: boolean;
+  isMovePickerOpen: boolean;
   childCount: number;
+  moveDestinationTree: WorkspacePageTreeNode[];
+  disallowedMoveDestinationIds: Set<string>;
   editingPageId: string | null;
   editPageValue: string;
   onEditPageValueChange: (value: string) => void;
@@ -705,6 +722,8 @@ const DocumentTreeRow = ({
   onActivatePage: (pageId: string) => void;
   onTogglePageMenu: (event: React.MouseEvent, pageId: string) => void;
   onCreateChildDocument: (pageId: string) => Promise<void>;
+  onToggleMovePicker: (pageId: string) => void;
+  onMovePageToDestination: (pageId: string, destinationPageId: string) => void;
   onStartRename: (pageId: string, title: string) => void;
   onDeletePage: (pageId: string) => void;
 }) => {
@@ -716,6 +735,7 @@ const DocumentTreeRow = ({
       type: 'document-page',
       pageId: node.page.id,
     },
+    disabled: isRootNode,
   });
   const { setNodeRef: setBeforeNodeRef, isOver: isBeforeOver } = useDroppable({
     id: `document-page-drop-before-${node.page.id}`,
@@ -725,6 +745,7 @@ const DocumentTreeRow = ({
       targetParentPageId: node.page.parent_page_id,
       targetIndex: siblingIndex,
     },
+    disabled: isRootNode,
   });
   const { setNodeRef: setInsideNodeRef, isOver: isInsideOver } = useDroppable({
     id: `document-page-drop-inside-${node.page.id}`,
@@ -743,6 +764,7 @@ const DocumentTreeRow = ({
       targetParentPageId: node.page.parent_page_id,
       targetIndex: siblingIndex + 1,
     },
+    disabled: isRootNode,
   });
 
   return (
@@ -877,6 +899,13 @@ const DocumentTreeRow = ({
               label="Rename"
               onClick={() => onStartRename(node.page.id, node.page.title)}
             />
+            {!isRootNode ? (
+              <MenuAction
+                icon={<FileText size={13} />}
+                label="Move to..."
+                onClick={() => onToggleMovePicker(node.page.id)}
+              />
+            ) : null}
             <div className="my-1 h-px" style={{ background: 'var(--surface-border)' }} />
             <MenuAction
               icon={<Trash2 size={13} />}
@@ -884,6 +913,41 @@ const DocumentTreeRow = ({
               isDanger
               onClick={() => onDeletePage(node.page.id)}
             />
+          </div>
+        ) : null}
+        {isMovePickerOpen ? (
+          <div
+            className="absolute right-2 top-8 z-[72] w-56 overflow-hidden rounded-xl border p-1 shadow-xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+            style={{
+              background: 'var(--surface-3)',
+              borderColor: 'var(--surface-border)',
+            }}
+          >
+            <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              Move to...
+            </div>
+            <div className="my-1 h-px" style={{ background: 'var(--surface-border)' }} />
+            <div className="custom-scrollbar max-h-64 overflow-y-auto p-1">
+              {flattenMoveDestinationTree(moveDestinationTree).map((destination) => {
+                if (disallowedMoveDestinationIds.has(destination.page.id)) {
+                  return null;
+                }
+
+                return (
+                  <button
+                    key={destination.page.id}
+                    type="button"
+                    onClick={() => onMovePageToDestination(node.page.id, destination.page.id)}
+                    className="flex w-full items-center rounded-lg px-3 py-2 text-left text-[12px] transition-colors hover:bg-[var(--surface-1)]"
+                    style={destination.depth > 0 ? { paddingLeft: `${12 + destination.depth * 14}px` } : undefined}
+                  >
+                    <span className="block min-w-0 truncate text-[var(--text-primary)]">
+                      {destination.page.title || 'Untitled'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
       </div>
@@ -895,38 +959,6 @@ const DocumentTreeRow = ({
       {isAfterOver ? (
         <div
           className="pointer-events-none absolute bottom-0 left-2 right-2 z-[2] h-px"
-          style={{ background: 'var(--accent-color)' }}
-        />
-      ) : null}
-    </div>
-  );
-};
-
-const DocumentTreeRootDropZone = ({
-  id,
-  targetIndex,
-}: {
-  id: string;
-  targetIndex: number;
-}) => {
-  const { setNodeRef, isOver } = useDroppable({
-    id,
-    data: {
-      type: 'document-page-drop',
-      zone: 'after' as DocumentDropZone,
-      targetParentPageId: null,
-      targetIndex,
-    },
-  });
-
-  return (
-    <div
-      ref={setNodeRef}
-      className="relative h-3"
-    >
-      {isOver ? (
-        <div
-          className="absolute inset-x-2 top-1/2 h-px -translate-y-1/2"
           style={{ background: 'var(--accent-color)' }}
         />
       ) : null}

@@ -197,6 +197,8 @@ La navegación jerárquica de páginas documento tampoco pertenece al dominio de
 4. el sidebar sigue tratando solo páginas raíz como navegación principal del workspace
 
 El foco temporal del workspace no se persiste en `Widget.config`; es estado de sesión y debe vivir en stores UI.
+- Si el usuario cambia de página o whiteboard dentro del workspace, el foco de IA debe volver a `global`.
+  No arrastrar `focusedWidgetId` entre superficies distintas.
 
 ## Flujo de widgets
 
