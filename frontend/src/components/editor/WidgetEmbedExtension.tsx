@@ -1,7 +1,9 @@
+import React, { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { ArrowUpRight, LayoutTemplate } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 import { useWorkspaceReferenceNavigator } from '../../features/workspaceSearch/useWorkspaceReferenceNavigator';
 import { renderWorkspaceWidgetContent } from '../../features/workspace/renderWorkspaceWidgetContent';
@@ -13,22 +15,174 @@ type WidgetEmbedAttrs = {
   workspaceId: string;
   labelSnapshot: string;
   widgetTypeSnapshot?: string | null;
+  embedWidth?: number | null;
+  embedHeight?: number | null;
 };
 
-const getEmbedHeight = (widget: WidgetInstance | null): number => {
-  const rawHeight = widget?.layout?.h ?? 320;
-  return Math.max(220, Math.min(rawHeight, 440));
+type ResizeHandle = 'right' | 'bottom' | 'corner';
+
+const clampNumber = (value: number, min: number, max?: number) => {
+  const upperBound = max === undefined ? Number.POSITIVE_INFINITY : max;
+  return Math.min(Math.max(value, min), upperBound);
 };
 
-const WidgetEmbedNodeView = ({ node, deleteNode }: NodeViewProps) => {
+const getWidgetResizeConfig = (widget: WidgetInstance | null) => {
+  const widgetDefinition = widget
+    ? WIDGET_CATALOG.find((candidate) => candidate.type === widget.type)
+    : null;
+  const canResize = widgetDefinition?.resizableAxes === 'both';
+  const minWidth = widgetDefinition?.minWidth ?? widgetDefinition?.defaultWidth ?? 400;
+  const minHeight = widgetDefinition?.minHeight ?? widgetDefinition?.defaultHeight ?? 320;
+
+  return {
+    canResize,
+    minWidth,
+    minHeight,
+  };
+};
+
+const getResolvedEmbedSize = (
+  widget: WidgetInstance | null,
+  attrs: WidgetEmbedAttrs,
+) => {
+  const resizeConfig = getWidgetResizeConfig(widget);
+  const fallbackWidth = widget?.layout?.w ?? resizeConfig.minWidth;
+  const fallbackHeight = widget?.layout?.h ?? Math.max(220, resizeConfig.minHeight);
+
+  return {
+    width: Math.max(resizeConfig.minWidth, attrs.embedWidth ?? fallbackWidth),
+    height: Math.max(resizeConfig.minHeight, attrs.embedHeight ?? fallbackHeight),
+  };
+};
+
+const WidgetEmbedNodeView = ({ node, deleteNode, updateAttributes }: NodeViewProps) => {
   const attrs = node.attrs as WidgetEmbedAttrs;
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const { navigateToReference } = useWorkspaceReferenceNavigator();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [resizeState, setResizeState] = useState<{
+    handle: ResizeHandle;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
+  const [pendingPersistedSize, setPendingPersistedSize] = useState<{ width: number; height: number } | null>(null);
+  const [draftEmbedSize, setDraftEmbedSize] = useState<{ width: number; height: number } | null>(null);
 
   const workspace = workspaces.find((item) => item.id === attrs.workspaceId) ?? null;
   const widget = workspace?.widgets.find((item) => item.id === attrs.widgetId) ?? null;
-  const embedHeight = getEmbedHeight(widget);
+  const resizeConfig = getWidgetResizeConfig(widget);
+  const resolvedSize = getResolvedEmbedSize(widget, attrs);
+  const persistedMatchesPending = pendingPersistedSize
+    && Math.round(resolvedSize.width) === pendingPersistedSize.width
+    && Math.round(resolvedSize.height) === pendingPersistedSize.height;
+  const shouldUseDraftSize = resizeState !== null || (pendingPersistedSize && !persistedMatchesPending);
+  const embedSize = shouldUseDraftSize ? (draftEmbedSize ?? resolvedSize) : resolvedSize;
   const widgetTitle = widget?.name ?? attrs.labelSnapshot;
+
+  useEffect(() => {
+    if (!persistedMatchesPending) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setPendingPersistedSize(null);
+      setDraftEmbedSize(null);
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [persistedMatchesPending]);
+
+  useEffect(() => {
+    if (!resizeState) {
+      return;
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerId !== resizeState.pointerId) {
+        return;
+      }
+
+      const deltaX = event.clientX - resizeState.startClientX;
+      const deltaY = event.clientY - resizeState.startClientY;
+      const containerWidth = containerRef.current?.parentElement?.clientWidth ?? Number.POSITIVE_INFINITY;
+      const maxWidth = containerWidth > 0 ? containerWidth : Number.POSITIVE_INFINITY;
+
+      if (resizeState.handle === 'right') {
+        setDraftEmbedSize((current) => ({
+          ...(current ?? embedSize),
+          width: clampNumber(resizeState.startWidth + deltaX, resizeConfig.minWidth, maxWidth),
+        }));
+        return;
+      }
+
+      if (resizeState.handle === 'bottom') {
+        setDraftEmbedSize((current) => ({
+          ...(current ?? embedSize),
+          height: clampNumber(resizeState.startHeight + deltaY, resizeConfig.minHeight),
+        }));
+        return;
+      }
+
+      setDraftEmbedSize({
+        width: clampNumber(resizeState.startWidth + deltaX, resizeConfig.minWidth, maxWidth),
+        height: clampNumber(resizeState.startHeight + deltaY, resizeConfig.minHeight),
+      });
+    };
+
+    const finishResize = (pointerId: number) => {
+      if (pointerId !== resizeState.pointerId) {
+        return;
+      }
+
+      setResizeState(null);
+      setPendingPersistedSize({
+        width: Math.round(embedSize.width),
+        height: Math.round(embedSize.height),
+      });
+      updateAttributes({
+        embedWidth: Math.round(embedSize.width),
+        embedHeight: Math.round(embedSize.height),
+      });
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      finishResize(event.pointerId);
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      finishResize(event.pointerId);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [embedSize, resizeConfig.minHeight, resizeConfig.minWidth, resizeState, updateAttributes]);
+
+  const startResize = (handle: ResizeHandle) => (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeConfig.canResize) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    setResizeState({
+      handle,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startWidth: embedSize.width,
+      startHeight: embedSize.height,
+    });
+  };
 
   return (
     <NodeViewWrapper
@@ -38,7 +192,14 @@ const WidgetEmbedNodeView = ({ node, deleteNode }: NodeViewProps) => {
       data-widget-embed-root="true"
     >
       <div
-        className="overflow-hidden rounded-[1.5rem] border shadow-[0_14px_38px_rgba(0,0,0,0.08)]"
+        ref={containerRef}
+        className="mx-auto max-w-full"
+        style={{
+          width: embedSize.width,
+        }}
+      >
+      <div
+        className="relative overflow-hidden rounded-[1.5rem] border shadow-[0_14px_38px_rgba(0,0,0,0.08)]"
         style={{
           borderColor: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.22)',
           background: 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.08)',
@@ -96,7 +257,7 @@ const WidgetEmbedNodeView = ({ node, deleteNode }: NodeViewProps) => {
         <div className="relative">
           {widget ? (
             <>
-              <div className="overflow-hidden p-3" style={{ height: embedHeight }}>
+              <div className="overflow-hidden p-3" style={{ height: embedSize.height }}>
                 <div
                   className="h-full overflow-hidden rounded-[1.25rem]"
                   onPointerDownCapture={(event) => event.stopPropagation()}
@@ -106,8 +267,8 @@ const WidgetEmbedNodeView = ({ node, deleteNode }: NodeViewProps) => {
                     {renderWorkspaceWidgetContent({
                       widget,
                       widgetSize: {
-                        width: widget.layout?.w ?? 640,
-                        height: embedHeight,
+                        width: embedSize.width,
+                        height: embedSize.height,
                       },
                       onWidgetConfigUpdate: () => {},
                       notesEditable: false,
@@ -149,6 +310,26 @@ const WidgetEmbedNodeView = ({ node, deleteNode }: NodeViewProps) => {
             </div>
           )}
         </div>
+        {resizeConfig.canResize ? (
+          <>
+            <div
+              className="absolute right-0 top-20 h-[calc(100%-5.5rem)] w-3 cursor-ew-resize"
+              onPointerDown={startResize('right')}
+            />
+            <div
+              className="absolute bottom-0 left-8 right-8 h-3 cursor-ns-resize"
+              onPointerDown={startResize('bottom')}
+            />
+            <div
+              className="absolute bottom-2 right-2 h-4 w-4 cursor-nwse-resize rounded-sm"
+              onPointerDown={startResize('corner')}
+              style={{
+                background: 'linear-gradient(135deg, transparent 35%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32) 35%, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.32) 55%, transparent 55%)',
+              }}
+            />
+          </>
+        ) : null}
+      </div>
       </div>
     </NodeViewWrapper>
   );
@@ -182,6 +363,22 @@ export const WidgetEmbedExtension = Node.create({
         default: null,
         parseHTML: (element) => element.getAttribute('data-widget-type-snapshot'),
         renderHTML: (attributes) => ({ 'data-widget-type-snapshot': attributes.widgetTypeSnapshot ?? '' }),
+      },
+      embedWidth: {
+        default: null,
+        parseHTML: (element) => {
+          const rawValue = element.getAttribute('data-embed-width');
+          return rawValue ? Number(rawValue) : null;
+        },
+        renderHTML: (attributes) => ({ 'data-embed-width': attributes.embedWidth ?? '' }),
+      },
+      embedHeight: {
+        default: null,
+        parseHTML: (element) => {
+          const rawValue = element.getAttribute('data-embed-height');
+          return rawValue ? Number(rawValue) : null;
+        },
+        renderHTML: (attributes) => ({ 'data-embed-height': attributes.embedHeight ?? '' }),
       },
     };
   },
