@@ -41,6 +41,10 @@ export const normalizeDocumentContent = (value: unknown): DocumentContent => {
   };
 };
 
+export const areDocumentContentsEqual = (left: unknown, right: unknown): boolean => (
+  JSON.stringify(normalizeDocumentContent(left)) === JSON.stringify(normalizeDocumentContent(right))
+);
+
 export const normalizeDocumentPresentation = (value: unknown): DocumentPresentation => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return createDefaultDocumentPresentation();

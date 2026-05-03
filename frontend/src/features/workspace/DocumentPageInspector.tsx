@@ -614,7 +614,7 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
                       title={item.text}
                     >
                       <span
-                        className={`block min-w-0 truncate text-[12px] transition-colors duration-200 ${activeOutlineId === item.id ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
+                        className={`block min-w-0 truncate text-[12px] transition-colors duration-200 ${activeOutlineId === item.id ? 'font-bold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
                       >
                         {item.text}
                       </span>

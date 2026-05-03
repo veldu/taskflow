@@ -1,33 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EditorContent, ReactNodeViewRenderer, useEditor, type Editor, type Range } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Placeholder from '@tiptap/extension-placeholder';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { Table } from '@tiptap/extension-table';
-import { TableCell } from '@tiptap/extension-table-cell';
-import { TableHeader } from '@tiptap/extension-table-header';
-import { TableRow } from '@tiptap/extension-table-row';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { AnimatePresence } from 'framer-motion';
-import { all, createLowlight } from 'lowlight';
-import {
-  Code,
-  Heading1,
-  Heading2,
-  Heading3,
-  List,
-  ListOrdered,
-  Minus,
-  Quote,
-  Table2,
-  Type,
-} from 'lucide-react';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
 import type { DocumentContent } from '../../lib/document';
-import { normalizeDocumentContent } from '../../lib/document';
+import { areDocumentContentsEqual, normalizeDocumentContent } from '../../lib/document';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
-import { CodeBlockNodeView } from './CodeBlockNodeView';
 import { EditorTableControls } from './EditorTableControls';
+import {
+  BASE_EDITOR_SLASH_COMMANDS,
+  buildSharedProseStyles,
+  createBaseEditorExtensions,
+  filterSlashCommands,
+  getDOMRangeRect,
+  getFloatingMenuPosition,
+  getSlashTriggerMatch,
+  shouldIndentCodeBlockWithTab,
+} from './editorShared';
 
 interface DocumentEditorProps {
   value: DocumentContent;
@@ -35,92 +24,6 @@ interface DocumentEditorProps {
   placeholder?: string;
   className?: string;
 }
-
-type SlashCommandDefinition = {
-  id: string;
-  label: string;
-  desc: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  action: (editor: Editor, range: Range) => void;
-};
-
-const lowlight = createLowlight(all);
-
-const SLASH_COMMANDS: SlashCommandDefinition[] = [
-  {
-    id: 'paragraph',
-    label: 'Text',
-    desc: 'Plain paragraph',
-    icon: Type,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setParagraph().run(),
-  },
-  {
-    id: 'heading-1',
-    label: 'Heading 1',
-    desc: 'Large section heading',
-    icon: Heading1,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setHeading({ level: 1 }).run(),
-  },
-  {
-    id: 'heading-2',
-    label: 'Heading 2',
-    desc: 'Medium section heading',
-    icon: Heading2,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setHeading({ level: 2 }).run(),
-  },
-  {
-    id: 'heading-3',
-    label: 'Heading 3',
-    desc: 'Small section heading',
-    icon: Heading3,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setHeading({ level: 3 }).run(),
-  },
-  {
-    id: 'bullet-list',
-    label: 'Bullet list',
-    desc: 'Unordered list',
-    icon: List,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).toggleBulletList().run(),
-  },
-  {
-    id: 'ordered-list',
-    label: 'Ordered list',
-    desc: 'Numbered list',
-    icon: ListOrdered,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
-  },
-  {
-    id: 'quote',
-    label: 'Quote',
-    desc: 'Quoted block',
-    icon: Quote,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setBlockquote().run(),
-  },
-  {
-    id: 'code',
-    label: 'Code block',
-    desc: 'Formatted code block',
-    icon: Code,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
-  },
-  {
-    id: 'table',
-    label: 'Table',
-    desc: 'Insert a 3x3 table',
-    icon: Table2,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run(),
-  },
-  {
-    id: 'divider',
-    label: 'Divider',
-    desc: 'Horizontal rule',
-    icon: Minus,
-    action: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
-  },
-];
-
-const normalizeText = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const SLASH_MENU_VERTICAL_OFFSET = 980;
 
 export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   value,
@@ -137,47 +40,19 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
   const menuRangeRef = useRef({ from: 0, to: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const getDOMRangeRect = useCallback((editorInstance: Editor, from: number, to: number): DOMRect | null => {
-    const { view } = editorInstance;
-    const doc = view.dom.ownerDocument;
-    const range = doc.createRange();
-
-    try {
-      const start = view.domAtPos(from);
-      const end = view.domAtPos(Math.max(to, from + 1));
-      range.setStart(start.node, start.offset);
-      range.setEnd(end.node, end.offset);
-    } catch {
-      return null;
-    }
-
-    const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 || rect.height > 0);
-    return rects.at(-1) ?? range.getBoundingClientRect();
-  }, []);
-
   const updateMenuPosition = useCallback((editorInstance: Editor, from: number, to: number) => {
-    const root = rootRef.current;
-    if (!root) {
-      return;
-    }
-
     const domRect = getDOMRangeRect(editorInstance, from, to);
     if (!domRect) {
       return;
     }
-
-    const rootRect = root.getBoundingClientRect();
-    const scaleX = rootRect.width > 0 ? rootRect.width / root.offsetWidth : 1;
-    const scaleY = rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
-    const menuWidth = Math.min(360, Math.max(root.offsetWidth - 24, 280));
-    const left = (domRect.left - rootRect.left) / scaleX;
-    const top = (domRect.bottom - rootRect.top) / scaleY + 8;
-
-    setMenuPos({
-      top: Math.max(12, top - SLASH_MENU_VERTICAL_OFFSET),
-      left: Math.max(12, Math.min(left, root.offsetWidth - menuWidth - 12)),
+    const nextPosition = getFloatingMenuPosition({
+      root: rootRef.current,
+      domRect,
     });
-  }, [getDOMRangeRect]);
+    if (nextPosition) {
+      setMenuPos(nextPosition);
+    }
+  }, []);
 
   const closeSlashMenu = () => {
     setSlashState({ isOpen: false, query: '', range: { from: 0, to: 0 } });
@@ -186,25 +61,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({
-        codeBlock: false,
-      }),
-      CodeBlockLowlight.extend({
-        addNodeView() {
-          return ReactNodeViewRenderer(CodeBlockNodeView);
-        },
-      }).configure({
-        lowlight,
-        defaultLanguage: 'javascript',
-      }),
-      Table.configure({
-        resizable: false,
-        allowTableNodeSelection: true,
-      }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      Placeholder.configure({
+      ...createBaseEditorExtensions({
         placeholder,
       }),
     ],
@@ -244,74 +101,44 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           }
         }
 
-        if (event.key === 'Tab') {
-          const { state } = view;
-          const { selection } = state;
-          const { $from } = selection;
-          const isCodeBlock = $from.node(-1).type.name === 'codeBlock' || $from.parent.type.name === 'codeBlock';
-
-          if (isCodeBlock) {
-            event.preventDefault();
-            view.dispatch(state.tr.insertText('  '));
-            return true;
-          }
+        if (shouldIndentCodeBlockWithTab(view, event)) {
+          event.preventDefault();
+          view.dispatch(view.state.tr.insertText('  '));
+          return true;
         }
 
         return false;
       },
     },
     onTransaction: ({ editor: currentEditor }) => {
-      const { selection } = currentEditor.state;
-      const { $head } = selection;
-
-      if (!selection.empty) {
+      const match = getSlashTriggerMatch(currentEditor.state);
+      if (!match) {
+        slashQueryRef.current = '';
         setSlashState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
         return;
       }
 
-      const lineText = $head.parent.textBetween(0, $head.parentOffset, undefined, '\ufffc');
-      const match = lineText.match(/(?:^|\s)\/([a-zA-Z0-9áéíóúÁÉÍÓÚñÑ_-]*)$/);
-
-      if (match) {
-        const query = match[1];
-        const from = $head.pos - query.length - 1;
-        const to = $head.pos;
-
-        if (slashQueryRef.current !== query) {
-          slashQueryRef.current = query;
-          setSelectedIndex(0);
-        }
-
-        menuRangeRef.current = { from, to };
-        setSlashState({ isOpen: true, query, range: { from, to } });
-        return;
+      if (slashQueryRef.current !== match.query) {
+        slashQueryRef.current = match.query;
+        setSelectedIndex(0);
       }
 
-      slashQueryRef.current = '';
-      setSlashState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+      menuRangeRef.current = match.range;
+      setSlashState({ isOpen: true, query: match.query, range: match.range });
     },
     onUpdate: ({ editor: currentEditor }) => {
       onChange(normalizeDocumentContent(currentEditor.getJSON() as DocumentContent));
     },
   });
 
-  const normalizedQuery = normalizeText(slashState.query);
-  const filteredCommands = !normalizedQuery
-    ? SLASH_COMMANDS
-    : SLASH_COMMANDS.filter((command) => {
-      const haystack = `${command.label} ${command.desc}`;
-      return normalizeText(haystack).includes(normalizedQuery);
-    });
+  const filteredCommands = filterSlashCommands(BASE_EDITOR_SLASH_COMMANDS, slashState.query);
 
   useEffect(() => {
     if (!editor || editor.isFocused) {
       return;
     }
 
-    const currentContent = JSON.stringify(normalizeDocumentContent(editor.getJSON() as DocumentContent));
-    const newContent = JSON.stringify(normalizeDocumentContent(value));
-
-    if (currentContent !== newContent) {
+    if (!areDocumentContentsEqual(editor.getJSON() as DocumentContent, value)) {
       editor.commands.setContent(normalizeDocumentContent(value), { emitUpdate: false });
     }
   }, [editor, value]);
@@ -443,175 +270,52 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
       <style>{`
         .custom-scrollbar::-webkit-scrollbar { width: 5px; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 999px; }
-        .document-editor-prosemirror {
-          outline: none !important;
-          width: 100%;
-          min-width: 0;
-          word-break: normal;
-          overflow-wrap: break-word;
-          white-space: pre-wrap;
-          padding: 0 0 8rem;
-        }
-        .document-editor-prosemirror > *:first-child {
-          margin-top: 0;
-        }
-        .document-editor-prosemirror p.is-editor-empty:first-child::before {
-          content: attr(data-placeholder);
-          float: left;
-          color: var(--document-text-secondary);
-          pointer-events: none;
-          height: 0;
-          opacity: 0.72;
-        }
-        .document-editor-prosemirror h1 {
-          margin: 2rem 0 0.85rem;
-          font-size: 2.3rem;
-          line-height: 1.1;
-          letter-spacing: -0.04em;
-          font-weight: 850;
-        }
-        .document-editor-prosemirror h2 {
-          margin: 1.7rem 0 0.75rem;
-          font-size: 1.65rem;
-          line-height: 1.2;
-          letter-spacing: -0.03em;
-          font-weight: 780;
-        }
-        .document-editor-prosemirror h3 {
-          margin: 1.45rem 0 0.6rem;
-          font-size: 1.18rem;
-          line-height: 1.3;
-          letter-spacing: -0.02em;
-          font-weight: 760;
-          color: var(--document-text-secondary);
-        }
-        .document-editor-prosemirror p,
-        .document-editor-prosemirror ul,
-        .document-editor-prosemirror ol,
-        .document-editor-prosemirror blockquote,
-        .document-editor-prosemirror pre,
-        .document-editor-prosemirror hr {
-          margin: 0.95rem 0;
-        }
-        .document-editor-prosemirror ul,
-        .document-editor-prosemirror ol {
-          padding-left: 1.5rem;
-          list-style-position: outside;
-        }
-        .document-editor-prosemirror ul {
-          list-style: disc;
-        }
-        .document-editor-prosemirror ol {
-          list-style: decimal;
-        }
-        .document-editor-prosemirror li p {
-          margin: 0;
-        }
-        .document-editor-prosemirror li + li {
-          margin-top: 0.35rem;
-        }
-        .document-editor-prosemirror blockquote {
-          border-left: 3px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55);
-          padding: 0.15rem 0 0.15rem 1rem;
-          color: var(--document-text-secondary);
-          font-style: italic;
-        }
-        .document-editor-prosemirror code {
-          border-radius: 8px;
-          border: 1px solid var(--document-code-border);
-          background: var(--document-code-inline-bg);
-          padding: 0.14em 0.42em;
-          font-size: 0.88em;
-          color: var(--document-text-primary);
-          font-family: 'JetBrains Mono', 'Fira Code', monospace;
-        }
-        .document-editor-prosemirror pre {
-          overflow-x: auto;
-          border-radius: 8px;
-          border: 1px solid var(--document-code-border);
-          background: var(--document-code-block-bg);
-          color: var(--document-text-primary);
-          padding: 1rem;
-          line-height: 1.5;
-          white-space: pre;
-          font-family: 'JetBrains Mono', 'Fira Code', monospace;
-          tab-size: 2;
-        }
-        .document-editor-prosemirror pre code {
-          background: none;
-          border: none;
-          color: inherit;
-          padding: 0;
-          font-size: 0.85em;
-        }
-        .document-editor-prosemirror hr {
-          border: none;
-          border-top: 1px solid rgba(255,255,255,0.1);
-        }
-        .document-editor-prosemirror .tableWrapper {
-          margin: 1.1rem 0;
-          overflow-x: visible;
-        }
-        .document-editor-prosemirror table {
-          width: 100%;
-          border-collapse: separate;
-          border-spacing: 0;
-          table-layout: fixed;
-          border-radius: 8px;
-          overflow: hidden;
-          background: var(--surface-1);
-        }
-        .document-editor-prosemirror td,
-        .document-editor-prosemirror th {
-          min-width: 52px;
-          border-right: 1px solid var(--surface-border);
-          border-bottom: 1px solid var(--surface-border);
-          border-left: none;
-          border-top: none;
-          padding: 0.45rem 0.55rem;
-          vertical-align: top;
-          position: relative;
-        }
-        .document-editor-prosemirror td:first-child,
-        .document-editor-prosemirror th:first-child {
-          border-left: 1px solid var(--surface-border);
-        }
-        .document-editor-prosemirror tr:first-child td,
-        .document-editor-prosemirror tr:first-child th {
-          border-top: 1px solid var(--surface-border);
-        }
-        .document-editor-prosemirror tr:first-child th:first-child,
-        .document-editor-prosemirror tr:first-child td:first-child {
-          border-top-left-radius: 8px;
-        }
-        .document-editor-prosemirror tr:first-child th:last-child,
-        .document-editor-prosemirror tr:first-child td:last-child {
-          border-top-right-radius: 8px;
-        }
-        .document-editor-prosemirror tr:last-child td:first-child,
-        .document-editor-prosemirror tr:last-child th:first-child {
-          border-bottom-left-radius: 8px;
-        }
-        .document-editor-prosemirror tr:last-child td:last-child,
-        .document-editor-prosemirror tr:last-child th:last-child {
-          border-bottom-right-radius: 8px;
-        }
-        .document-editor-prosemirror th {
-          background: var(--surface-2);
-          font-weight: 600;
-          text-align: left;
-        }
-        .document-editor-prosemirror .selectedCell {
-          position: relative;
-        }
-        .document-editor-prosemirror .selectedCell::after {
-          content: '';
-          position: absolute;
-          inset: 0;
-          background: color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 15%, transparent);
-          pointer-events: none;
-          z-index: 1;
-        }
+        ${buildSharedProseStyles({
+          rootSelector: '.document-editor-prosemirror',
+          rootRules: `
+            outline: none !important;
+            width: 100%;
+            min-width: 0;
+            word-break: normal;
+            overflow-wrap: break-word;
+            white-space: pre-wrap;
+            padding: 0 0 8rem;
+          `,
+          firstChildRules: 'margin-top: 0;',
+          emptyPlaceholderRules: `
+            content: attr(data-placeholder);
+            float: left;
+            color: var(--document-text-secondary);
+            pointer-events: none;
+            height: 0;
+            opacity: 0.72;
+          `,
+          headingRules: {
+            h1: 'margin: 2rem 0 0.85rem; font-size: 2.3rem; line-height: 1.1; letter-spacing: -0.04em; font-weight: 850;',
+            h2: 'margin: 1.7rem 0 0.75rem; font-size: 1.65rem; line-height: 1.2; letter-spacing: -0.03em; font-weight: 780;',
+            h3: 'margin: 1.45rem 0 0.6rem; font-size: 1.18rem; line-height: 1.3; letter-spacing: -0.02em; font-weight: 760; color: var(--document-text-secondary);',
+          },
+          spacingRules: 'margin: 0.95rem 0;',
+          listRules: 'padding-left: 1.5rem; list-style-position: outside;',
+          blockquote: {
+            border: '3px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55)',
+            textColorVar: '--document-text-secondary',
+            padding: '0.15rem 0 0.15rem 1rem',
+            fontStyle: 'italic',
+          },
+          theme: {
+            textColorVar: '--document-text-primary',
+            placeholderColorVar: '--document-text-secondary',
+            inlineCodeBackground: 'var(--document-code-inline-bg)',
+            blockCodeBackground: 'var(--document-code-block-bg)',
+            codeBorder: 'var(--document-code-border)',
+            tableBackground: 'var(--surface-1)',
+            tableHeaderBackground: 'var(--surface-2)',
+            tableBorder: 'var(--surface-border)',
+            selectedCellBackground: 'color-mix(in srgb, rgb(var(--accent-r), var(--accent-g), var(--accent-b)) 15%, transparent)',
+            hrBorder: '1px solid rgba(255,255,255,0.1)',
+          },
+        })}
       `}</style>
     </div>
   );
