@@ -310,12 +310,48 @@ async def reorder_pages(
 ) -> List[Page]:
     pages = await list_workspace_pages(session, workspace_id, include_archived=True)
     pages_by_id = {page.id: page for page in pages}
+    next_parent_by_id = {page.id: page.parent_page_id for page in pages}
+    next_position_by_id = {page.id: page.position for page in pages}
+
     for item in items:
         page = pages_by_id.get(item["id"])
         if page is None:
             continue
-        page.position = int(item["position"])
-        page.parent_page_id = item.get("parent_page_id")
+        next_parent_by_id[page.id] = item.get("parent_page_id")
+        next_position_by_id[page.id] = int(item["position"])
+
+    for item in items:
+        page = pages_by_id.get(item["id"])
+        if page is None:
+            continue
+
+        next_parent_page_id = next_parent_by_id.get(page.id)
+        if next_parent_page_id is not None:
+            if page.kind != "document":
+                raise ValueError("Solo las páginas document pueden anidarse dentro de otras páginas.")
+
+            parent_page = pages_by_id.get(next_parent_page_id)
+            if parent_page is None or parent_page.workspace_id != workspace_id:
+                raise ValueError("La página padre debe pertenecer al mismo workspace.")
+            if is_page_archived(parent_page):
+                raise ValueError("No se puede anidar una página dentro de una página archivada.")
+            if parent_page.kind != "document":
+                raise ValueError("Solo se pueden crear subdocumentos dentro de páginas document.")
+
+        visited = set([page.id])
+        cursor = next_parent_page_id
+        while cursor is not None:
+            if cursor in visited:
+                raise ValueError("No se puede mover una página dentro de sí misma o de uno de sus descendientes.")
+            visited.add(cursor)
+            cursor = next_parent_by_id.get(cursor)
+
+    for item in items:
+        page = pages_by_id.get(item["id"])
+        if page is None:
+            continue
+        page.position = next_position_by_id[page.id]
+        page.parent_page_id = next_parent_by_id[page.id]
         page.updated_at = _utcnow()
         session.add(page)
     await session.commit()

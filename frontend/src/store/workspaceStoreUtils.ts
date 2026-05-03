@@ -240,6 +240,99 @@ export const getWorkspacePageDescendantIds = (
   return descendantIds;
 };
 
+export const canMoveWorkspacePageToParent = (
+  pages: WorkspacePage[],
+  pageId: string,
+  targetParentPageId: string | null,
+): boolean => {
+  if (targetParentPageId === null) {
+    return true;
+  }
+
+  if (targetParentPageId === pageId) {
+    return false;
+  }
+
+  return !getWorkspacePageDescendantIds(pages, pageId).includes(targetParentPageId);
+};
+
+export const moveWorkspacePage = (
+  pages: WorkspacePage[],
+  pageId: string,
+  targetParentPageId: string | null,
+  targetIndex: number,
+): WorkspacePage[] => {
+  if (!canMoveWorkspacePageToParent(pages, pageId, targetParentPageId)) {
+    return pages;
+  }
+
+  const nextPages = pages.map((page) => ({ ...page }));
+  const pagesById = new Map(nextPages.map((page) => [page.id, page]));
+  const movingPage = pagesById.get(pageId);
+  if (!movingPage) {
+    return pages;
+  }
+
+  const activeDocumentPages = nextPages
+    .filter((page) => !page.archived_at && page.kind === 'document');
+  const documentPositions = activeDocumentPages
+    .slice()
+    .sort((left, right) => {
+      if (left.position !== right.position) {
+        return left.position - right.position;
+      }
+      return left.title.localeCompare(right.title);
+    })
+    .map((page) => page.position);
+
+  const orderedDocumentPages = activeDocumentPages.slice().sort((left, right) => {
+    if (left.position !== right.position) {
+      return left.position - right.position;
+    }
+    return left.title.localeCompare(right.title);
+  });
+  const childrenByParentId = new Map<string | null, WorkspacePage[]>();
+  for (const page of orderedDocumentPages) {
+    const bucket = childrenByParentId.get(page.parent_page_id) ?? [];
+    bucket.push(page);
+    childrenByParentId.set(page.parent_page_id, bucket);
+  }
+
+  for (const bucket of childrenByParentId.values()) {
+    const movingIndex = bucket.findIndex((page) => page.id === pageId);
+    if (movingIndex >= 0) {
+      bucket.splice(movingIndex, 1);
+      break;
+    }
+  }
+
+  const targetBucket = childrenByParentId.get(targetParentPageId) ?? [];
+  const clampedTargetIndex = Math.max(0, Math.min(targetIndex, targetBucket.length));
+  movingPage.parent_page_id = targetParentPageId;
+  targetBucket.splice(clampedTargetIndex, 0, movingPage);
+  childrenByParentId.set(targetParentPageId, targetBucket);
+
+  const reorderedDocumentIds: string[] = [];
+  const walk = (parentPageId: string | null) => {
+    const children = childrenByParentId.get(parentPageId) ?? [];
+    for (const child of children) {
+      reorderedDocumentIds.push(child.id);
+      walk(child.id);
+    }
+  };
+  walk(null);
+
+  reorderedDocumentIds.forEach((documentPageId, index) => {
+    const page = pagesById.get(documentPageId);
+    if (!page) {
+      return;
+    }
+    page.position = documentPositions[index] ?? (index + 1);
+  });
+
+  return nextPages;
+};
+
 export const getInitialWorkspacePage = (workspace: Workspace | null | undefined): WorkspacePage | null => (
   getWorkspaceSidebarPages(workspace)[0] ?? getOrderedWorkspacePages(workspace)[0] ?? null
 );

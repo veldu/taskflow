@@ -3,10 +3,12 @@ import { apiRequest } from '../lib/apiClient';
 import type { Workspace } from '../types/workspace';
 import type { PageKind, WorkspacePage } from '../types/page';
 import {
+  canMoveWorkspacePageToParent,
   createWorkspacePatch,
   getInitialWorkspacePage,
   getWorkspacePageDescendantIds,
   getOrderedWorkspacePages,
+  moveWorkspacePage,
 } from './workspaceStoreUtils';
 import { useTaskStore } from './useTaskStore';
 import { useTaskTypeStore } from './useTaskTypeStore';
@@ -30,6 +32,7 @@ export type WorkspaceStore = {
   createWorkspace: (name?: string) => Promise<Workspace | null>;
   createPage: (workspaceId: string, payload: { kind: PageKind; title: string; parentPageId?: string | null }) => Promise<WorkspacePage | null>;
   renamePage: (workspaceId: string, pageId: string, title: string) => Promise<void>;
+  movePage: (workspaceId: string, pageId: string, targetParentPageId: string | null, targetIndex: number) => Promise<void>;
   deletePage: (workspaceId: string, pageId: string) => Promise<void>;
   deleteWorkspace: (workspaceId: string) => Promise<void>;
   togglePin: (workspaceId: string) => Promise<void>;
@@ -295,6 +298,56 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         set({
           workspaces: previousWorkspaces,
           error: 'No se pudo renombrar la página. Se ha restaurado el estado anterior.',
+        });
+      }
+    },
+
+    movePage: async (workspaceId, pageId, targetParentPageId, targetIndex) => {
+      const previousWorkspaces = get().workspaces;
+      const targetWorkspace = previousWorkspaces.find((workspace) => workspace.id === workspaceId) ?? null;
+      if (!targetWorkspace) {
+        return;
+      }
+
+      if (!canMoveWorkspacePageToParent(targetWorkspace.pages, pageId, targetParentPageId)) {
+        return;
+      }
+
+      const nextPages = moveWorkspacePage(targetWorkspace.pages, pageId, targetParentPageId, targetIndex);
+      if (nextPages === targetWorkspace.pages) {
+        return;
+      }
+
+      set({ error: undefined });
+      set((state) => ({
+        workspaces: state.workspaces.map((workspace) => (
+          workspace.id === workspaceId
+            ? {
+              ...workspace,
+              pages: nextPages,
+            }
+            : workspace
+        )),
+      }));
+
+      try {
+        await apiRequest(`/pages/reorder/${workspaceId}`, {
+          method: 'POST',
+          body: {
+            items: nextPages
+              .filter((page) => !page.archived_at)
+              .map((page) => ({
+                id: page.id,
+                position: page.position,
+                parent_page_id: page.parent_page_id,
+              })),
+          },
+        });
+      } catch (error) {
+        console.error('Error reordenando páginas', error);
+        set({
+          workspaces: previousWorkspaces,
+          error: 'No se pudo mover la página. Se ha restaurado el estado anterior.',
         });
       }
     },

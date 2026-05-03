@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
@@ -27,6 +28,17 @@ interface DocumentPageInspectorProps {
 const PAGE_INDENT_PX = 14;
 const INSPECTOR_MIN_WIDTH = 288;
 const INSPECTOR_MAX_WIDTH = 520;
+const DOCUMENT_TREE_ROW_HEIGHT = 40;
+
+type DocumentDropZone = 'before' | 'inside' | 'after';
+
+type VisibleDocumentTreeNode = {
+  page: WorkspacePage;
+  depth: number;
+  siblingIndex: number;
+  siblingCount: number;
+  hasChildren: boolean;
+};
 
 export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   workspaceId,
@@ -38,6 +50,7 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   onDeletePageRequest,
 }) => {
   const createPage = useWorkspaceStore((state) => state.createPage);
+  const movePage = useWorkspaceStore((state) => state.movePage);
   const draft = usePageDocumentStore((state) => state.draftsByPageId[page.id]);
   const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
   const [expandedPageIds, setExpandedPageIds] = useState<Record<string, boolean>>({});
@@ -59,6 +72,11 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   );
   const outline = useMemo(() => extractDocumentOutline(documentValue), [documentValue]);
   const hasOutline = outline.length > 0;
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+  );
 
   const documentPages = useMemo(
     () => pages.filter((candidate) => !candidate.archived_at && candidate.kind === 'document'),
@@ -123,6 +141,39 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
       .map(filterNode)
       .filter((candidate): candidate is WorkspacePageTreeNode => candidate !== null);
   }, [documentPages, normalizedSearchQuery]);
+  const childPageCountByParentId = useMemo(() => {
+    const counts = new Map<string | null, number>();
+    for (const documentPage of documentPages) {
+      counts.set(documentPage.parent_page_id, (counts.get(documentPage.parent_page_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [documentPages]);
+  const visibleDocumentNodes = useMemo(() => {
+    const flattened: VisibleDocumentTreeNode[] = [];
+
+    const walk = (
+      nodes: WorkspacePageTreeNode[],
+      depth: number,
+    ) => {
+      nodes.forEach((node, index) => {
+        flattened.push({
+          page: node.page,
+          depth,
+          siblingIndex: index,
+          siblingCount: nodes.length,
+          hasChildren: node.children.length > 0,
+        });
+
+        const isExpanded = expandedPageIds[node.page.id] ?? node.page.id === page.id;
+        if (node.children.length > 0 && isExpanded) {
+          walk(node.children, depth + 1);
+        }
+      });
+    };
+
+    walk(documentTree, 0);
+    return flattened;
+  }, [documentTree, expandedPageIds, page.id]);
 
   useEffect(() => {
     setExpandedPageIds((current) => {
@@ -265,13 +316,33 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
 
   const activeOutlineId = activeOutlineIdProp ?? outline[0]?.id ?? null;
 
-  const renderTreeNode = (node: WorkspacePageTreeNode, depth: number): React.ReactNode => {
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over) {
+      return;
+    }
+
+    const activeData = active.data.current;
+    const overData = over.data.current;
+    if (activeData?.type !== 'document-page' || !activeData.pageId || overData?.type !== 'document-page-drop') {
+      return;
+    }
+
+    const draggedPageId = String(activeData.pageId);
+    const normalizedTargetParentPageId = typeof overData.targetParentPageId === 'string'
+      ? overData.targetParentPageId
+      : null;
+    const targetIndex = Number(overData.targetIndex ?? -1);
+
+    if (targetIndex < 0) {
+      return;
+    }
+
+    void movePage(workspaceId, draggedPageId, normalizedTargetParentPageId, targetIndex);
+  };
+
+  const renderTreeNode = (node: WorkspacePageTreeNode, depth: number, siblingIndex: number): React.ReactNode => {
     const hasChildren = node.children.length > 0;
     const isExpanded = expandedPageIds[node.page.id] ?? node.page.id === page.id;
-    const isActive = node.page.id === page.id;
-    const isCreatingChild = creatingParentPageId === node.page.id;
-    const isPageMenuOpen = pageMenuOpenId === node.page.id;
-    const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
 
     return (
       <div
@@ -279,128 +350,37 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
         className="relative space-y-1"
         style={depth > 0 ? { marginLeft: `${PAGE_INDENT_PX}px` } : undefined}
       >
-        <div
-          className="group/tree-node relative flex h-10 items-center rounded-full pr-1 transition-colors duration-200"
-        >
-          <div
-            className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-full px-3 pr-10 transition-colors duration-200"
-            style={isActive ? { background: 'var(--accent-color-transparent)' } : undefined}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (hasChildren) {
-                  toggleExpanded(node.page.id);
-                }
-              }}
-              className="relative flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-sm"
-              aria-label={hasChildren ? (isExpanded ? `Collapse ${node.page.title}` : `Expand ${node.page.title}`) : `No children for ${node.page.title}`}
-              aria-expanded={hasChildren ? isExpanded : undefined}
-              disabled={!hasChildren}
-            >
-              <FileText
-                size={16}
-                className={`absolute transition-all duration-150 ${hasChildren ? 'opacity-100 group-hover/tree-node:opacity-0' : 'opacity-100'} ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] group-hover/tree-node:text-[var(--text-primary)]'}`}
-              />
-              {hasChildren ? (
-                <ChevronIcon
-                  size={14}
-                  strokeWidth={2.2}
-                  className="absolute opacity-0 transition-all duration-150 group-hover/tree-node:opacity-100"
-                  style={{
-                    color: isActive ? 'var(--accent-color)' : 'var(--text-secondary)',
-                  }}
-                />
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActivePage(workspaceId, node.page.id)}
-              className="flex h-10 min-w-0 flex-1 items-center gap-2.5 pl-0 text-left transition-colors duration-200"
-              title={node.page.title || 'Untitled'}
-            >
-              {editingPageId === node.page.id ? (
-                <input
-                  autoFocus
-                  value={editPageValue}
-                  onChange={(event) => setEditPageValue(event.target.value)}
-                  onBlur={() => handleSavePageRename(node.page.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') handleSavePageRename(node.page.id);
-                    if (event.key === 'Escape') {
-                      setEditingPageId(null);
-                    }
-                  }}
-                  onClick={(event) => event.stopPropagation()}
-                  className="w-full bg-transparent border-b px-1 text-[13px] font-medium text-[var(--text-primary)] outline-none"
-                  style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
-                />
-              ) : (
-                <span
-                  title={node.page.title || 'Untitled'}
-                  className={`block min-w-0 truncate text-[13px] transition-colors duration-200 ${isActive ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] group-hover/tree-node:text-[var(--text-primary)]'}`}
-                >
-                  {node.page.title || 'Untitled'}
-                </span>
-              )}
-            </button>
-          </div>
-
-          <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-            <button
-              type="button"
-              onClick={(event) => handleTogglePageMenu(event, node.page.id)}
-              className={`rounded-[6px] p-1 text-[var(--text-secondary)] transition-all duration-200 hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] ${isPageMenuOpen ? 'opacity-100 bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'opacity-0 group-hover/tree-node:opacity-100'}`}
-              aria-label={`Open ${node.page.title} menu`}
-            >
-              <MoreHorizontal size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCreateChildDocument(node.page.id)}
-              className={`rounded-[6px] p-1 text-[var(--text-secondary)] opacity-0 transition-all duration-200 group-hover/tree-node:opacity-100 hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] ${isCreatingChild ? 'opacity-100' : ''}`}
-              aria-label={`Create subdocument inside ${node.page.title}`}
-              title="New subdocument"
-              disabled={isCreatingChild}
-            >
-              <Plus size={16} strokeWidth={2.2} />
-            </button>
-          </div>
-          {isPageMenuOpen && (
-            <div
-              className="absolute right-2 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
-              style={{
-                background: 'var(--surface-3)',
-                borderColor: 'var(--surface-border)',
-              }}
-            >
-              <MenuAction
-                icon={<Pencil size={13} />}
-                label="Rename"
-                onClick={() => {
-                  setEditingPageId(node.page.id);
-                  setEditPageValue(node.page.title);
-                  setPageMenuOpenId(null);
-                }}
-              />
-              <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
-              <MenuAction
-                icon={<Trash2 size={13} />}
-                label="Delete"
-                isDanger
-                onClick={() => {
-                  onDeletePageRequest?.(workspaceId, node.page.id);
-                  setPageMenuOpenId(null);
-                }}
-              />
-            </div>
-          )}
-        </div>
+        <DocumentTreeRow
+          node={node}
+          siblingIndex={siblingIndex}
+          isExpanded={isExpanded}
+          isActive={node.page.id === page.id}
+          isCreatingChild={creatingParentPageId === node.page.id}
+          isPageMenuOpen={pageMenuOpenId === node.page.id}
+          childCount={childPageCountByParentId.get(node.page.id) ?? 0}
+          editingPageId={editingPageId}
+          editPageValue={editPageValue}
+          onEditPageValueChange={setEditPageValue}
+          onSavePageRename={handleSavePageRename}
+          onCancelPageRename={() => setEditingPageId(null)}
+          onToggleExpanded={toggleExpanded}
+          onActivatePage={(pageId) => setActivePage(workspaceId, pageId)}
+          onTogglePageMenu={handleTogglePageMenu}
+          onCreateChildDocument={handleCreateChildDocument}
+          onStartRename={(pageId, title) => {
+            setEditingPageId(pageId);
+            setEditPageValue(title);
+            setPageMenuOpenId(null);
+          }}
+          onDeletePage={(pageId) => {
+            onDeletePageRequest?.(workspaceId, pageId);
+            setPageMenuOpenId(null);
+          }}
+        />
 
         {hasChildren && isExpanded ? (
           <div className="space-y-1">
-            {node.children.map((child) => renderTreeNode(child, depth + 1))}
+            {node.children.map((child, index) => renderTreeNode(child, depth + 1, index))}
           </div>
         ) : null}
       </div>
@@ -584,15 +564,21 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
             isExpanded={isDocumentsSectionExpanded}
             onToggle={() => setIsDocumentsSectionExpanded((current) => !current)}
           >
-            {documentTree.length > 0 ? (
-              <div className="space-y-1">
-                {documentTree.map((node) => renderTreeNode(node, 0))}
-              </div>
-            ) : (
-              <div className="px-2 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
-                No matching documents.
-              </div>
-            )}
+            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+              {documentTree.length > 0 ? (
+                <div className="space-y-1">
+                  {documentTree.map((node, index) => renderTreeNode(node, 0, index))}
+                  <DocumentTreeRootDropZone
+                    id="document-root-drop-end"
+                    targetIndex={visibleDocumentNodes.filter((node) => node.depth === 0).length}
+                  />
+                </div>
+              ) : (
+                <div className="px-2 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
+                  No matching documents.
+                </div>
+              )}
+            </DndContext>
           </InspectorSection>
 
           <InspectorSection
@@ -682,6 +668,271 @@ const InspectorSection = ({
     {isExpanded ? children : null}
   </section>
 );
+
+const DocumentTreeRow = ({
+  node,
+  siblingIndex,
+  isExpanded,
+  isActive,
+  isCreatingChild,
+  isPageMenuOpen,
+  childCount,
+  editingPageId,
+  editPageValue,
+  onEditPageValueChange,
+  onSavePageRename,
+  onCancelPageRename,
+  onToggleExpanded,
+  onActivatePage,
+  onTogglePageMenu,
+  onCreateChildDocument,
+  onStartRename,
+  onDeletePage,
+}: {
+  node: WorkspacePageTreeNode;
+  siblingIndex: number;
+  isExpanded: boolean;
+  isActive: boolean;
+  isCreatingChild: boolean;
+  isPageMenuOpen: boolean;
+  childCount: number;
+  editingPageId: string | null;
+  editPageValue: string;
+  onEditPageValueChange: (value: string) => void;
+  onSavePageRename: (pageId: string) => void;
+  onCancelPageRename: () => void;
+  onToggleExpanded: (pageId: string) => void;
+  onActivatePage: (pageId: string) => void;
+  onTogglePageMenu: (event: React.MouseEvent, pageId: string) => void;
+  onCreateChildDocument: (pageId: string) => Promise<void>;
+  onStartRename: (pageId: string, title: string) => void;
+  onDeletePage: (pageId: string) => void;
+}) => {
+  const hasChildren = node.children.length > 0;
+  const ChevronIcon = isExpanded ? ChevronDown : ChevronRight;
+  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
+    id: `document-page-${node.page.id}`,
+    data: {
+      type: 'document-page',
+      pageId: node.page.id,
+    },
+  });
+  const { setNodeRef: setBeforeNodeRef, isOver: isBeforeOver } = useDroppable({
+    id: `document-page-drop-before-${node.page.id}`,
+    data: {
+      type: 'document-page-drop',
+      zone: 'before' as DocumentDropZone,
+      targetParentPageId: node.page.parent_page_id,
+      targetIndex: siblingIndex,
+    },
+  });
+  const { setNodeRef: setInsideNodeRef, isOver: isInsideOver } = useDroppable({
+    id: `document-page-drop-inside-${node.page.id}`,
+    data: {
+      type: 'document-page-drop',
+      zone: 'inside' as DocumentDropZone,
+      targetParentPageId: node.page.id,
+      targetIndex: childCount,
+    },
+  });
+  const { setNodeRef: setAfterNodeRef, isOver: isAfterOver } = useDroppable({
+    id: `document-page-drop-after-${node.page.id}`,
+    data: {
+      type: 'document-page-drop',
+      zone: 'after' as DocumentDropZone,
+      targetParentPageId: node.page.parent_page_id,
+      targetIndex: siblingIndex + 1,
+    },
+  });
+
+  return (
+    <div
+      ref={setDraggableNodeRef}
+      className="group/tree-node relative space-y-1"
+      style={{
+        transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+        opacity: isDragging ? 0.7 : 1,
+      }}
+    >
+      <div
+        ref={setBeforeNodeRef}
+        className="absolute left-2 right-2 top-0 z-[1] h-[12px]"
+      />
+      {isBeforeOver ? (
+        <div
+          className="pointer-events-none absolute left-2 right-2 top-0 z-[2] h-px"
+          style={{ background: 'var(--accent-color)' }}
+        />
+      ) : null}
+
+      <div
+        className="relative flex h-10 items-center rounded-full pr-1 transition-colors duration-200"
+        style={{
+          minHeight: `${DOCUMENT_TREE_ROW_HEIGHT}px`,
+          background: isInsideOver ? 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)' : undefined,
+        }}
+        {...listeners}
+        {...attributes}
+      >
+        <div
+          ref={setInsideNodeRef}
+          className="absolute inset-x-2 top-[12px] bottom-[12px] z-[1] rounded-full"
+        />
+
+        <div
+          className="relative z-[3] flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full px-3 pr-10 transition-colors duration-200"
+          style={isActive ? { background: 'var(--accent-color-transparent)' } : undefined}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (hasChildren) {
+                onToggleExpanded(node.page.id);
+              }
+            }}
+            className="relative flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-sm"
+            aria-label={hasChildren ? (isExpanded ? `Collapse ${node.page.title}` : `Expand ${node.page.title}`) : `No children for ${node.page.title}`}
+            aria-expanded={hasChildren ? isExpanded : undefined}
+            disabled={!hasChildren}
+          >
+            <FileText
+              size={16}
+              className={`absolute transition-all duration-150 ${hasChildren ? 'opacity-100 group-hover/tree-node:opacity-0' : 'opacity-100'} ${isActive ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] group-hover/tree-node:text-[var(--text-primary)]'}`}
+            />
+            {hasChildren ? (
+              <ChevronIcon
+                size={14}
+                strokeWidth={2.2}
+                className="absolute opacity-0 transition-all duration-150 group-hover/tree-node:opacity-100"
+                style={{
+                  color: isActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+                }}
+              />
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onActivatePage(node.page.id)}
+            className="flex h-10 min-w-0 flex-1 items-center gap-2.5 pl-0 text-left transition-colors duration-200"
+            title={node.page.title || 'Untitled'}
+          >
+            {editingPageId === node.page.id ? (
+              <input
+                autoFocus
+                value={editPageValue}
+                onChange={(event) => onEditPageValueChange(event.target.value)}
+                onBlur={() => onSavePageRename(node.page.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') onSavePageRename(node.page.id);
+                  if (event.key === 'Escape') {
+                    onCancelPageRename();
+                  }
+                }}
+                onClick={(event) => event.stopPropagation()}
+                className="w-full bg-transparent border-b px-1 text-[13px] font-medium text-[var(--text-primary)] outline-none"
+                style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
+              />
+            ) : (
+              <span
+                title={node.page.title || 'Untitled'}
+                className={`block min-w-0 truncate text-[13px] transition-colors duration-200 ${isActive ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] group-hover/tree-node:text-[var(--text-primary)]'}`}
+              >
+                {node.page.title || 'Untitled'}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div className="absolute right-2 top-1/2 z-[3] flex -translate-y-1/2 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={(event) => onTogglePageMenu(event, node.page.id)}
+            className={`rounded-[6px] p-1 text-[var(--text-secondary)] transition-all duration-200 hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] ${isPageMenuOpen ? 'opacity-100 bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'opacity-0 group-hover/tree-node:opacity-100'}`}
+            aria-label={`Open ${node.page.title} menu`}
+          >
+            <MoreHorizontal size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => void onCreateChildDocument(node.page.id)}
+            className={`rounded-[6px] p-1 text-[var(--text-secondary)] opacity-0 transition-all duration-200 group-hover/tree-node:opacity-100 hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] ${isCreatingChild ? 'opacity-100' : ''}`}
+            aria-label={`Create subdocument inside ${node.page.title}`}
+            title="New subdocument"
+            disabled={isCreatingChild}
+          >
+            <Plus size={16} strokeWidth={2.2} />
+          </button>
+        </div>
+        {isPageMenuOpen ? (
+          <div
+            className="absolute right-2 top-8 z-[70] w-36 overflow-hidden rounded-xl border p-1 shadow-xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+            style={{
+              background: 'var(--surface-3)',
+              borderColor: 'var(--surface-border)',
+            }}
+          >
+            <MenuAction
+              icon={<Pencil size={13} />}
+              label="Rename"
+              onClick={() => onStartRename(node.page.id, node.page.title)}
+            />
+            <div className="my-1 h-px" style={{ background: 'var(--surface-border)' }} />
+            <MenuAction
+              icon={<Trash2 size={13} />}
+              label="Delete"
+              isDanger
+              onClick={() => onDeletePage(node.page.id)}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div
+        ref={setAfterNodeRef}
+        className="absolute bottom-0 left-2 right-2 z-[1] h-[12px]"
+      />
+      {isAfterOver ? (
+        <div
+          className="pointer-events-none absolute bottom-0 left-2 right-2 z-[2] h-px"
+          style={{ background: 'var(--accent-color)' }}
+        />
+      ) : null}
+    </div>
+  );
+};
+
+const DocumentTreeRootDropZone = ({
+  id,
+  targetIndex,
+}: {
+  id: string;
+  targetIndex: number;
+}) => {
+  const { setNodeRef, isOver } = useDroppable({
+    id,
+    data: {
+      type: 'document-page-drop',
+      zone: 'after' as DocumentDropZone,
+      targetParentPageId: null,
+      targetIndex,
+    },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className="relative h-3"
+    >
+      {isOver ? (
+        <div
+          className="absolute inset-x-2 top-1/2 h-px -translate-y-1/2"
+          style={{ background: 'var(--accent-color)' }}
+        />
+      ) : null}
+    </div>
+  );
+};
 
 const MenuAction = ({
   icon,
