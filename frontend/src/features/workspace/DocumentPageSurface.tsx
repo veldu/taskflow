@@ -236,7 +236,7 @@ export const DocumentPageSurface: React.FC<DocumentPageSurfaceProps> = ({
             }
           }}
           placeholder="Untitled"
-          className="mb-8 w-full bg-transparent text-[44px] font-black tracking-[-0.06em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]/45 md:text-[62px]"
+          className="mb-8 w-full bg-transparent text-[44px] font-black tracking-[-0.06em] text-[var(--document-text-primary)] outline-none placeholder:text-[var(--document-text-secondary)] md:text-[62px]"
         />
 
         <DocumentEditor

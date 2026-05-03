@@ -19,6 +19,14 @@
   /* Dark gray by default (light theme) */
   --text-secondary: rgba(31, 41, 55, 0.6);
   /* Dark gray with opacity */
+  --document-text-primary: #1f2937;
+  --document-text-secondary: rgba(31, 41, 55, 0.6);
+  --document-code-inline-bg: rgba(17, 24, 39, 0.06);
+  --document-code-block-bg: rgba(17, 24, 39, 0.08);
+  --document-code-border: rgba(17, 24, 39, 0.12);
+  --document-code-elevated-bg: rgba(255, 255, 255, 0.26);
+  --document-code-elevated-highlight: rgba(255, 255, 255, 0.32);
+  --document-code-elevated-shadow: 0 18px 40px -28px rgba(17, 24, 39, 0.22);
   --border-opacity: 0.2;
   /* Border opacity for light theme */
 
@@ -105,6 +113,14 @@ body {
       rgba(99, 120, 255, 0.02) 58%,
       transparent 74%
     );
+    --document-text-primary: #ffffff;
+    --document-text-secondary: rgba(255, 255, 255, 0.72);
+    --document-code-inline-bg: rgba(255, 255, 255, 0.08);
+    --document-code-block-bg: rgba(255, 255, 255, 0.1);
+    --document-code-border: rgba(255, 255, 255, 0.14);
+    --document-code-elevated-bg: rgba(255, 255, 255, 0.08);
+    --document-code-elevated-highlight: rgba(255, 255, 255, 0.12);
+    --document-code-elevated-shadow: 0 22px 48px -30px rgba(0, 0, 0, 0.42);
   }
 }
 

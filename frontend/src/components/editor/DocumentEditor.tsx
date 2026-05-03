@@ -211,7 +211,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
     content: normalizeDocumentContent(value),
     editorProps: {
       attributes: {
-        class: 'document-editor-prosemirror custom-scrollbar h-full w-full max-w-none text-[16px] leading-[1.8] text-[var(--text-primary)] focus:outline-none',
+        class: 'document-editor-prosemirror custom-scrollbar h-full w-full max-w-none text-[16px] leading-[1.8] text-[var(--document-text-primary)] focus:outline-none',
       },
       handleKeyDown: (view, event) => {
         if (slashState.isOpen) {
@@ -458,7 +458,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         .document-editor-prosemirror p.is-editor-empty:first-child::before {
           content: attr(data-placeholder);
           float: left;
-          color: var(--text-secondary);
+          color: var(--document-text-secondary);
           pointer-events: none;
           height: 0;
           opacity: 0.72;
@@ -483,7 +483,7 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
           line-height: 1.3;
           letter-spacing: -0.02em;
           font-weight: 760;
-          color: var(--text-secondary);
+          color: var(--document-text-secondary);
         }
         .document-editor-prosemirror p,
         .document-editor-prosemirror ul,
@@ -513,23 +513,24 @@ export const DocumentEditor: React.FC<DocumentEditorProps> = ({
         .document-editor-prosemirror blockquote {
           border-left: 3px solid rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.55);
           padding: 0.15rem 0 0.15rem 1rem;
-          color: var(--text-secondary);
+          color: var(--document-text-secondary);
           font-style: italic;
         }
         .document-editor-prosemirror code {
           border-radius: 8px;
-          border: 1px solid var(--surface-border);
-          background: var(--surface-2);
+          border: 1px solid var(--document-code-border);
+          background: var(--document-code-inline-bg);
           padding: 0.14em 0.42em;
           font-size: 0.88em;
+          color: var(--document-text-primary);
           font-family: 'JetBrains Mono', 'Fira Code', monospace;
         }
         .document-editor-prosemirror pre {
           overflow-x: auto;
           border-radius: 8px;
-          border: 1px solid var(--surface-border);
-          background: var(--surface-1);
-          color: var(--text-primary);
+          border: 1px solid var(--document-code-border);
+          background: var(--document-code-block-bg);
+          color: var(--document-text-primary);
           padding: 1rem;
           line-height: 1.5;
           white-space: pre;

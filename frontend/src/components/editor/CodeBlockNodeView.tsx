@@ -99,11 +99,14 @@ export const CodeBlockNodeView = ({ node, updateAttributes, extension }: NodeVie
       </div>
 
       <pre
-        className="min-h-[100px] overflow-x-auto rounded-xl border p-4 pt-14 font-mono text-sm shadow-inner"
+        className="min-h-[100px] overflow-x-auto rounded-[1.35rem] border p-4 pt-14 font-mono text-sm"
         style={{
-          borderColor: 'var(--surface-border)',
-          background: 'var(--surface-1)',
-          color: 'var(--text-primary)',
+          borderColor: 'var(--document-code-border)',
+          background: `linear-gradient(180deg, var(--document-code-elevated-highlight) 0%, var(--document-code-elevated-bg) 100%)`,
+          color: 'var(--document-text-primary)',
+          boxShadow: 'var(--document-code-elevated-shadow)',
+          backdropFilter: 'blur(22px) saturate(1.08)',
+          WebkitBackdropFilter: 'blur(22px) saturate(1.08)',
         }}
       >
         <NodeViewContent as="div" className="font-mono whitespace-pre" />
