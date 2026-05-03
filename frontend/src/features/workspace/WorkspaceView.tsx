@@ -1,6 +1,5 @@
 // Ruta: /frontend/src/features/workspace/WorkspaceView.tsx
-
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { MinimizedWidgetRail } from "./MinimizedWidgetRail";
 import { WorkspaceCanvas } from "./WorkspaceCanvas";
@@ -33,6 +32,12 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
   onRenamePage,
   onDeletePageRequest,
 }) => {
+  const [documentOutlineNavigationRequest, setDocumentOutlineNavigationRequest] = useState<{
+    pageId: string;
+    headingIndex: number;
+    requestId: number;
+  } | null>(null);
+  const [activeDocumentOutlineId, setActiveDocumentOutlineId] = useState<string | null>(null);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaces = useWorkspaceStore((state) => state.workspaces);
   const activePageIdByWorkspace = useWorkspaceUIStore((state) => state.activePageIdByWorkspace);
@@ -85,13 +90,25 @@ const WorkspaceViewComponent: React.FC<WorkspaceViewProps> = ({
     <div className="relative h-full w-full">
       {activePage?.kind === 'document' ? (
         <>
-          <DocumentPageSurface page={activePage} />
+          <DocumentPageSurface
+            page={activePage}
+            outlineNavigationRequest={documentOutlineNavigationRequest}
+            onActiveOutlineChange={setActiveDocumentOutlineId}
+          />
           <AnimatePresence>
             {isDocumentInspectorOpen ? (
               <DocumentPageInspector
                 workspaceId={activeWorkspaceId}
                 page={activePage}
                 pages={orderedPages}
+                activeOutlineId={activeDocumentOutlineId}
+                onOutlineNavigate={(headingIndex) => {
+                  setDocumentOutlineNavigationRequest({
+                    pageId: activePage.id,
+                    headingIndex,
+                    requestId: Date.now() + Math.random(),
+                  });
+                }}
                 onRenamePage={onRenamePage}
                 onDeletePageRequest={onDeletePageRequest}
               />

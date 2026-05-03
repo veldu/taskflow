@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
+import { usePageDocumentStore } from '../../store/usePageDocumentStore';
 import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
+import { extractDocumentOutline, normalizeDocumentContent } from '../../lib/document';
 import {
   buildWorkspacePageTree,
   getWorkspacePageAncestorIds,
@@ -16,6 +18,8 @@ interface DocumentPageInspectorProps {
   workspaceId: string;
   page: WorkspacePage;
   pages: WorkspacePage[];
+  activeOutlineId?: string | null;
+  onOutlineNavigate?: (headingIndex: number) => void;
   onRenamePage?: (workspaceId: string, pageId: string, title: string) => void;
   onDeletePageRequest?: (workspaceId: string, pageId: string) => void;
 }
@@ -28,10 +32,13 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   workspaceId,
   page,
   pages,
+  activeOutlineId: activeOutlineIdProp = null,
+  onOutlineNavigate,
   onRenamePage,
   onDeletePageRequest,
 }) => {
   const createPage = useWorkspaceStore((state) => state.createPage);
+  const draft = usePageDocumentStore((state) => state.draftsByPageId[page.id]);
   const setActivePage = useWorkspaceUIStore((state) => state.setActivePage);
   const [expandedPageIds, setExpandedPageIds] = useState<Record<string, boolean>>({});
   const [creatingParentPageId, setCreatingParentPageId] = useState<string | null>(null);
@@ -43,7 +50,15 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
   const [editPageValue, setEditPageValue] = useState('');
   const [inspectorWidth, setInspectorWidth] = useState(288);
   const [resizeState, setResizeState] = useState<{ pointerId: number; startX: number; startWidth: number } | null>(null);
+  const [isDocumentsSectionExpanded, setIsDocumentsSectionExpanded] = useState(true);
+  const [isOutlineSectionExpanded, setIsOutlineSectionExpanded] = useState(true);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const documentValue = useMemo(
+    () => normalizeDocumentContent(draft?.content ?? page.document_state?.content ?? null),
+    [draft?.content, page.document_state?.content],
+  );
+  const outline = useMemo(() => extractDocumentOutline(documentValue), [documentValue]);
+  const hasOutline = outline.length > 0;
 
   const documentPages = useMemo(
     () => pages.filter((candidate) => !candidate.archived_at && candidate.kind === 'document'),
@@ -54,6 +69,13 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
     [documentPages, page.id],
   );
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const filteredOutline = useMemo(() => {
+    if (!normalizedSearchQuery) {
+      return outline;
+    }
+
+    return outline.filter((item) => item.text.toLowerCase().includes(normalizedSearchQuery));
+  }, [normalizedSearchQuery, outline]);
   const currentPath = useMemo(() => {
     const pagesById = new Map(documentPages.map((candidate) => [candidate.id, candidate]));
     return [...ancestorIds, page.id]
@@ -127,6 +149,10 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
       window.clearTimeout(timeoutId);
     };
   }, [isSearchOpen]);
+
+  useEffect(() => {
+    setIsOutlineSectionExpanded(hasOutline);
+  }, [hasOutline, page.id]);
 
   useEffect(() => {
     const handleGlobalClick = () => {
@@ -236,6 +262,8 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
       startWidth: inspectorWidth,
     });
   };
+
+  const activeOutlineId = activeOutlineIdProp ?? outline[0]?.id ?? null;
 
   const renderTreeNode = (node: WorkspacePageTreeNode, depth: number): React.ReactNode => {
     const hasChildren = node.children.length > 0;
@@ -549,26 +577,111 @@ export const DocumentPageInspector: React.FC<DocumentPageInspectorProps> = ({
         </div>
       </div>
 
-      <div className="group/documents mb-2 flex items-center justify-between px-6">
-        <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-[0.14em]">
-          Documents
-        </p>
-      </div>
-
       <div className="custom-scrollbar flex-1 overflow-y-auto px-3 pb-4">
-        {documentTree.length > 0 ? (
-          <div className="space-y-1">
-            {documentTree.map((node) => renderTreeNode(node, 0))}
-          </div>
-        ) : (
-          <div className="px-2 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
-            No matching documents.
-          </div>
-        )}
+        <div className="space-y-3">
+          <InspectorSection
+            title="Documents"
+            isExpanded={isDocumentsSectionExpanded}
+            onToggle={() => setIsDocumentsSectionExpanded((current) => !current)}
+          >
+            {documentTree.length > 0 ? (
+              <div className="space-y-1">
+                {documentTree.map((node) => renderTreeNode(node, 0))}
+              </div>
+            ) : (
+              <div className="px-2 py-3 text-[13px] font-medium text-[var(--text-secondary)]">
+                No matching documents.
+              </div>
+            )}
+          </InspectorSection>
+
+          <InspectorSection
+            title={normalizedSearchQuery ? 'On this document' : 'Outline'}
+            isExpanded={isOutlineSectionExpanded}
+            onToggle={() => setIsOutlineSectionExpanded((current) => !current)}
+          >
+            {filteredOutline.length > 0 ? (
+              <div className="space-y-1 px-1">
+                {filteredOutline.map((item) => {
+                  const headingIndex = outline.findIndex((candidate) => candidate.id === item.id);
+
+                  if (headingIndex < 0) {
+                    return null;
+                  }
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onOutlineNavigate?.(headingIndex)}
+                      className="flex h-9 w-full items-center rounded-full px-3 text-left transition-colors duration-200 hover:bg-[var(--bg-surface-hover)]"
+                      style={{
+                        ...(item.level > 1 ? { paddingLeft: `${12 + (item.level - 1) * 14}px` } : {}),
+                      }}
+                      title={item.text}
+                    >
+                      <span
+                        className={`block min-w-0 truncate text-[12px] transition-colors duration-200 ${activeOutlineId === item.id ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}
+                      >
+                        {item.text}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)]/85">
+                {normalizedSearchQuery
+                  ? 'No matching sections in this page.'
+                  : 'Add headings to generate an outline.'}
+              </div>
+            )}
+          </InspectorSection>
+        </div>
       </div>
     </motion.aside>
   );
 };
+
+const InspectorSection = ({
+  title,
+  isExpanded,
+  onToggle,
+  children,
+}: {
+  title: string;
+  isExpanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) => (
+  <section className="group/inspector-section space-y-2">
+    <button
+      type="button"
+      onClick={onToggle}
+      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left"
+      aria-expanded={isExpanded}
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+        {title}
+      </p>
+      <span className="flex h-4 w-4 items-center justify-center">
+        {isExpanded ? (
+          <ChevronDown
+            size={14}
+            className="opacity-0 transition-opacity duration-150 group-hover/inspector-section:opacity-100 text-[var(--text-secondary)]"
+          />
+        ) : (
+          <ChevronRight
+            size={14}
+            className="opacity-0 transition-opacity duration-150 group-hover/inspector-section:opacity-100 text-[var(--text-secondary)]"
+          />
+        )}
+      </span>
+    </button>
+
+    {isExpanded ? children : null}
+  </section>
+);
 
 const MenuAction = ({
   icon,
