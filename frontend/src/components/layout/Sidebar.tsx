@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight, Circle, FileText, House, LayoutPanelTop, MoreHorizontal, Pencil, Pin, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import type { Workspace } from '../../types/workspace';
+import type { WorkspacePage } from '../../types/page';
 import { getWorkspaceSidebarPages } from '../../store/workspaceStoreUtils';
 
 interface SidebarProps {
@@ -19,6 +21,7 @@ interface SidebarProps {
   onRenameWorkspace?: (id: string, newName: string) => void;
   onDeleteRequest?: (id: string) => void;
   onRenamePage?: (workspaceId: string, pageId: string, newName: string) => void;
+  onReorderPagesWithinWorkspace?: (workspaceId: string, pageId: string, targetIndex: number) => void;
   onDeletePageRequest?: (workspaceId: string, pageId: string) => void;
 }
 
@@ -37,6 +40,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRenameWorkspace,
   onDeleteRequest,
   onRenamePage,
+  onReorderPagesWithinWorkspace,
   onDeletePageRequest,
 }) => {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
@@ -56,6 +60,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const normalizedSearchQuery = searchQuery.trim().toLowerCase();
   const hasActiveSearch = normalizedSearchQuery.length > 0;
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+  );
 
   const filteredWorkspaces = useMemo(() => {
     if (!hasActiveSearch) {
@@ -301,6 +310,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           const shouldForceExpanded = hasActiveSearch && visiblePages.length > 0;
           const shouldShowPages = (isExpanded || shouldForceExpanded) && visiblePages.length > 0;
           const ChevronIcon = isExpanded || shouldForceExpanded ? ChevronDown : ChevronRight;
+          const handlePageDragEnd = ({ active, over }: DragEndEvent) => {
+            if (!over) {
+              return;
+            }
+
+            const activeData = active.data.current;
+            const overData = over.data.current;
+            if (
+              activeData?.type !== 'workspace-page'
+              || overData?.type !== 'workspace-page-drop'
+              || activeData.workspaceId !== ws.id
+              || overData.workspaceId !== ws.id
+            ) {
+              return;
+            }
+
+            const draggedPageId = String(activeData.pageId);
+            const targetIndex = Number(overData.index ?? -1);
+            if (targetIndex < 0) {
+              return;
+            }
+
+            onReorderPagesWithinWorkspace?.(ws.id, draggedPageId, targetIndex);
+          };
 
           return (
             <div key={ws.id} className="space-y-1">
@@ -457,97 +490,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
 
               {shouldShowPages ? (
-                <div className="ml-5 space-y-1">
-                  {visiblePages.map((page) => {
+                <DndContext sensors={sensors} onDragEnd={handlePageDragEnd}>
+                  <div className="ml-5 space-y-1">
+                    {visiblePages.map((page, index) => {
                     const isActivePage = isActive && page.id === activePageId;
                     const isPageMenuOpen = pageMenuOpenId === page.id;
                     const PageIcon = page.kind === 'document' ? FileText : LayoutPanelTop;
 
                     return (
-                      <div key={page.id} className="relative group/page">
-                        <button
-                          type="button"
-                          onClick={() => onSelectPage?.(ws.id, page.id)}
-                          className="flex h-10 w-full items-center gap-2.5 rounded-full px-3 pr-10 text-left transition-colors duration-200"
-                          style={isActivePage ? { background: 'var(--accent-color-transparent)' } : undefined}
-                        >
-                          <div
-                            className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
-                            aria-hidden="true"
-                          >
-                            <PageIcon
-                              size={16}
-                              className={isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}
-                            />
-                          </div>
-                          {editingPageId === page.id && editingPageWorkspaceId === ws.id ? (
-                            <input
-                              autoFocus
-                              value={editPageValue}
-                              onChange={(e) => setEditPageValue(e.target.value)}
-                              onBlur={() => handleSavePageRename(ws.id, page.id)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSavePageRename(ws.id, page.id);
-                                if (e.key === 'Escape') {
-                                  setEditingPageId(null);
-                                  setEditingPageWorkspaceId(null);
-                                }
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-full bg-transparent border-b px-1 text-[13px] font-medium text-[var(--text-primary)] outline-none"
-                              style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
-                            />
-                          ) : (
-                            <span
-                              className={`block min-w-0 truncate text-[13px] transition-colors duration-200 ${isActivePage ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}`}
-                            >
-                              {page.title}
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleTogglePageMenu(e, page.id)}
-                          className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-[6px] transition-all duration-200 ${isPageMenuOpen ? 'opacity-100' : 'opacity-0 group-hover/page:opacity-100'} ${isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
-                          style={isPageMenuOpen ? { background: 'var(--bg-surface)', color: isActivePage ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
-                          aria-label={`Open ${page.title} menu`}
-                        >
-                          <MoreHorizontal size={16} />
-                        </button>
-                        {isPageMenuOpen && (
-                          <div
-                            className="absolute right-2 top-8 z-[70] w-36 backdrop-blur-xl border shadow-xl rounded-xl overflow-hidden p-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right"
-                            style={{
-                              background: 'var(--surface-3)',
-                              borderColor: 'var(--surface-border)',
-                            }}
-                          >
-                            <MenuAction
-                              icon={<Pencil size={13} />}
-                              label="Rename"
-                              onClick={() => {
-                                setEditingPageId(page.id);
-                                setEditingPageWorkspaceId(ws.id);
-                                setEditPageValue(page.title);
-                                setPageMenuOpenId(null);
-                              }}
-                            />
-                            <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
-                            <MenuAction
-                              icon={<Trash2 size={13} />}
-                              label="Delete"
-                              isDanger
-                              onClick={() => {
-                                onDeletePageRequest?.(ws.id, page.id);
-                                setPageMenuOpenId(null);
-                              }}
-                            />
-                          </div>
-                        )}
-                      </div>
+                      <SidebarPageRow
+                        key={page.id}
+                        workspaceId={ws.id}
+                        page={page}
+                        index={index}
+                        dragEnabled={!hasActiveSearch && Boolean(onReorderPagesWithinWorkspace)}
+                        isActivePage={isActivePage}
+                        isPageMenuOpen={isPageMenuOpen}
+                        editingPageId={editingPageId}
+                        editingPageWorkspaceId={editingPageWorkspaceId}
+                        editPageValue={editPageValue}
+                        onEditPageValueChange={setEditPageValue}
+                        onSavePageRename={handleSavePageRename}
+                        onCancelRename={() => {
+                          setEditingPageId(null);
+                          setEditingPageWorkspaceId(null);
+                        }}
+                        onSelectPage={onSelectPage}
+                        onTogglePageMenu={handleTogglePageMenu}
+                        onStartRename={() => {
+                          setEditingPageId(page.id);
+                          setEditingPageWorkspaceId(ws.id);
+                          setEditPageValue(page.title);
+                          setPageMenuOpenId(null);
+                        }}
+                        onDeletePage={() => {
+                          onDeletePageRequest?.(ws.id, page.id);
+                          setPageMenuOpenId(null);
+                        }}
+                        icon={PageIcon}
+                      />
                     );
-                  })}
-                </div>
+                    })}
+                  </div>
+                </DndContext>
               ) : null}
             </div>
           );
@@ -594,3 +579,154 @@ const MenuAction = ({
     {icon} <span>{label}</span>
   </button>
 );
+
+const SidebarPageRow = ({
+  workspaceId,
+  page,
+  index,
+  dragEnabled,
+  isActivePage,
+  isPageMenuOpen,
+  editingPageId,
+  editingPageWorkspaceId,
+  editPageValue,
+  onEditPageValueChange,
+  onSavePageRename,
+  onCancelRename,
+  onSelectPage,
+  onTogglePageMenu,
+  onStartRename,
+  onDeletePage,
+  icon: PageIcon,
+}: {
+  workspaceId: string;
+  page: WorkspacePage;
+  index: number;
+  dragEnabled: boolean;
+  isActivePage: boolean;
+  isPageMenuOpen: boolean;
+  editingPageId: string | null;
+  editingPageWorkspaceId: string | null;
+  editPageValue: string;
+  onEditPageValueChange: (value: string) => void;
+  onSavePageRename: (workspaceId: string, pageId: string) => void;
+  onCancelRename: () => void;
+  onSelectPage?: (workspaceId: string, pageId: string) => void;
+  onTogglePageMenu: (event: React.MouseEvent, pageId: string) => void;
+  onStartRename: () => void;
+  onDeletePage: () => void;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}) => {
+  const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
+    id: `sidebar-page-${workspaceId}-${page.id}`,
+    data: {
+      type: 'workspace-page',
+      workspaceId,
+      pageId: page.id,
+      index,
+    },
+  });
+  const { setNodeRef: setDropNodeRef, isOver } = useDroppable({
+    id: `sidebar-page-drop-${workspaceId}-${page.id}`,
+    data: {
+      type: 'workspace-page-drop',
+      workspaceId,
+      pageId: page.id,
+      index,
+    },
+  });
+
+  return (
+    <div
+      ref={setDropNodeRef}
+      className="relative group/page"
+    >
+      {isOver ? (
+        <div
+          className="pointer-events-none absolute left-2 right-2 top-0 z-[2] h-px"
+          style={{ background: 'var(--accent-color)' }}
+        />
+      ) : null}
+      <div
+        ref={setDraggableNodeRef}
+        style={{
+          transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+          opacity: isDragging ? 0.72 : 1,
+        }}
+        {...(dragEnabled ? listeners : {})}
+        {...(dragEnabled ? attributes : {})}
+      >
+        <button
+          type="button"
+          onClick={() => onSelectPage?.(workspaceId, page.id)}
+          className="flex h-10 w-full items-center gap-2.5 rounded-full px-3 pr-10 text-left transition-colors duration-200"
+          style={isActivePage ? { background: 'var(--accent-color-transparent)' } : undefined}
+        >
+          <div
+            className="flex h-4 w-4 flex-shrink-0 items-center justify-center"
+            aria-hidden="true"
+          >
+            <PageIcon
+              size={16}
+              className={isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}
+            />
+          </div>
+          {editingPageId === page.id && editingPageWorkspaceId === workspaceId ? (
+            <input
+              autoFocus
+              value={editPageValue}
+              onChange={(e) => onEditPageValueChange(e.target.value)}
+              onBlur={() => onSavePageRename(workspaceId, page.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') onSavePageRename(workspaceId, page.id);
+                if (e.key === 'Escape') {
+                  onCancelRename();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-transparent border-b px-1 text-[13px] font-medium text-[var(--text-primary)] outline-none"
+              style={{ borderBottomColor: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.46)' }}
+            />
+          ) : (
+            <span
+              className={`block min-w-0 truncate text-[13px] transition-colors duration-200 ${isActivePage ? 'font-semibold text-[var(--accent-color)]' : 'font-medium text-[var(--text-secondary)] group-hover/page:text-[var(--text-primary)]'}`}
+            >
+              {page.title}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={(e) => onTogglePageMenu(e, page.id)}
+          className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-[6px] transition-all duration-200 ${isPageMenuOpen ? 'opacity-100' : 'opacity-0 group-hover/page:opacity-100'} ${isActivePage ? 'text-[var(--accent-color)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'}`}
+          style={isPageMenuOpen ? { background: 'var(--bg-surface)', color: isActivePage ? 'var(--accent-color)' : 'var(--text-primary)' } : undefined}
+          aria-label={`Open ${page.title} menu`}
+        >
+          <MoreHorizontal size={16} />
+        </button>
+        {isPageMenuOpen ? (
+          <div
+            className="absolute right-2 top-8 z-[70] w-36 overflow-hidden rounded-xl border p-1 shadow-xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100 origin-top-right"
+            style={{
+              background: 'var(--surface-3)',
+              borderColor: 'var(--surface-border)',
+            }}
+          >
+            <MenuAction
+              icon={<Pencil size={13} />}
+              label="Rename"
+              onClick={onStartRename}
+            />
+            <div className="h-px my-1" style={{ background: 'var(--surface-border)' }} />
+            <MenuAction
+              icon={<Trash2 size={13} />}
+              label="Delete"
+              isDanger
+              onClick={onDeletePage}
+            />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+};

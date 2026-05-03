@@ -92,6 +92,7 @@ export const MainLayout = () => {
   const createWorkspace = useWorkspaceStore((state) => state.createWorkspace);
   const createPage = useWorkspaceStore((state) => state.createPage);
   const renamePage = useWorkspaceStore((state) => state.renamePage);
+  const reorderPagesWithinSameParent = useWorkspaceStore((state) => state.reorderPagesWithinSameParent);
   const deletePage = useWorkspaceStore((state) => state.deletePage);
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
   const togglePin = useWorkspaceStore((state) => state.togglePin);
@@ -478,6 +479,9 @@ export const MainLayout = () => {
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
                 onRenamePage={renamePage}
+                onReorderPagesWithinWorkspace={(workspaceId, pageId, targetIndex) => {
+                  void reorderPagesWithinSameParent(workspaceId, pageId, targetIndex);
+                }}
                 onDeletePageRequest={handleRequestDeletePage}
               />
             )}

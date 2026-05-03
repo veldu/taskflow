@@ -333,6 +333,55 @@ export const moveWorkspacePage = (
   return nextPages;
 };
 
+export const reorderWorkspacePagesWithinSameParent = (
+  pages: WorkspacePage[],
+  pageId: string,
+  targetIndex: number,
+): WorkspacePage[] => {
+  const sourcePage = pages.find((page) => page.id === pageId);
+  if (!sourcePage) {
+    return pages;
+  }
+
+  const siblingPages = pages
+    .filter((page) => !page.archived_at && page.parent_page_id === sourcePage.parent_page_id)
+    .slice()
+    .sort((left, right) => {
+      if (left.position !== right.position) {
+        return left.position - right.position;
+      }
+      return left.title.localeCompare(right.title);
+    });
+
+  const sourceIndex = siblingPages.findIndex((page) => page.id === pageId);
+  if (sourceIndex < 0) {
+    return pages;
+  }
+
+  const clampedTargetIndex = Math.max(0, Math.min(targetIndex, siblingPages.length - 1));
+  if (sourceIndex === clampedTargetIndex) {
+    return pages;
+  }
+
+  const reorderedSiblings = siblingPages.slice();
+  const [movingPage] = reorderedSiblings.splice(sourceIndex, 1);
+  reorderedSiblings.splice(clampedTargetIndex, 0, movingPage);
+
+  const nextPages = pages.map((page) => ({ ...page }));
+  const nextPagesById = new Map(nextPages.map((page) => [page.id, page]));
+  const siblingPositions = siblingPages.map((page) => page.position);
+
+  reorderedSiblings.forEach((page, index) => {
+    const nextPage = nextPagesById.get(page.id);
+    if (!nextPage) {
+      return;
+    }
+    nextPage.position = siblingPositions[index] ?? page.position;
+  });
+
+  return nextPages;
+};
+
 export const getInitialWorkspacePage = (workspace: Workspace | null | undefined): WorkspacePage | null => (
   getWorkspaceSidebarPages(workspace)[0] ?? getOrderedWorkspacePages(workspace)[0] ?? null
 );
