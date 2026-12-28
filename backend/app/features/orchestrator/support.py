@@ -234,6 +234,7 @@ def create_default_clock_config() -> Dict[str, Any]:
         "countdownDurationMs": 300000,
         "countdownTargetAt": None,
         "countdownRunning": False,
+        "countdownRemainingMs": None,
         "stopwatchElapsedMs": 0,
         "stopwatchStartedAt": None,
         "stopwatchRunning": False,
@@ -242,6 +243,7 @@ def create_default_clock_config() -> Dict[str, Any]:
         "pomodoroPhase": "focus",
         "pomodoroTargetAt": None,
         "pomodoroRunning": False,
+        "pomodoroRemainingMs": None,
         "pomodoroCompletedCycles": 0,
     }
 

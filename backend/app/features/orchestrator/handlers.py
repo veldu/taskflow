@@ -618,10 +618,12 @@ async def handle_clock_config(
         new_config["mode"] = tool.mode
         new_config["countdownRunning"] = False
         new_config["countdownTargetAt"] = None
+        new_config["countdownRemainingMs"] = None
         new_config["stopwatchRunning"] = False
         new_config["stopwatchStartedAt"] = None
         new_config["pomodoroRunning"] = False
         new_config["pomodoroTargetAt"] = None
+        new_config["pomodoroRemainingMs"] = None
         if tool.mode == "pomodoro":
             new_config["pomodoroPhase"] = "focus"
 
@@ -629,23 +631,38 @@ async def handle_clock_config(
         new_config["countdownDurationMs"] = tool.countdown_duration_minutes * 60 * 1000
         new_config["countdownRunning"] = False
         new_config["countdownTargetAt"] = None
+        new_config["countdownRemainingMs"] = None
 
     if tool.pomodoro_focus_minutes is not None:
         new_config["pomodoroFocusMinutes"] = tool.pomodoro_focus_minutes
         new_config["pomodoroRunning"] = False
         new_config["pomodoroTargetAt"] = None
+        new_config["pomodoroRemainingMs"] = None
         new_config["pomodoroPhase"] = "focus"
 
     if tool.pomodoro_break_minutes is not None:
         new_config["pomodoroBreakMinutes"] = tool.pomodoro_break_minutes
         new_config["pomodoroRunning"] = False
         new_config["pomodoroTargetAt"] = None
+        new_config["pomodoroRemainingMs"] = None
         new_config["pomodoroPhase"] = "focus"
 
     widget.config = new_config
     context.session.add(widget)
     await context.session.commit()
     return [{"operation": "UPDATE", "widget_id": str(widget.id), "patch": {"config": widget.config}}]
+
+
+def _clock_remaining_ms(config: Dict[str, Any], timer: str, duration_ms: int, now: datetime) -> int:
+    """Time left on a countdown or pomodoro; the configured duration is never modified."""
+    target_at = config.get(f"{timer}TargetAt")
+    if config.get(f"{timer}Running") and isinstance(target_at, str):
+        try:
+            return max(0, int((_parse_iso_datetime(target_at) - now).total_seconds() * 1000))
+        except SemanticValidationError:
+            return duration_ms
+    stored = config.get(f"{timer}RemainingMs")
+    return duration_ms if stored is None else max(0, int(stored))
 
 
 async def handle_clock_control(
@@ -659,30 +676,27 @@ async def handle_clock_control(
         "clock",
     )
     new_config = dict(widget.config)
-    now = utcnow()
+    now = utcnow()  # naive UTC: stored with "Z" so the renderer does not read it as local time
     mode = new_config.get("mode", "current_time")
 
     if mode == "current_time":
         raise SemanticValidationError("The current_time mode does not support start, pause or reset.")
 
     if mode == "countdown":
-        remaining_ms = int(new_config.get("countdownDurationMs", 0) or 0)
-        target_at = new_config.get("countdownTargetAt")
-        if new_config.get("countdownRunning") and isinstance(target_at, str):
-            try:
-                remaining_ms = max(0, int((_parse_iso_datetime(target_at) - now).total_seconds() * 1000))
-            except Exception:
-                remaining_ms = int(new_config.get("countdownDurationMs", 0) or 0)
+        duration_ms = int(new_config.get("countdownDurationMs", 0) or 0)
+        remaining_ms = _clock_remaining_ms(new_config, "countdown", duration_ms, now)
         if tool.action == "start":
             new_config["countdownRunning"] = True
-            new_config["countdownTargetAt"] = (now + timedelta(milliseconds=remaining_ms)).isoformat()
+            new_config["countdownTargetAt"] = (now + timedelta(milliseconds=remaining_ms or duration_ms)).isoformat() + "Z"
+            new_config["countdownRemainingMs"] = None
         elif tool.action == "pause":
             new_config["countdownRunning"] = False
             new_config["countdownTargetAt"] = None
-            new_config["countdownDurationMs"] = remaining_ms
+            new_config["countdownRemainingMs"] = remaining_ms
         else:
             new_config["countdownRunning"] = False
             new_config["countdownTargetAt"] = None
+            new_config["countdownRemainingMs"] = None
     elif mode == "stopwatch":
         started_at = _parse_iso_datetime(new_config.get("stopwatchStartedAt")) if new_config.get("stopwatchStartedAt") else None
         elapsed_ms = int(new_config.get("stopwatchElapsedMs", 0) or 0)
@@ -690,7 +704,7 @@ async def handle_clock_control(
             elapsed_ms += max(0, int((now - started_at).total_seconds() * 1000))
         if tool.action == "start":
             new_config["stopwatchRunning"] = True
-            new_config["stopwatchStartedAt"] = now.isoformat()
+            new_config["stopwatchStartedAt"] = now.isoformat() + "Z"
             new_config["stopwatchElapsedMs"] = elapsed_ms
         elif tool.action == "pause":
             new_config["stopwatchRunning"] = False
@@ -707,15 +721,20 @@ async def handle_clock_control(
             if phase == "focus"
             else new_config.get("pomodoroBreakMinutes", 5)
         )
+        duration_ms = duration_minutes * 60 * 1000
+        remaining_ms = _clock_remaining_ms(new_config, "pomodoro", duration_ms, now)
         if tool.action == "start":
             new_config["pomodoroRunning"] = True
-            new_config["pomodoroTargetAt"] = (now + timedelta(minutes=duration_minutes)).isoformat()
+            new_config["pomodoroTargetAt"] = (now + timedelta(milliseconds=remaining_ms or duration_ms)).isoformat() + "Z"
+            new_config["pomodoroRemainingMs"] = None
         elif tool.action == "pause":
             new_config["pomodoroRunning"] = False
             new_config["pomodoroTargetAt"] = None
+            new_config["pomodoroRemainingMs"] = remaining_ms
         else:
             new_config["pomodoroRunning"] = False
             new_config["pomodoroTargetAt"] = None
+            new_config["pomodoroRemainingMs"] = None
             new_config["pomodoroPhase"] = "focus"
             new_config["pomodoroCompletedCycles"] = 0
 

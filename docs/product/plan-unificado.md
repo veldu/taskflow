@@ -76,7 +76,7 @@ La diferencia con Notion: tareas, tiempo y planificación ya vienen hechos y con
 | Entrega | Contenido | Tamaño |
 |---|---|---|
 | **0. Integrar pages** | Mezcla en rama nueva desde `develop`, migración, exportar/importar, página en widgets de IA, tests, guía del stash | Grande |
-| **1. Base común** | Fallos de Tracker, cuenta atrás y `Undo`; mismos gestos en todas las tareas | Mediano |
+| **1. Base común** | Fallo de `Undo` y avisos al acabar los temporizadores (Tracker y cuenta atrás, corregidos en v0.1.0); mismos gestos en todas las tareas | Mediano |
 | **2. IA que habla** | Fase 1 de IA y minimizados abajo a la izquierda | Mediano |
 | **3. Today** | Vista global en la sidebar | Mediano |
 | **4. IA que sabe y propone** | Fases 2 y 3 de IA; panel derecho con pestañas | Grande |

@@ -54,7 +54,6 @@ export const TaskDetailsModalHost: React.FC = () => {
   const updateTimeEntry = useCalendarStore((state) => state.updateTimeEntry);
   const deleteTimeEntry = useCalendarStore((state) => state.deleteTimeEntry);
   const activeTimeEntry = useCalendarStore((state) => activeWorkspaceId ? (state.activeTimeEntryByWorkspace[activeWorkspaceId] ?? null) : null);
-  const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
   const workspaceStoreTags = useTagStore((state) => activeWorkspaceId ? (state.tagsByWorkspace[activeWorkspaceId] ?? EMPTY_TAGS) : EMPTY_TAGS);
   const tagsLoaded = useTagStore((state) => activeWorkspaceId ? (state.tagsLoadedByWorkspace[activeWorkspaceId] ?? false) : false);
   const loadWorkspaceTags = useTagStore((state) => state.loadWorkspaceTags);
@@ -244,7 +243,6 @@ export const TaskDetailsModalHost: React.FC = () => {
   };
 
   const handleStartTimeTracking = async (taskId: string) => {
-    setTrackerActiveTaskId(taskId);
     await createTimeEntry(activeWorkspaceId, {
       taskId,
       started_at: new Date().toISOString(),

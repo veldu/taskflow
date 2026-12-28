@@ -71,6 +71,7 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
                   countdownDurationMs: preset.valueMs,
                   countdownRunning: false,
                   countdownTargetAt: null,
+                  countdownRemainingMs: null,
                 });
               }}
               className="rounded-xl border px-2 py-2 text-xs font-bold transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
@@ -99,11 +100,13 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
               countdownDurationMs: countdownDraftMinutes * 60 * 1000,
               countdownRunning: false,
               countdownTargetAt: null,
+              countdownRemainingMs: null,
             })}
             onKeyUp={() => updateConfig({
               countdownDurationMs: countdownDraftMinutes * 60 * 1000,
               countdownRunning: false,
               countdownTargetAt: null,
+              countdownRemainingMs: null,
             })}
             className="w-full accent-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.9)]"
           />
@@ -130,6 +133,7 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
               pomodoroFocusMinutes: Math.max(1, Number(event.target.value) || 1),
               pomodoroRunning: false,
               pomodoroTargetAt: null,
+              pomodoroRemainingMs: null,
               pomodoroPhase: 'focus',
             })}
             className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
@@ -146,6 +150,7 @@ export const ClockWidgetSettings: React.FC<ClockWidgetSettingsProps> = ({
               pomodoroBreakMinutes: Math.max(1, Number(event.target.value) || 1),
               pomodoroRunning: false,
               pomodoroTargetAt: null,
+              pomodoroRemainingMs: null,
               pomodoroPhase: 'focus',
             })}
             className="mt-2 w-full rounded-xl border border-[var(--surface-border)] bg-transparent px-3 py-2 text-sm font-semibold text-[var(--text-primary)] outline-none"
@@ -215,7 +220,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           ...clockConfig,
           countdownRunning: false,
           countdownTargetAt: null,
-          countdownDurationMs: 0,
+          countdownRemainingMs: 0,
         });
       }
     }
@@ -236,6 +241,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           pomodoroPhase: nextPhase,
           pomodoroCompletedCycles: completedCycles,
           pomodoroTargetAt: new Date(nowMs + nextDurationMs).toISOString(),
+          pomodoroRemainingMs: null,
           pomodoroRunning: true,
         });
       }
@@ -278,7 +284,15 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   const secondaryLabel = (() => {
     if (clockConfig.mode === 'countdown') {
-      return clockConfig.countdownRunning ? 'Running countdown' : 'Countdown ready';
+      if (clockConfig.countdownRunning) {
+        return 'Running countdown';
+      }
+
+      if (clockConfig.countdownRemainingMs === null) {
+        return 'Countdown ready';
+      }
+
+      return clockConfig.countdownRemainingMs === 0 ? 'Time is up' : 'Countdown paused';
     }
 
     if (clockConfig.mode === 'stopwatch') {
@@ -341,8 +355,8 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
                 countdownRunning: !clockConfig.countdownRunning,
                 countdownTargetAt: clockConfig.countdownRunning
                   ? null
-                  : new Date(nowMs + countdownRemainingMs).toISOString(),
-                countdownDurationMs: countdownRemainingMs,
+                  : new Date(nowMs + (countdownRemainingMs || clockConfig.countdownDurationMs)).toISOString(),
+                countdownRemainingMs: clockConfig.countdownRunning ? countdownRemainingMs : null,
               })}
               className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
               style={{ borderColor: 'var(--surface-border)' }}
@@ -355,6 +369,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
               onClick={() => updateConfig({
                 countdownRunning: false,
                 countdownTargetAt: null,
+                countdownRemainingMs: null,
               })}
               className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
               style={{ borderColor: 'var(--surface-border)' }}
@@ -422,6 +437,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
                     pomodoroTargetAt: nextRunning
                       ? new Date(nowMs + pomodoroRemainingMs).toISOString()
                       : null,
+                    pomodoroRemainingMs: nextRunning ? null : pomodoroRemainingMs,
                   });
                 }}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"
@@ -436,6 +452,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
                   pomodoroPhase: 'focus',
                   pomodoroRunning: false,
                   pomodoroTargetAt: null,
+                  pomodoroRemainingMs: null,
                   pomodoroCompletedCycles: 0,
                 })}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border text-[var(--text-primary)] transition hover:bg-[rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.18)]"

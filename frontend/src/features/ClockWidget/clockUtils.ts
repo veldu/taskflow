@@ -11,6 +11,9 @@ const normalizePositiveNumber = (value: unknown, fallback: number, minimum = 0):
   return Math.max(minimum, value);
 };
 
+const normalizeRemainingMs = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : null;
+
 const normalizeDateString = (value: unknown): string | null =>
   typeof value === 'string' && value ? value : null;
 
@@ -23,6 +26,7 @@ export const createDefaultClockConfig = (): ClockWidgetConfig => ({
   countdownDurationMs: 5 * 60 * 1000,
   countdownTargetAt: null,
   countdownRunning: false,
+  countdownRemainingMs: null,
   stopwatchElapsedMs: 0,
   stopwatchStartedAt: null,
   stopwatchRunning: false,
@@ -31,6 +35,7 @@ export const createDefaultClockConfig = (): ClockWidgetConfig => ({
   pomodoroPhase: 'focus',
   pomodoroTargetAt: null,
   pomodoroRunning: false,
+  pomodoroRemainingMs: null,
   pomodoroCompletedCycles: 0,
 });
 
@@ -40,15 +45,18 @@ export const normalizeClockConfig = (rawConfig: unknown): ClockWidgetConfig => {
   }
 
   const defaults = createDefaultClockConfig();
+  const countdownDurationMs = normalizePositiveNumber(rawConfig.countdownDurationMs, defaults.countdownDurationMs);
 
   return {
     version: 1,
     mode: rawConfig.mode === 'countdown' || rawConfig.mode === 'stopwatch' || rawConfig.mode === 'pomodoro'
       ? rawConfig.mode
       : 'current_time',
-    countdownDurationMs: normalizePositiveNumber(rawConfig.countdownDurationMs, defaults.countdownDurationMs, 1000),
+    // Earlier versions overwrote the duration with ~0 when a countdown finished.
+    countdownDurationMs: countdownDurationMs > 1000 ? countdownDurationMs : defaults.countdownDurationMs,
     countdownTargetAt: normalizeDateString(rawConfig.countdownTargetAt),
     countdownRunning: Boolean(rawConfig.countdownRunning),
+    countdownRemainingMs: normalizeRemainingMs(rawConfig.countdownRemainingMs),
     stopwatchElapsedMs: normalizePositiveNumber(rawConfig.stopwatchElapsedMs, 0, 0),
     stopwatchStartedAt: normalizeDateString(rawConfig.stopwatchStartedAt),
     stopwatchRunning: Boolean(rawConfig.stopwatchRunning),
@@ -57,6 +65,7 @@ export const normalizeClockConfig = (rawConfig: unknown): ClockWidgetConfig => {
     pomodoroPhase: normalizePomodoroPhase(rawConfig.pomodoroPhase),
     pomodoroTargetAt: normalizeDateString(rawConfig.pomodoroTargetAt),
     pomodoroRunning: Boolean(rawConfig.pomodoroRunning),
+    pomodoroRemainingMs: normalizeRemainingMs(rawConfig.pomodoroRemainingMs),
     pomodoroCompletedCycles: normalizePositiveNumber(rawConfig.pomodoroCompletedCycles, 0, 0),
   };
 };
@@ -110,7 +119,7 @@ export const formatDuration = (durationMs: number): string => {
 
 export const getCountdownRemainingMs = (config: ClockWidgetConfig, nowMs: number): number => {
   if (!config.countdownRunning || !config.countdownTargetAt) {
-    return config.countdownDurationMs;
+    return config.countdownRemainingMs ?? config.countdownDurationMs;
   }
 
   return Math.max(0, new Date(config.countdownTargetAt).getTime() - nowMs);
@@ -129,7 +138,7 @@ export const getPomodoroPhaseDurationMs = (config: ClockWidgetConfig, phase = co
 
 export const getPomodoroRemainingMs = (config: ClockWidgetConfig, nowMs: number): number => {
   if (!config.pomodoroRunning || !config.pomodoroTargetAt) {
-    return getPomodoroPhaseDurationMs(config);
+    return config.pomodoroRemainingMs ?? getPomodoroPhaseDurationMs(config);
   }
 
   return Math.max(0, new Date(config.pomodoroTargetAt).getTime() - nowMs);

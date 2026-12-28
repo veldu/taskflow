@@ -105,7 +105,6 @@ type WorkspaceUIStore = {
   taskCreationDraft: TaskCreationDraft | null;
   taskSearchQuery: string;
   taskFocusFilter: WorkspaceTaskFocusFilter | null;
-  trackerActiveTaskId: string | null;
   setFocusedWidgetId: (id: string | null) => void;
   setViewportTargetWidgetId: (id: string | null) => void;
   requestWorkspaceOverview: () => void;
@@ -135,7 +134,6 @@ type WorkspaceUIStore = {
   setTaskSearchQuery: (value: string) => void;
   setTaskFocusFilter: (filter: WorkspaceTaskFocusFilter | null) => void;
   clearTaskFocus: () => void;
-  setTrackerActiveTaskId: (taskId: string | null) => void;
 };
 
 export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
@@ -159,7 +157,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       taskCreationDraft: null,
       taskSearchQuery: '',
       taskFocusFilter: null,
-      trackerActiveTaskId: null,
       setFocusedWidgetId: (id) => set({ focusedWidgetId: id }),
       setViewportTargetWidgetId: (id) => set({ viewportTargetWidgetId: id }),
       requestWorkspaceOverview: () => set((state) => ({ viewportOverviewRequestId: state.viewportOverviewRequestId + 1 })),
@@ -284,9 +281,6 @@ export const useWorkspaceUIStore = create<WorkspaceUIStore>()(
       setTaskSearchQuery: (value) => set({ taskSearchQuery: value }),
       setTaskFocusFilter: (filter) => set({ taskFocusFilter: filter }),
       clearTaskFocus: () => set({ taskSearchQuery: '', taskFocusFilter: null }),
-      setTrackerActiveTaskId: (taskId) => set({
-        trackerActiveTaskId: taskId,
-      }),
     }),
     {
       name: 'taskflow-workspace-ui',

@@ -171,6 +171,8 @@ export interface ClockWidgetConfig {
   countdownDurationMs: number;
   countdownTargetAt: string | null;
   countdownRunning: boolean;
+  /** Time left while paused or finished; null means the full duration. */
+  countdownRemainingMs: number | null;
   stopwatchElapsedMs: number;
   stopwatchStartedAt: string | null;
   stopwatchRunning: boolean;
@@ -179,6 +181,8 @@ export interface ClockWidgetConfig {
   pomodoroPhase: PomodoroPhase;
   pomodoroTargetAt: string | null;
   pomodoroRunning: boolean;
+  /** Time left while paused; null means the full phase. */
+  pomodoroRemainingMs: number | null;
   pomodoroCompletedCycles: number;
 }
 

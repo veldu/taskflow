@@ -33,7 +33,7 @@ const parseBackendDateTime = (value: string): number => {
   return Date.parse(trimmedValue);
 };
 
-export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
+export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config, onConfigChange }) => {
   const normalizedConfig = useMemo(() => normalizeTrackerConfig(config), [config]);
   const activeWorkspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
   const workspaceTasks = useTaskStore((state) => (activeWorkspaceId ? (state.tasksByWorkspace[activeWorkspaceId] ?? EMPTY_TASKS) : EMPTY_TASKS));
@@ -42,8 +42,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
   const tasksLoaded = useTaskStore((state) => (activeWorkspaceId ? (state.tasksLoadedByWorkspace[activeWorkspaceId] ?? false) : false));
   const openTaskDetails = useWorkspaceUIStore((state) => state.openTaskDetails);
 
-  const trackerActiveTaskId = useWorkspaceUIStore((state) => state.trackerActiveTaskId);
-  const setTrackerActiveTaskId = useWorkspaceUIStore((state) => state.setTrackerActiveTaskId);
   const activeTimeEntry = useCalendarStore((state) => (activeWorkspaceId ? (state.activeTimeEntryByWorkspace[activeWorkspaceId] ?? null) : null));
   const ensureTrackerBootstrap = useCalendarStore((state) => state.ensureTrackerBootstrap);
   const createTimeEntry = useCalendarStore((state) => state.createTimeEntry);
@@ -63,27 +61,6 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
   }, [activeWorkspaceId, ensureTrackerBootstrap]);
 
   useEffect(() => {
-    if (!activeTimeEntry || trackerActiveTaskId === activeTimeEntry.task_id) {
-      return;
-    }
-
-    setTrackerActiveTaskId(activeTimeEntry.task_id);
-  }, [activeTimeEntry, setTrackerActiveTaskId, trackerActiveTaskId]);
-
-  useEffect(() => {
-    if (activeTimeEntry) {
-      return;
-    }
-
-    const configuredTaskId = normalizedConfig.selectedTaskId ?? null;
-    if (trackerActiveTaskId === configuredTaskId) {
-      return;
-    }
-
-    setTrackerActiveTaskId(configuredTaskId);
-  }, [activeTimeEntry, normalizedConfig.selectedTaskId, setTrackerActiveTaskId, trackerActiveTaskId]);
-
-  useEffect(() => {
     if (!activeTimeEntry) {
       return;
     }
@@ -95,7 +72,7 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
     return () => window.clearInterval(intervalId);
   }, [activeTimeEntry]);
 
-  const selectedTaskId = activeTimeEntry?.task_id ?? trackerActiveTaskId;
+  const selectedTaskId = activeTimeEntry?.task_id ?? normalizedConfig.selectedTaskId ?? null;
   const activeTask = useMemo(
     () => (selectedTaskId ? workspaceTasks.find((task) => task.id === selectedTaskId) ?? null : null),
     [selectedTaskId, workspaceTasks],
@@ -165,14 +142,20 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
     };
   }, [isTaskPickerOpen]);
 
+  const saveSelectedTask = (taskId: string | null) => {
+    if (taskId !== normalizedConfig.selectedTaskId) {
+      onConfigChange({ ...normalizedConfig, selectedTaskId: taskId });
+    }
+  };
+
   const handleTaskSelect = (task: TaskEntity) => {
-    setTrackerActiveTaskId(task.id);
+    saveSelectedTask(task.id);
     setTaskQuery('');
     setIsTaskPickerOpen(false);
   };
 
   const handleClearSelectedTask = () => {
-    setTrackerActiveTaskId(null);
+    saveSelectedTask(null);
     setTaskQuery('');
     setIsTaskPickerOpen(true);
   };
@@ -197,6 +180,8 @@ export const TrackerWidget: React.FC<TrackerWidgetProps> = ({ config }) => {
       return;
     }
 
+    // Keep the task selected even if its timer was started from the task details.
+    saveSelectedTask(activeTimeEntry.task_id);
     await updateTimeEntry(activeWorkspaceId, activeTimeEntry.id, {
       ended_at: new Date().toISOString(),
     });

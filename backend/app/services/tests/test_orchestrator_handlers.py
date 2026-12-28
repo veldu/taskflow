@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
+from app.core.clock import utcnow
 from app.db.models import Widget
 from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.handlers import (
@@ -9,6 +10,7 @@ from app.features.orchestrator.handlers import (
     execute_tool,
     serialize_kanban_task,
 )
+from app.features.orchestrator.support import create_default_clock_config
 from app.schemas.tools import (
     ConfigureChecklistTool,
     ConfigureClockTool,
@@ -1388,3 +1390,47 @@ async def test_execute_tool_handles_tracker_pause(monkeypatch: pytest.MonkeyPatc
             },
         }
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "duration_ms"),
+    [("countdown", 900000), ("pomodoro", 1500000)],
+)
+async def test_clock_pause_and_reset_keep_configured_duration(mode, duration_ms):
+    session = _FakeSession()
+    widget = Widget(
+        id="clock-1",
+        workspace_id="ws-1",
+        type="clock",
+        name="Clock",
+        config={
+            **create_default_clock_config(),
+            "mode": mode,
+            "countdownDurationMs": 900000,
+            f"{mode}Running": True,
+            f"{mode}TargetAt": (utcnow() + timedelta(minutes=2)).isoformat() + "Z",
+        },
+        layout={},
+    )
+    context = _build_context(session, widgets=[widget])
+
+    async def control(action):
+        tool = ControlClockTool(tool_name="ControlClockTool", widget_id="clock-1", action=action)
+        await execute_tool(tool, context)
+        return widget.config
+
+    paused = await control("pause")
+    assert 110_000 < paused[f"{mode}RemainingMs"] <= 120_000
+    assert paused["countdownDurationMs"] == 900000
+
+    resumed = await control("start")
+    assert resumed[f"{mode}TargetAt"].endswith("Z")
+    target = datetime.fromisoformat(resumed[f"{mode}TargetAt"].removesuffix("Z"))
+    assert 100 < (target - utcnow()).total_seconds() <= 120
+
+    reset = await control("reset")
+    assert reset[f"{mode}RemainingMs"] is None
+    restarted = await control("start")
+    target = datetime.fromisoformat(restarted[f"{mode}TargetAt"].removesuffix("Z"))
+    assert abs((target - utcnow()).total_seconds() * 1000 - duration_ms) < 5000

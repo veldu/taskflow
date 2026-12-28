@@ -6,7 +6,7 @@ Estado: borrador para decidir. Fecha: 28-12-2026.
 
 Hoy TaskFlow organiza bien un proyecto, pero no responde a "¿qué hago ahora?". La propuesta es:
 
-1. Arreglar dos fallos que dejan el Tracker y la cuenta atrás casi inservibles.
+1. Arreglar los fallos de los temporizadores (Tracker y cuenta atrás ya corregidos en v0.1.0).
 2. Hacer que una tarea se maneje igual en todos los widgets.
 3. Añadir **Today**, una vista con lo de hoy de todos los workspaces.
 4. Mejorar cada widget y reducir solapes, sin añadir widgets nuevos.
@@ -17,8 +17,8 @@ La IA queda fuera. Today le deja preparado el terreno para "planifícame el día
 
 | Fallo | Qué pasa | Arreglo |
 |---|---|---|
-| Tracker: no se puede elegir tarea | Al elegir una en el buscador, la selección se borra al instante y `Start` sigue desactivado. Solo funciona si inicias el tiempo desde el detalle de la tarea | Guardar la tarea elegida en la configuración del widget |
-| Cuenta atrás: se queda sin duración | Al llegar a cero pierde los minutos configurados y `Reset` no los recupera | Separar la duración configurada del tiempo restante |
+| Tracker: no se puede elegir tarea (**corregido en v0.1.0**) | Al elegir una en el buscador, la selección se borra al instante y `Start` sigue desactivado. Solo funciona si inicias el tiempo desde el detalle de la tarea | Guardar la tarea elegida en la configuración del widget |
+| Cuenta atrás: se queda sin duración (**corregido en v0.1.0**) | Al llegar a cero pierde los minutos configurados y `Reset` no los recupera | Separar la duración configurada del tiempo restante |
 | Temporizadores mudos | Cuenta atrás y pomodoro terminan sin sonido ni aviso | Notificación de macOS y sonido opcional |
 
 ## 2. Una tarea, los mismos gestos
