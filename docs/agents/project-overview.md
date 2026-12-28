@@ -34,7 +34,7 @@ Nota práctica de estructura backend:
 
 - La implementación nueva de dominios complejos se agrupa por feature en `backend/app/features/`.
 - Hoy `workspace_creation` y `orchestrator` ya viven ahí como vertical slices.
-- `app/services/` y `app/api/` todavía conservan algunos módulos finos o shims de compatibilidad, pero la fuente de verdad para esos slices está en `features/`.
+- `app/services/` contiene los servicios de dominio y `app/api/` los routers finos; el resto vive en `features/`.
 
 ## Scripts y arranque
 

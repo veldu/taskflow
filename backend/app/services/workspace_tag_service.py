@@ -1,14 +1,10 @@
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import Task, WorkspaceTag
 from app.services.service_errors import ServiceNotFoundError
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 async def list_workspace_tags(session: AsyncSession, workspace_id: str) -> list[WorkspaceTag]:
@@ -42,7 +38,7 @@ async def create_workspace_tag(
         raise ValueError(f"Ya existe un tag con el nombre '{label}' en este workspace.")
 
     import uuid
-    now = _utcnow()
+    now = utcnow()
     tag = WorkspaceTag(
         id=tag_id if tag_id else str(uuid.uuid4()),
         workspace_id=workspace_id,
@@ -71,7 +67,7 @@ async def delete_workspace_tag(session: AsyncSession, tag_id: str) -> None:
         updated_tags = [t for t in (task.tags or []) if str(t.get("label", "")).strip().lower() != label_lower]
         if len(updated_tags) != len(task.tags or []):
             task.tags = updated_tags
-            task.updated_at = _utcnow()
+            task.updated_at = utcnow()
             session.add(task)
 
     await session.delete(tag)

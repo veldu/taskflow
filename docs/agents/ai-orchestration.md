@@ -254,4 +254,4 @@ Pero no todos tienen el mismo nivel de soporte funcional. Antes de ampliar tools
 - Documento histórico de modelo:
   [`docs/backend/engine/models.md`](../backend/engine/models.md)
 
-Ese documento contiene contexto útil, pero puede no reflejar exactamente el modelo o tuning final en uso. Confirmar siempre con `mlx_engine.py`.
+Ese documento contiene contexto útil, pero puede no reflejar exactamente el modelo o tuning final en uso. Confirmar siempre con `app/llm/providers/mlx.py`.

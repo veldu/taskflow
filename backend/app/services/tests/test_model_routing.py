@@ -1,10 +1,14 @@
 import pytest
 
-from app.features import workspace_creation as workspace_creation_service
-from app.features.settings.schemas import AIExecutionMode
 from app.features.orchestrator.service import AIOrchestrator
+from app.features.settings.schemas import AIExecutionMode
+from app.features.workspace_creation import enrichment
 from app.llm import LLMModelRole, llm_service
-from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
+from app.llm.providers.mlx import (
+    MLXProvider,
+    get_create_model_name,
+    get_spotlight_model_name,
+)
 from app.llm.types import LLMGenerationOptions, LLMRequest, LLMResult, LLMStreamChunk
 
 
@@ -153,7 +157,7 @@ async def test_generate_strategy_result_uses_create_model_route(monkeypatch):
         fake_generate_with_fallback,
     )
 
-    result = await workspace_creation_service._generate_strategy_result(
+    result = await enrichment._generate_strategy_result(
         {"workspace_goal": "Coordinate work."},
         [{"role": "user", "content": "Coordinate work."}],
     )

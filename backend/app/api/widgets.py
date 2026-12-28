@@ -1,15 +1,17 @@
 # Ruta: /backend/app/api/widgets.py
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession 
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
-from app.schemas.widget import WidgetCreate
-from app.schemas.widget import WidgetLayoutUpdate
-from app.schemas.widget import WidgetRename
-from app.schemas.widget import WidgetUpdateConfig
+from app.schemas.widget import (
+    WidgetCreate,
+    WidgetLayoutUpdate,
+    WidgetRename,
+    WidgetUpdateConfig,
+)
+from app.services import widget_service
 from app.services.kanban_service import KanbanDomainError
 from app.services.service_errors import ServiceNotFoundError
-from app.services import widget_service
 
 router = APIRouter()
 

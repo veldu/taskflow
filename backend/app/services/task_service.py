@@ -1,17 +1,13 @@
-from datetime import date, datetime
+from datetime import date
 from typing import List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import Initiative, Task, TaskType, Workflow, WorkflowState
-from app.services import kanban_service
-from app.services import workflow_service
+from app.services import kanban_service, workflow_service
 from app.services.service_errors import ServiceNotFoundError
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 async def _get_task_type_for_workspace(
@@ -159,7 +155,7 @@ async def create_task(
     initial_state = await _get_initial_state_for_workflow(session, resolved_workflow_id)
     next_position = await _get_next_position_for_state(session, resolved_workflow_id, initial_state.id)
 
-    now = _utcnow()
+    now = utcnow()
     task = Task(
         workspace_id=workspace_id,
         workflow_id=resolved_workflow_id,
@@ -283,7 +279,7 @@ async def update_task(
         task.current_state_id = current_state_id
 
     await kanban_service.sync_task_completed_field(session, task)
-    now = _utcnow()
+    now = utcnow()
     kanban_service.sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
     session.add(task)

@@ -3,7 +3,12 @@ import re
 from typing import Optional, Tuple
 
 from app.llm import LLMModelRole, llm_service
-from app.schemas.tools import CreateWidgetTool, ManageInitiativeTool, ManageTaskTool, UpdateNoteContentTool
+from app.schemas.tools import (
+    CreateWidgetTool,
+    ManageInitiativeTool,
+    ManageTaskTool,
+    UpdateNoteContentTool,
+)
 
 logger = logging.getLogger(__name__)
 

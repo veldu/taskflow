@@ -29,7 +29,7 @@ pytest                                   # run all tests
 pytest path/to/test_file.py::test_name  # run a single test
 ```
 
-> Backend runs Python 3.9. **Do not use `A | B` union syntax** at runtime — use `Optional[...]` or `Union[...]`.
+> Backend runs Python 3.12.
 
 ---
 
@@ -65,7 +65,7 @@ Mutations are always atomic and resource-scoped (`PATCH /widgets/:id/config`, et
 | Spotlight tool schemas | `backend/app/schemas/tools.py` |
 | Spotlight tool handlers | `backend/app/features/orchestrator/handlers.py` |
 | Create With AI (main) | `backend/app/features/workspace_creation/__init__.py` |
-| Create With AI flow/stages | `backend/app/features/workspace_creation/flow.py`, `strategy.py`, `enrichment.py`, `builder.py` |
+| Create With AI flow/stages | `backend/app/features/workspace_creation/flow.py`, `enrichment.py`, `builder.py` |
 | AI/cloud settings | `backend/app/features/settings/service.py` |
 
 ### Shell views
@@ -81,7 +81,7 @@ Complex domains live in `backend/app/features/<feature>/` as vertical slices. Th
 - `features/orchestrator/` — spotlight IA command execution
 - `features/workspace_creation/` — conversational workspace builder
 
-`app/services/` and `app/api/` contain older or thinner modules and compatibility shims.
+`app/services/` holds the domain services and `app/api/` thin REST routers.
 
 ### AI execution modes
 The LLM layer (`app/llm/`) supports two execution modes resolved from `AppSetting` in SQLite:

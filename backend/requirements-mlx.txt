@@ -1,0 +1,2 @@
+# IA local. Solo Apple Silicon; sin esto la app funciona en modo cloud.
+mlx-lm==0.32.2

@@ -1,8 +1,9 @@
-from datetime import datetime
 
 import pytest
 
+from app.core.clock import utcnow
 from app.db.models import AppSetting
+from app.features.settings import service as settings_service
 from app.features.settings.schemas import (
     AICloudProvider,
     AIConnectionStatus,
@@ -11,7 +12,6 @@ from app.features.settings.schemas import (
     AISettingsUpdate,
     AIStatusReason,
 )
-from app.features.settings import service as settings_service
 
 
 class _FakeExecuteResult:
@@ -77,27 +77,27 @@ async def test_delete_ai_credentials_keeps_cloud_mode_and_marks_incomplete(monke
             settings_service.APP_SETTING_AI_EXECUTION_MODE: AppSetting(
                 key=settings_service.APP_SETTING_AI_EXECUTION_MODE,
                 value="cloud",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_PROVIDER: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_PROVIDER,
                 value="openai_compatible",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_BASE_URL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_BASE_URL,
                 value="https://api.openai.com/v1",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_SPOTLIGHT_MODEL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_SPOTLIGHT_MODEL,
                 value="gpt-4.1-mini",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_CREATE_MODEL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_CREATE_MODEL,
                 value="gpt-4.1",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
         }
     )
@@ -122,27 +122,27 @@ async def test_save_ai_credentials_marks_cloud_ready_when_config_is_complete(mon
             settings_service.APP_SETTING_AI_EXECUTION_MODE: AppSetting(
                 key=settings_service.APP_SETTING_AI_EXECUTION_MODE,
                 value="cloud",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_PROVIDER: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_PROVIDER,
                 value="openai_compatible",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_BASE_URL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_BASE_URL,
                 value="https://api.openai.com/v1",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_SPOTLIGHT_MODEL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_SPOTLIGHT_MODEL,
                 value="gpt-4.1-mini",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
             settings_service.APP_SETTING_AI_CLOUD_CREATE_MODEL: AppSetting(
                 key=settings_service.APP_SETTING_AI_CLOUD_CREATE_MODEL,
                 value="gpt-4.1",
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             ),
         }
     )

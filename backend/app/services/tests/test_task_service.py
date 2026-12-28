@@ -3,8 +3,8 @@ from datetime import datetime
 import pytest
 
 from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState
-from app.services.service_errors import ServiceNotFoundError
 from app.services import task_service
+from app.services.service_errors import ServiceNotFoundError
 
 
 class _FakeScalarResult:
@@ -318,7 +318,6 @@ async def test_update_task_migrates_to_task_type_default_workflow_and_honors_exp
     )
     target_workflow = Workflow(id="wf-2", workspace_id="ws-1", name="Support")
     target_state = WorkflowState(id="doing", workflow_id="wf-2", name="Doing", position=1)
-    initial_state = WorkflowState(id="triage", workflow_id="wf-2", name="Triage", position=0)
     existing_target_task = Task(
         id="task-2",
         workspace_id="ws-1",

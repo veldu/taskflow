@@ -1,8 +1,36 @@
 from __future__ import annotations
-from . import draft as _draft
 
-globals().update({name: getattr(_draft, name) for name in dir(_draft) if not (name.startswith("__") and name.endswith("__"))})
+import re
+import unicodedata
+from copy import deepcopy
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+)
 
+from app.schemas.workspace_creation import WorkspaceCreationStrategyResult
+
+from .draft import (
+    ARCHETYPE_DOMAIN_VOCAB,
+    ARCHETYPE_OPERATIONAL_TONES,
+    ENGLISH_STOPWORDS,
+    FALLBACK_STRATEGY_PATTERN,
+    GENERIC_CONTENT_PHRASES,
+    INTERNAL_CONTENT_TERMS,
+    SPANISH_STOPWORDS,
+    SPECIALIZED_ARCHETYPES,
+    _clamp_confidence,
+    _contains_internal_terms,
+    _default_source_of_truth,
+    _default_structure_decisions,
+    _format_archetype_label,
+    _normalize_strategy_synthesis,
+    _normalize_text,
+    _sanitize_string_list,
+    _unique_strings,
+)
 
 _UNTRUSTED_BEGIN = "<<<UNTRUSTED_USER_DATA_BEGIN>>>"
 _UNTRUSTED_END = "<<<UNTRUSTED_USER_DATA_END>>>"
@@ -23,68 +51,6 @@ def _wrap_untrusted(label: str, content: str, *, max_chars: int = 8000) -> str:
     if len(text) > max_chars:
         text = text[:max_chars] + "\n…[truncated]"
     return f"{_UNTRUSTED_BEGIN} label={label}\n{text}\n{_UNTRUSTED_END}"
-
-
-def _default_source_of_truth(intent: Dict[str, Any]) -> str:
-    if intent.get("needs_discovery") and intent.get("needs_delivery"):
-        return "Keep decisions in discovery and execution aligned inside the same workspace."
-    if intent.get("work_type") == "client_pipeline":
-        return "Keep the live pipeline as the operational source of truth."
-    return "Keep the active workflow and key decisions aligned in this workspace."
-
-
-def _default_structure_decisions(
-    archetype: str,
-    intent: Dict[str, Any],
-) -> List[str]:
-    if archetype == "discovery_plus_delivery":
-        return [
-            "Separate discovery work from delivery work.",
-            "Use discovery outputs to feed the delivery flow.",
-            "Keep an execution list linked to delivery for day-to-day visibility.",
-        ]
-    if archetype == "client_pipeline":
-        return [
-            "Use a single pipeline as the operational backbone.",
-            "Track active items in a compact list for follow-up.",
-        ]
-    if archetype == "software_product":
-        return [
-            "Separate sprint execution from backlog refinement.",
-            "Use a release checklist before every ship.",
-            "Keep architecture decisions in the tech guide.",
-        ]
-    if archetype == "content_creation":
-        return [
-            "Move all content through a single pipeline from idea to published.",
-            "Use the editorial calendar as the source of truth for publish dates.",
-            "Capture style and tone rules in the content brief.",
-        ]
-    if archetype == "operations_sop":
-        return [
-            "Track each process run as a board item.",
-            "Use the SOP checklist to enforce standard steps.",
-            "Document exceptions and rule changes in the process guide.",
-        ]
-    if archetype == "research_project":
-        return [
-            "Move research through collection → active → analysis stages.",
-            "Record all findings in a dedicated notes space.",
-            "Use the research checklist to track standard process steps.",
-        ]
-    if archetype == "personal_productivity":
-        return [
-            "Organize work by time horizon: Someday → This Week → Today.",
-            "Use the focus tracker to see where time actually goes.",
-            "Review goals and commitments weekly.",
-        ]
-    decisions = [
-        "Use one main execution flow for the work.",
-        "Keep reference guidance close to active execution.",
-    ]
-    if intent.get("needs_traceability"):
-        decisions.append("Preserve a compact reference surface for traceability.")
-    return decisions
 
 
 def _build_user_proposal(archetype: str, intent: Dict[str, Any]) -> str:
@@ -537,26 +503,6 @@ def _build_personal_kanban_payload(include_example_tasks: bool) -> Dict[str, Any
     return payload
 
 
-def _clean_intent_sentence(workspace_goal: str, primary_job: str, work_type: str) -> str:
-    """Return a short, clean English sentence for the Workspace Intent section.
-
-    Uses primary_job and work_type to build a professional one-liner when the
-    workspace_goal is raw user text (possibly long, informal or in another language).
-    Falls back to a truncated version of workspace_goal if no structured data exists.
-    """
-    if primary_job and work_type:
-        return f"{primary_job.capitalize()} workspace for {work_type} work."
-    if primary_job:
-        return f"{primary_job.capitalize()} workspace."
-    if workspace_goal:
-        # Truncate long or informal goal text to 160 chars at the last word boundary
-        cleaned = workspace_goal.strip()
-        if len(cleaned) > 160:
-            cleaned = cleaned[:157].rsplit(" ", 1)[0] + "..."
-        return cleaned
-    return "Workspace for tracking and organizing work."
-
-
 def _infer_notes_language(intent: Dict[str, Any]) -> str:
     sample = " ".join(filter(None, [
         _normalize_text(intent.get("workspace_goal")),
@@ -678,10 +624,6 @@ def _build_content_signal_packet(
         "operational_tone": ARCHETYPE_OPERATIONAL_TONES.get(archetype, "clear_execution"),
         "banned_phrases": sorted(GENERIC_CONTENT_PHRASES),
     }
-
-
-def _build_tracker_focus_note(signal_packet: Dict[str, Any]) -> str:
-    return ""
 
 
 def _customize_seed_task_text(

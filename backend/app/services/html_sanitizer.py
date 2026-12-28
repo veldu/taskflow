@@ -3,7 +3,6 @@ from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-
 _ALLOWED_TAGS = {
     "a",
     "blockquote",

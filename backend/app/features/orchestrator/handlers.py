@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.db.models import Widget, WorkflowState, WorkflowTransition
 from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.support import (
@@ -17,12 +18,12 @@ from app.features.orchestrator.support import (
 from app.schemas.tools import (
     ArchiveWidgetTool,
     ConfigureCalendarTool,
-    ConfigureKanbanTool,
     ConfigureChecklistTool,
     ConfigureClockTool,
+    ConfigureKanbanTool,
+    ConfigureTaskListTool,
     ConfigureTrackerTool,
     ConfigureWorkflowBuilderTool,
-    ConfigureTaskListTool,
     ControlClockTool,
     CreateWidgetTool,
     ManageCalendarEventTool,
@@ -30,9 +31,9 @@ from app.schemas.tools import (
     ManageInitiativeTool,
     ManageKanbanColumnTool,
     ManageTaskScheduleBlockTool,
-    ManageTaskTypeTool,
     ManageTaskTimeTool,
     ManageTaskTool,
+    ManageTaskTypeTool,
     ManageWorkflowStateTool,
     ManageWorkflowTool,
     ManageWorkflowTransitionTool,
@@ -41,7 +42,13 @@ from app.schemas.tools import (
     TransitionTaskTool,
     UpdateNoteContentTool,
 )
-from app.services import kanban_service, task_service, task_type_service, temporal_service, workflow_service
+from app.services import (
+    kanban_service,
+    task_service,
+    task_type_service,
+    temporal_service,
+    workflow_service,
+)
 from app.services.widget_lifecycle import archive_widget as archive_widget_record
 
 
@@ -54,10 +61,6 @@ class OrchestratorExecutionContext:
     get_widgets: Callable[[AsyncSession, str, bool], Awaitable[List[Widget]]]
     resolve_target: Callable[[Optional[str], Optional[str], List[Widget]], Widget]
     get_widget_by_id: Callable[[AsyncSession, str, str, Optional[str]], Awaitable[Widget]]
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def _resolve_user_zone(timezone_name: Optional[str]) -> ZoneInfo:
@@ -656,7 +659,7 @@ async def handle_clock_control(
         "clock",
     )
     new_config = dict(widget.config)
-    now = _utcnow()
+    now = utcnow()
     mode = new_config.get("mode", "current_time")
 
     if mode == "current_time":
@@ -1742,7 +1745,7 @@ async def handle_task_schedule_block(
         if tool.task_id and tool.task_id != existing_block.task_id:
             await temporal_service.get_task_for_workspace(context.session, context.workspace_id, tool.task_id)
             existing_block.task_id = tool.task_id
-            existing_block.updated_at = _utcnow()
+            existing_block.updated_at = utcnow()
             context.session.add(existing_block)
             await context.session.commit()
             await context.session.refresh(existing_block)

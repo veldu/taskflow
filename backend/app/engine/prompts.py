@@ -1,5 +1,6 @@
 import json
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
+
 
 def _format_tool_names(tool_names: List[str]) -> str:
     return ", ".join(f"`{name}`" for name in tool_names) if tool_names else "none"
@@ -93,7 +94,7 @@ def _build_focus_context(
     domain_block = _build_workspace_domain_block(workspace_domain)
 
     if focused_widget_type == "kanban":
-        dynamic_focus_rules = f"""
+        dynamic_focus_rules = """
 🎯 TARGET: FOCUS MODE ACTIVE ON A 'KANBAN' WIDGET.
 [!] PROJECT MANAGER LICENSE: You are actively managing this board.
 - Use `ManageKanbanColumnTool`, `ManageTaskTool`, and `TransitionTaskTool` to manipulate the board.

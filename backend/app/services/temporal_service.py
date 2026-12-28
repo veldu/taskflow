@@ -5,19 +5,15 @@ from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import Event, Initiative, Task, TaskScheduleBlock, TaskTimeEntry
 from app.services.service_errors import ServiceNotFoundError
-
 
 EVENT_STATUSES = {"confirmed", "cancelled"}
 TIME_ENTRY_SOURCES = {"tracker", "manual"}
 SCHEDULE_BLOCK_STATUSES = {"planned", "cancelled", "completed"}
 SCHEDULE_BLOCK_SOURCES = {"manual", "ai", "drag_drop"}
 INITIATIVE_STATUSES = {"active", "on_hold", "completed", "cancelled"}
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 async def _maybe_flush(session: AsyncSession) -> None:
@@ -162,7 +158,7 @@ async def _recalculate_task_tracked_minutes(session: AsyncSession, task_id: str)
             tracked_minutes += int(duration_seconds // 60)
 
     task.tracked_minutes = tracked_minutes
-    task.updated_at = _utcnow()
+    task.updated_at = utcnow()
     session.add(task)
 
 
@@ -267,7 +263,7 @@ async def create_event(
     if status not in EVENT_STATUSES:
         raise ValueError("Estado de evento no válido.")
 
-    now = _utcnow()
+    now = utcnow()
     event = Event(
         workspace_id=workspace_id,
         title=_normalize_title(title, "title"),
@@ -330,7 +326,7 @@ async def update_event(
             raise ValueError("Estado de evento no válido.")
         event.status = status
 
-    event.updated_at = _utcnow()
+    event.updated_at = utcnow()
     session.add(event)
     await session.commit()
     await session.refresh(event)
@@ -365,7 +361,7 @@ async def create_time_entry(
     active_entry = await get_active_time_entry_for_workspace(session, workspace_id)
     if active_entry is not None and active_entry.task_id != task_id:
         active_entry.ended_at = started_at
-        active_entry.updated_at = _utcnow()
+        active_entry.updated_at = utcnow()
         _validate_time_window(active_entry.started_at, active_entry.ended_at)
         await _ensure_no_time_entry_overlap(
             session,
@@ -382,7 +378,7 @@ async def create_time_entry(
 
     await _ensure_no_time_entry_overlap(session, workspace_id, started_at, ended_at)
 
-    now = _utcnow()
+    now = utcnow()
     entry = TaskTimeEntry(
         workspace_id=workspace_id,
         task_id=task.id,
@@ -440,7 +436,7 @@ async def update_time_entry(
         entry.notes = notes
     if metadata is not None:
         entry.metadata_payload = metadata
-    entry.updated_at = _utcnow()
+    entry.updated_at = utcnow()
     session.add(entry)
     await _maybe_flush(session)
     await _recalculate_task_tracked_minutes(session, entry.task_id)
@@ -478,7 +474,7 @@ async def create_schedule_block(
     if source not in SCHEDULE_BLOCK_SOURCES:
         raise ValueError("Source de bloque planificado no válido.")
 
-    now = _utcnow()
+    now = utcnow()
     block = TaskScheduleBlock(
         workspace_id=workspace_id,
         task_id=task.id,
@@ -527,7 +523,7 @@ async def update_schedule_block(
         block.status = status
     if source is not None:
         block.source = source
-    block.updated_at = _utcnow()
+    block.updated_at = utcnow()
     session.add(block)
     await session.commit()
     await session.refresh(block)
@@ -552,7 +548,7 @@ async def create_initiative(
 ) -> Initiative:
     if status not in INITIATIVE_STATUSES:
         raise ValueError("Estado de initiative no válido.")
-    now = _utcnow()
+    now = utcnow()
     initiative = Initiative(
         workspace_id=workspace_id,
         title=_normalize_title(title, "title"),
@@ -593,7 +589,7 @@ async def update_initiative(
         initiative.status = status
     if target_date_provided:
         initiative.target_date = target_date
-    initiative.updated_at = _utcnow()
+    initiative.updated_at = utcnow()
     session.add(initiative)
     await session.commit()
     await session.refresh(initiative)
@@ -606,7 +602,7 @@ async def delete_initiative(session: AsyncSession, initiative_id: str) -> None:
     tasks = list(result.scalars().all())
     for task in tasks:
         task.initiative_id = None
-        task.updated_at = _utcnow()
+        task.updated_at = utcnow()
         session.add(task)
     await session.delete(initiative)
     await session.commit()

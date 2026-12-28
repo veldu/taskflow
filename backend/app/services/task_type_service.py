@@ -1,15 +1,11 @@
-from datetime import datetime
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import Task, TaskType, Workflow
 from app.services.service_errors import ServiceNotFoundError
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def _clean_name(raw_name: str) -> str:
@@ -58,7 +54,7 @@ async def create_task_type(
     color: str,
     default_workflow_id: Optional[str],
 ) -> TaskType:
-    now = _utcnow()
+    now = utcnow()
     task_type = TaskType(
         workspace_id=workspace_id,
         name=_clean_name(name),
@@ -99,7 +95,7 @@ async def update_task_type(
             default_workflow_id,
         )
 
-    task_type.updated_at = _utcnow()
+    task_type.updated_at = utcnow()
     session.add(task_type)
     await session.commit()
     await session.refresh(task_type)

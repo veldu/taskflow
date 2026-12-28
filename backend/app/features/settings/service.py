@@ -1,10 +1,10 @@
-from datetime import datetime
 from typing import Dict, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.database import engine
 from app.db.models import AppSetting
 from app.features.settings.schemas import (
@@ -70,13 +70,13 @@ async def _set_setting(session: AsyncSession, key: str, value: Optional[str]) ->
             AppSetting(
                 key=key,
                 value=value,
-                updated_at=datetime.utcnow(),
+                updated_at=utcnow(),
             )
         )
         return
 
     existing.value = value
-    existing.updated_at = datetime.utcnow()
+    existing.updated_at = utcnow()
     session.add(existing)
 
 

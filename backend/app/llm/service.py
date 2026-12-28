@@ -4,7 +4,11 @@ from typing import Any, AsyncGenerator, Dict, List, Optional
 from app.features.settings.schemas import AIExecutionMode
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 from app.llm.provider import LLMProvider
-from app.llm.providers.mlx import MLXProvider, get_create_model_name, get_spotlight_model_name
+from app.llm.providers.mlx import (
+    MLXProvider,
+    get_create_model_name,
+    get_spotlight_model_name,
+)
 from app.llm.providers.openai_compatible import OpenAICompatibleProvider
 from app.llm.types import (
     LLMGenerationOptions,

@@ -20,7 +20,7 @@
   <img alt="Status" src="https://img.shields.io/badge/status-active%20development-c2410c?style=flat-square">
   <img alt="Desktop" src="https://img.shields.io/badge/platform-macOS%20desktop-334155?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/frontend-TypeScript-1d4ed8?style=flat-square">
-  <img alt="Python" src="https://img.shields.io/badge/backend-Python%203.9+-15803d?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/backend-Python%203.12-15803d?style=flat-square">
 </p>
 
 ---
@@ -73,7 +73,7 @@ Electron shell
 ## Requisitos
 
 - `Node.js 24+`
-- `Python 3.9+`
+- `Python 3.12`
 - `macOS con Apple Silicon` para el flujo completo con MLX local
 
 Notas importantes:
@@ -94,9 +94,10 @@ npm install
 
 ```bash
 cd ../backend
-python -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+pip install -r requirements-mlx.txt   # opcional: IA local, solo Apple Silicon
 ```
 
 ### 3. Arrancar la app

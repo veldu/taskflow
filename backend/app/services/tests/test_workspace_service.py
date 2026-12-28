@@ -2,11 +2,10 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models import Workflow, Workspace, Widget
-from app.schemas.workspace import WorkspaceCreate
-from app.schemas.workspace import WorkspaceUpdate
-from app.services.service_errors import ServiceNotFoundError
+from app.db.models import Widget, Workflow, Workspace
+from app.schemas.workspace import WorkspaceCreate, WorkspaceUpdate
 from app.services import workspace_service
+from app.services.service_errors import ServiceNotFoundError
 
 
 class _FakeScalarResult:

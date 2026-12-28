@@ -1,14 +1,15 @@
 import json
-from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
 import logging
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.features.orchestrator.service import orchestrator, SemanticValidationError
 from app.db.database import get_session
 from app.db.models import ChatHistory
+from app.features.orchestrator.service import orchestrator
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 
 logger = logging.getLogger(__name__)

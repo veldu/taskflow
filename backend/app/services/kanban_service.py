@@ -1,11 +1,12 @@
-from datetime import date, datetime
 import uuid
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import (
     Initiative,
     Task,
@@ -22,10 +23,6 @@ from app.services import workflow_service
 
 class KanbanDomainError(Exception):
     pass
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def get_board_workflow_id(board: Widget) -> str:
@@ -298,7 +295,7 @@ async def sync_board_workflow(
         workflow.name = workflow_service.resolve_board_workflow_name(board, workflow)
         workflow = await workflow_service.sync_workflow_from_board_config(session, workflow, board_config)
 
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
 
     synced_config = await build_board_config_from_reusable_workflow(
@@ -311,7 +308,7 @@ async def sync_board_workflow(
     )
     if board.config != synced_config:
         board.config = synced_config
-        board.updated_at = _utcnow()
+        board.updated_at = utcnow()
         session.add(board)
 
     if commit:
@@ -475,7 +472,7 @@ async def compact_positions(
         column_id,
         exclude_task_id=exclude_task_id,
     )
-    now = _utcnow()
+    now = utcnow()
     for index, task in enumerate(tasks):
         next_position = (index + 1) * 1000
         if task.position != next_position:
@@ -590,7 +587,7 @@ async def create_task(
         column_id=column_id,
         target_index=len(await _list_tasks_in_column(session, workflow_id, column_id)),
     )
-    now = _utcnow()
+    now = utcnow()
     task = Task(
         workspace_id=board.workspace_id,
         workflow_id=workflow_id,
@@ -658,7 +655,7 @@ async def update_task(
                 raise KanbanDomainError("El tipo de tarea indicado no pertenece al workspace.")
             task.task_type_id = task_type_id
 
-    now = _utcnow()
+    now = utcnow()
     await sync_task_completed_field(session, task)
     sync_task_completed_at(task, was_completed, now)
     task.updated_at = now
@@ -703,7 +700,7 @@ async def move_task(
     task.current_state_id = target_column_id
     task.position = next_position
 
-    now = _utcnow()
+    now = utcnow()
     await sync_task_completed_field(
         session,
         task,

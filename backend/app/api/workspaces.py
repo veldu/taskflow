@@ -5,8 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
 from app.schemas.workspace import WorkspaceCreate, WorkspaceRead, WorkspaceUpdate
-from app.services.service_errors import ServiceNotFoundError
 from app.services import workspace_service
+from app.services.service_errors import ServiceNotFoundError
 
 router = APIRouter()
 

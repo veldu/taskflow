@@ -1,11 +1,55 @@
 from __future__ import annotations
-from . import baseline as _baseline
-from . import context_patches as _context_patches
-from . import draft as _draft
 
-globals().update({name: getattr(_draft, name) for name in dir(_draft) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_baseline, name) for name in dir(_baseline) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_context_patches, name) for name in dir(_context_patches) if not (name.startswith("__") and name.endswith("__"))})
+import json
+import re
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Tuple,
+)
+
+from app.schemas.workspace_creation import (
+    WorkspaceCreationEnrichedBlueprintResult,
+    WorkspaceCreationInterviewResult,
+    WorkspaceCreationStrategyResult,
+)
+
+from .baseline import (
+    PROMPT_INJECTION_GUARDRAIL,
+    _apply_signal_packet_to_modules,
+    _build_content_signal_packet,
+    _build_enricher_prompt_modules,
+    _tokenize_content_terms,
+    _wrap_untrusted,
+)
+from .context_patches import (
+    _build_interview_system_prompt,
+    _freeze_blueprint,
+)
+from .draft import (
+    ENRICHMENT_FAMILY_ORDER,
+    ENRICHMENT_OUTPUT_KEYS,
+    FALLBACK_STRATEGY_PATTERN,
+    GENERIC_CONTENT_PHRASES,
+    GENERIC_NOTES_HEADINGS,
+    INTERNAL_CONTENT_TERMS,
+    LANGUAGE_MARKERS,
+    MAX_INTERVIEW_USER_TURNS,
+    _count_user_turns,
+    _generate_create_surface_response,
+    _normalize_conversation_state,
+    _normalize_creation_draft,
+    _normalize_enrichment_meta,
+    _normalize_text,
+    _normalize_text_key,
+    _parse_interview_result,
+    _parse_strategy_result,
+    _sanitize_string_list,
+    _unique_strings,
+    logger,
+)
 
 # ---------------------------------------------------------------------------
 # Blueprint Enricher — rules injected dynamically based on module types present
@@ -240,14 +284,6 @@ def _extract_json_object(text: str) -> str:
     return cleaned
 
 
-def _parse_enriched_blueprint(
-    text: str,
-) -> "WorkspaceCreationEnrichedBlueprintResult":
-    from app.schemas.workspace_creation import WorkspaceCreationEnrichedBlueprintResult
-    data = json.loads(_extract_json_object(text))
-    return WorkspaceCreationEnrichedBlueprintResult.model_validate(data)
-
-
 def _normalize_family_item_shape(
     family: str,
     raw_item: Any,
@@ -344,9 +380,7 @@ def _parse_enriched_family_output(
     text: str,
     family: str,
     base_modules: List[Dict[str, Any]],
-) -> "WorkspaceCreationEnrichedBlueprintResult":
-    from app.schemas.workspace_creation import WorkspaceCreationEnrichedBlueprintResult
-
+) -> WorkspaceCreationEnrichedBlueprintResult:
     data = json.loads(_extract_json_object(text))
     output_key = ENRICHMENT_OUTPUT_KEYS[family]
     if output_key not in data:
@@ -356,7 +390,7 @@ def _parse_enriched_family_output(
 
 
 def _convert_enriched_result_to_modules(
-    result: "WorkspaceCreationEnrichedBlueprintResult",
+    result: WorkspaceCreationEnrichedBlueprintResult,
     base_modules: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
     enriched_kanbans = {k.name: k for k in result.kanbans}
@@ -781,21 +815,6 @@ async def _retry_pending_enrichment_families_in_draft(
         "enrichment_meta": next_meta,
     })
     return next_draft, True
-
-
-async def _generate_enriched_modules(
-    intent: Dict[str, Any],
-    strategy: Dict[str, Any],
-    base_modules: List[Dict[str, Any]],
-    language_hint: str = "",
-) -> List[Dict[str, Any]]:
-    modules, _ = await _generate_enriched_modules_with_meta(
-        intent,
-        strategy,
-        base_modules,
-        language_hint=language_hint,
-    )
-    return modules
 
 
 def _build_strategy_system_prompt(intent: Dict[str, Any]) -> str:

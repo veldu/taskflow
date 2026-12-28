@@ -3,7 +3,14 @@ import pytest
 from app.db.models import Widget
 from app.features.orchestrator.service import AIOrchestrator
 from app.features.orchestrator.support import parse_tool_call_list
-from app.schemas.tools import ArchiveWidgetTool, ConfigureWorkflowBuilderTool, CreateWidgetTool, ManageInitiativeTool, ManageTaskTool, ManageWorkflowTool, get_tool_names_for_context
+from app.schemas.tools import (
+    ArchiveWidgetTool,
+    CreateWidgetTool,
+    ManageInitiativeTool,
+    ManageTaskTool,
+    ManageWorkflowTool,
+    get_tool_names_for_context,
+)
 
 
 def test_orchestrator_resolves_notes_focus_context():

@@ -1,11 +1,11 @@
-from datetime import datetime
 from typing import Dict, List
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import delete as sa_delete
 from sqlmodel import select
 
+from app.core.clock import utcnow
 from app.db.models import (
     ChatHistory,
     Event,
@@ -86,7 +86,7 @@ async def update_workspace(
         workspace.name = data.name
     if data.is_pinned is not None:
         workspace.is_pinned = data.is_pinned
-    workspace.updated_at = datetime.utcnow()
+    workspace.updated_at = utcnow()
     session.add(workspace)
     await session.commit()
     return await get_workspace_or_raise(session, workspace_id, include_widgets=True)

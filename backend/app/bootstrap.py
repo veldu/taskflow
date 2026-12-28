@@ -1,8 +1,8 @@
 import logging
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
 from sqlmodel import SQLModel, select
 
 from app.db.models import KanbanTask, Task, Widget, Workspace

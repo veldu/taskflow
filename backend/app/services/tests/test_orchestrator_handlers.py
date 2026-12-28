@@ -3,10 +3,16 @@ from datetime import datetime
 import pytest
 
 from app.db.models import Widget
+from app.features.orchestrator.errors import SemanticValidationError
+from app.features.orchestrator.handlers import (
+    OrchestratorExecutionContext,
+    execute_tool,
+    serialize_kanban_task,
+)
 from app.schemas.tools import (
     ConfigureChecklistTool,
-    ConfigureKanbanTool,
     ConfigureClockTool,
+    ConfigureKanbanTool,
     ConfigureTrackerTool,
     ConfigureWorkflowBuilderTool,
     ControlClockTool,
@@ -17,18 +23,12 @@ from app.schemas.tools import (
     ManageKanbanColumnTool,
     ManageTaskScheduleBlockTool,
     ManageTaskTimeTool,
-    ManageTaskTypeTool,
     ManageTaskTool,
+    ManageTaskTypeTool,
     ManageWorkflowStateTool,
     ManageWorkflowTool,
     UpdateNoteContentTool,
 )
-from app.features.orchestrator.handlers import (
-    OrchestratorExecutionContext,
-    execute_tool,
-    serialize_kanban_task,
-)
-from app.features.orchestrator.errors import SemanticValidationError
 
 
 class _FakeSession:

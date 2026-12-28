@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import delete as sa_delete
@@ -7,13 +6,16 @@ from sqlalchemy import exists
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.core.clock import utcnow
+from app.db.models import (
+    Task,
+    TaskType,
+    Widget,
+    Workflow,
+    WorkflowState,
+    WorkflowTransition,
+)
 from app.services.service_errors import ServiceNotFoundError
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
-
 
 DEFAULT_REUSABLE_WORKFLOW_STATES = (
     {
@@ -107,7 +109,7 @@ def resolve_board_workflow_name(board: Widget, legacy_workflow: Optional[Workflo
 async def ensure_simple_tasks_workflow(session: AsyncSession, workspace_id: str) -> Workflow:
     workflow_id = get_simple_tasks_workflow_id(workspace_id)
     workflow = await session.get(Workflow, workflow_id)
-    now = _utcnow()
+    now = utcnow()
 
     if workflow is None:
         workflow = Workflow(
@@ -277,7 +279,7 @@ async def sync_linked_boards_from_workflow(session: AsyncSession, workflow: Work
         next_config = build_linked_board_config(workflow, states, board)
         if board.config != next_config:
             board.config = next_config
-            board.updated_at = _utcnow()
+            board.updated_at = utcnow()
             session.add(board)
 
 
@@ -286,7 +288,7 @@ async def sync_workflow_from_board_config(
     workflow: Workflow,
     board_config: dict,
 ) -> Workflow:
-    now = _utcnow()
+    now = utcnow()
     workflow.updated_at = now
     session.add(workflow)
 
@@ -416,7 +418,7 @@ async def list_workspace_workflows(session: AsyncSession, workspace_id: str) -> 
 
 
 async def create_workflow(session: AsyncSession, workspace_id: str, *, name: str) -> Workflow:
-    now = _utcnow()
+    now = utcnow()
     workflow = Workflow(
         workspace_id=workspace_id,
         name=_clean_name(name),
@@ -468,7 +470,7 @@ async def create_reusable_workflow_from_columns(
     transition_mode: str = "flexible",
     workflow_id: Optional[str] = None,
 ) -> Workflow:
-    now = _utcnow()
+    now = utcnow()
     workflow = Workflow(
         id=workflow_id or str(uuid.uuid4()),
         workspace_id=workspace_id,
@@ -536,7 +538,7 @@ async def migrate_legacy_board_workflow(session: AsyncSession, board: Widget, bo
     legacy_workflow_id = get_legacy_board_workflow_id(board)
     legacy_workflow = await session.get(Workflow, legacy_workflow_id)
     next_workflow_name = resolve_board_workflow_name(board, legacy_workflow)
-    now = _utcnow()
+    now = utcnow()
 
     if legacy_workflow is not None:
         new_workflow = Workflow(
@@ -625,7 +627,7 @@ async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Opti
     if name is not None:
         workflow.name = _clean_name(name)
 
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
     await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
@@ -634,7 +636,7 @@ async def update_workflow(session: AsyncSession, workflow_id: str, *, name: Opti
 
 
 async def _reindex_states(session: AsyncSession, states: list[WorkflowState]) -> None:
-    now = _utcnow()
+    now = utcnow()
     for position, state in enumerate(states):
         state.position = position
         state.updated_at = now
@@ -660,7 +662,7 @@ async def create_workflow_state(
 
     states = await list_workflow_states(session, workflow_id)
     insert_at = len(states) if position is None else max(0, min(position, len(states)))
-    now = _utcnow()
+    now = utcnow()
     state = WorkflowState(
         id=state_id or str(uuid.uuid4()),
         workflow_id=workflow_id,
@@ -712,9 +714,9 @@ async def update_workflow_state(
         states = [item for item in states if item.id != state.id]
         states.insert(max(0, min(position, len(states))), target_state)
 
-    target_state.updated_at = _utcnow()
+    target_state.updated_at = utcnow()
     await _reindex_states(session, states)
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
     await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
@@ -755,7 +757,7 @@ async def delete_workflow_state(session: AsyncSession, state_id: str) -> Workflo
 
     remaining_states = [item for item in states if item.id != state_id]
     await _reindex_states(session, remaining_states)
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
     await sync_linked_boards_from_workflow(session, workflow)
     await session.commit()
@@ -795,7 +797,7 @@ async def create_workflow_transition(
     if result.scalars().first() is not None:
         raise ValueError("La transición ya existe.")
 
-    now = _utcnow()
+    now = utcnow()
     transition = WorkflowTransition(
         workflow_id=workflow_id,
         from_state_id=from_state_id,
@@ -845,9 +847,9 @@ async def update_workflow_transition(
 
     transition.from_state_id = next_from_state_id
     transition.to_state_id = next_to_state_id
-    transition.updated_at = _utcnow()
+    transition.updated_at = utcnow()
     session.add(transition)
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
     await session.commit()
     await session.refresh(workflow)
@@ -862,7 +864,7 @@ async def delete_workflow_transition(session: AsyncSession, transition_id: str) 
     workflow = await get_workflow_or_raise(session, transition.workflow_id)
 
     await session.delete(transition)
-    workflow.updated_at = _utcnow()
+    workflow.updated_at = utcnow()
     session.add(workflow)
     await session.commit()
     await session.refresh(workflow)

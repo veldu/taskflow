@@ -4,8 +4,8 @@ import pytest
 
 from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
-from app.services.service_errors import ServiceNotFoundError
 from app.services import widget_service
+from app.services.service_errors import ServiceNotFoundError
 
 
 class _FakeSession:
@@ -295,7 +295,7 @@ async def test_archive_kanban_widget_archives_without_touching_workflow(monkeypa
 
     monkeypatch.setattr(widget_service.kanban_service, "sync_board_workflow", fake_sync_board_workflow)
 
-    result = await widget_service.archive_widget(session, "widget-1")
+    await widget_service.archive_widget(session, "widget-1")
 
     assert sync_calls == []
     assert widget.is_archived is True

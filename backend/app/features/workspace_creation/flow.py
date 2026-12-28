@@ -1,14 +1,145 @@
 from __future__ import annotations
-from app.services import workspace_service
-from . import baseline as _baseline
-from . import context_patches as _context_patches
-from . import draft as _draft
-from . import enrichment as _enrichment
 
-globals().update({name: getattr(_draft, name) for name in dir(_draft) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_baseline, name) for name in dir(_baseline) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_context_patches, name) for name in dir(_context_patches) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_enrichment, name) for name in dir(_enrichment) if not (name.startswith("__") and name.endswith("__"))})
+import uuid
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
+
+from app.core.clock import utcnow
+from app.db.models import WorkspaceCreationSession
+from app.schemas.workspace_creation import (
+    WorkspaceCreationBuildResponse,
+    WorkspaceCreationInterviewResult,
+    WorkspaceCreationSessionEnvelope,
+)
+from app.services import workspace_service
+
+from .baseline import (
+    _build_modules_for_archetype,
+    _build_user_proposal,
+    _finalize_strategy_result,
+    _synthesize_strategy_from_draft,
+)
+from .builder import build_workspace_from_blueprint
+from .context_patches import (
+    _apply_context_patch_to_draft,
+    _apply_targeted_module_patch,
+    _detect_targeted_module_request,
+    _extract_blueprint_for_build,
+    _freeze_blueprint,
+)
+from .draft import (
+    ACTIVE_SESSION_STATUSES,
+    FALLBACK_STRATEGY_PATTERN,
+    _apply_classifier_preferences,
+    _build_classification_state_summary,
+    _build_empty_blueprint,
+    _build_follow_up_message,
+    _build_initial_creation_draft,
+    _build_initial_system_message,
+    _collect_intent_missing_info,
+    _deep_merge,
+    _infer_obvious_intent_patch,
+    _intent_has_strategy_minimum,
+    _make_session_read,
+    _normalize_conversation_state,
+    _normalize_creation_draft,
+    _normalize_enrichment_meta,
+    _normalize_freeze_state,
+    _normalize_intent_profile,
+    _normalize_strategy_synthesis,
+    _normalize_text,
+    _release_create_model_after_request,
+    _sanitize_missing_info_for_ui,
+    _should_force_strategy_synthesis,
+    _unique_strings,
+    logger,
+)
+from .enrichment import (
+    _generate_enriched_modules_with_meta,
+    _generate_interview_result,
+    _generate_strategy_result,
+    _retry_pending_enrichment_families_in_draft,
+)
+from .intent_classifier import classify_workspace_creation_user_intent
+
+
+async def _recalculate_session_draft_after_context_patch(
+    draft: Dict[str, Any],
+    current_status: str,
+) -> Tuple[Dict[str, Any], str, str, List[str]]:
+    next_draft = _normalize_creation_draft(draft)
+    intent = next_draft.get("intent_profile", {})
+    prior_conversation_state = next_draft.get("conversation_state", {})
+    prior_freeze_state = next_draft.get("freeze_state", {})
+    language_hint = _normalize_text(prior_conversation_state.get("last_language_hint"))
+    missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(intent))
+    next_status = "interviewing"
+    next_action = "none"
+
+    if _intent_has_strategy_minimum(intent):
+        strategy = _synthesize_strategy_from_draft(intent, next_draft.get("strategy_synthesis", {}))
+        base_modules = _build_modules_for_archetype(
+            strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
+            intent,
+            strategy,
+        )
+        enriched_modules, enrichment_meta = await _generate_enriched_modules_with_meta(
+            intent,
+            strategy,
+            base_modules,
+            language_hint=language_hint,
+        )
+        blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
+            intent,
+            strategy,
+            prior_freeze_state,
+            enriched_modules=enriched_modules,
+            excluded_types=next_draft.get("user_excluded_module_types") or [],
+        )
+        next_draft["strategy_synthesis"] = strategy
+        next_draft["blueprint"] = blueprint
+        next_draft["freeze_state"] = freeze_state
+        next_draft["conversation_state"] = _normalize_conversation_state({
+            **prior_conversation_state,
+            "enrichment_meta": enrichment_meta,
+        })
+
+        if not blocking_missing_info and freeze_state.get("proposal_ready") and freeze_state.get("validated"):
+            next_status = "ready_to_build"
+            next_action = "proposal_ready"
+            missing_info = []
+        else:
+            next_status = "interviewing"
+            next_action = "needs_revision" if current_status == "ready_to_build" else "none"
+            missing_info = blocking_missing_info
+    else:
+        next_draft["strategy_synthesis"] = _normalize_strategy_synthesis({})
+        next_draft["blueprint"] = _build_empty_blueprint(intent.get("seed_policy"))
+        next_draft["freeze_state"] = _normalize_freeze_state({
+            "proposal_ready": False,
+            "defaults_applied": False,
+            "validated": False,
+            "user_confirmed": False,
+            "phase": "interview",
+        })
+        next_draft["conversation_state"] = _normalize_conversation_state({
+            **prior_conversation_state,
+            "enrichment_meta": _normalize_enrichment_meta({}),
+        })
+        next_action = "needs_revision" if current_status == "ready_to_build" else "none"
+
+    next_draft["conversation_state"] = _normalize_conversation_state({
+        **prior_conversation_state,
+        **next_draft.get("conversation_state", {}),
+        "proposal_revision_requested": bool(prior_conversation_state.get("proposal_revision_requested", False)) or current_status == "ready_to_build",
+        "build_confirmed": False,
+        "last_next_action": next_action,
+    })
+
+    return next_draft, next_status, next_action, missing_info
+
 
 async def _get_session_or_raise(
     session: AsyncSession,
@@ -32,7 +163,7 @@ async def get_or_create_active_session(
     active_session = result.scalars().first()
 
     if active_session is None:
-        now = _utcnow()
+        now = utcnow()
         active_session = WorkspaceCreationSession(
             status="interviewing",
             messages_json=[_build_initial_system_message()],
@@ -59,7 +190,7 @@ async def discard_session(
 ) -> WorkspaceCreationSessionEnvelope:
     session_record = await _get_session_or_raise(session, session_id)
     session_record.status = "discarded"
-    session_record.updated_at = _utcnow()
+    session_record.updated_at = utcnow()
     session.add(session_record)
     await session.commit()
     await session.refresh(session_record)
@@ -106,7 +237,7 @@ async def patch_session_context(
         session_record.blueprint_draft_json = next_draft
         session_record.missing_info_json = [] if next_status == "ready_to_build" else missing_info
         session_record.status = next_status
-        session_record.updated_at = _utcnow()
+        session_record.updated_at = utcnow()
         session.add(session_record)
         await session.commit()
         await session.refresh(session_record)
@@ -238,7 +369,7 @@ async def process_user_message(
             session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
             session_record.missing_info_json = []
             session_record.status = "ready_to_build"
-            session_record.updated_at = _utcnow()
+            session_record.updated_at = utcnow()
             session.add(session_record)
             await session.commit()
             await session.refresh(session_record)
@@ -285,7 +416,7 @@ async def process_user_message(
             session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
             session_record.missing_info_json = []
             session_record.status = "ready_to_build"
-            session_record.updated_at = _utcnow()
+            session_record.updated_at = utcnow()
             session.add(session_record)
             await session.commit()
             await session.refresh(session_record)
@@ -435,7 +566,7 @@ async def process_user_message(
         session_record.blueprint_draft_json = _normalize_creation_draft(next_draft)
         session_record.missing_info_json = [] if next_status == "ready_to_build" else combined_missing_info
         session_record.status = next_status
-        session_record.updated_at = _utcnow()
+        session_record.updated_at = utcnow()
         session.add(session_record)
         await session.commit()
         await session.refresh(session_record)
@@ -463,7 +594,7 @@ async def build_session_workspace(
     if blueprint is None:
         session_record.status = "failed"
         session_record.missing_info_json = _unique_strings(missing_info)
-        session_record.updated_at = _utcnow()
+        session_record.updated_at = utcnow()
         session.add(session_record)
         await session.commit()
         await session.refresh(session_record)
@@ -502,7 +633,7 @@ async def build_session_workspace(
     session_record.blueprint_draft_json = normalized_draft
 
     session_record.status = "building"
-    session_record.updated_at = _utcnow()
+    session_record.updated_at = utcnow()
     session.add(session_record)
     await session.flush()
 
@@ -533,7 +664,7 @@ async def build_session_workspace(
         completed_session.blueprint_draft_json = completed_draft
         completed_session.created_workspace_id = workspace.id
         completed_session.missing_info_json = []
-        completed_session.updated_at = _utcnow()
+        completed_session.updated_at = utcnow()
         session.add(completed_session)
         await session.commit()
         await session.refresh(completed_session)
@@ -549,7 +680,7 @@ async def build_session_workspace(
         failed_session = await session.get(WorkspaceCreationSession, session_id)
         if failed_session is not None:
             failed_session.status = "failed"
-            failed_session.updated_at = _utcnow()
+            failed_session.updated_at = utcnow()
             session.add(failed_session)
             await session.commit()
             await session.refresh(failed_session)

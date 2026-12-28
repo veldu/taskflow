@@ -13,14 +13,13 @@ Convenciones operativas para implementar cambios en TaskFlow sin romper la coher
 
 - La fuente de verdad persiste en SQLite a través de FastAPI y SQLModel.
 - Para slices complejos, priorizar organización por feature en `backend/app/features/<feature>/`.
-  Si existe una feature ahí, esa carpeta manda sobre cualquier shim legacy en `app/services/` o `app/api/`.
 - Si el cambio toca inferencia o proveedores LLM, el core debe depender de `backend/app/llm/` y no importar MLX directamente.
 - Si el cambio toca modo de ejecución IA o credenciales cloud, mantener la separación cerrada:
   configuración pública persistida en SQLite (`AppSetting`) y secretos en keychain del sistema vía backend.
 - Las mutaciones deben ser atómicas y específicas del recurso.
 - En dominio temporal, no parchear `tracked_minutes` desde frontend como fuente de verdad.
   Si una operación cambia tiempo real, debe persistir `TaskTimeEntry` y dejar que backend derive el agregado.
-- Compatibilidad mínima efectiva del backend: Python 3.9. Evitar sintaxis de tipos no soportada ahí en runtime, especialmente `A | B`; usar `Optional[...]` o `Union[...]`.
+- El backend corre con Python 3.12.
 - Cuando se modifica un `Widget`, normalmente también se actualiza `updated_at` mediante `touch_widget()` en
   [`backend/app/services/widget_service.py`](../../backend/app/services/widget_service.py).
 - Si un cambio toca kanban, revisar si hay que sincronizar workflow con `kanban_service.sync_board_workflow(...)`.

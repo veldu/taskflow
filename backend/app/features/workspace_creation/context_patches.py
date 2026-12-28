@@ -1,9 +1,43 @@
 from __future__ import annotations
-from . import baseline as _baseline
-from . import draft as _draft
 
-globals().update({name: getattr(_draft, name) for name in dir(_draft) if not (name.startswith("__") and name.endswith("__"))})
-globals().update({name: getattr(_baseline, name) for name in dir(_baseline) if not (name.startswith("__") and name.endswith("__"))})
+import json
+import re
+import unicodedata
+from typing import (
+    Any,
+    Dict,
+    List,
+    Optional,
+    Tuple,
+)
+
+from app.schemas.workspace_creation import WorkspaceCreationBlueprint
+
+from .baseline import (
+    PROMPT_INJECTION_GUARDRAIL,
+    _build_modules_for_archetype,
+    _phases_suggest_process,
+    _wrap_untrusted,
+)
+from .draft import (
+    SUPPORTED_STRATEGY_PATTERNS,
+    _build_empty_blueprint,
+    _collect_blueprint_blocking_missing_info,
+    _collect_intent_missing_info,
+    _normalize_archetype_chip_value,
+    _normalize_blueprint_draft,
+    _normalize_conversation_state,
+    _normalize_creation_draft,
+    _normalize_freeze_state,
+    _normalize_intent_profile,
+    _normalize_seed_policy,
+    _normalize_strategy_synthesis,
+    _normalize_text,
+    _normalize_work_type_chip_value,
+    _sanitize_missing_info_for_ui,
+    _sanitize_string_list,
+)
+
 
 def _parse_preference_chip_value(value: Any) -> Optional[bool]:
     clean_value = _normalize_text(value).lower()
@@ -117,82 +151,6 @@ def _apply_context_patch_to_draft(
     next_draft["strategy_synthesis"] = _normalize_strategy_synthesis(strategy)
     next_draft["conversation_state"] = _normalize_conversation_state(conversation_state)
     return next_draft
-
-
-async def _recalculate_session_draft_after_context_patch(
-    draft: Dict[str, Any],
-    current_status: str,
-) -> Tuple[Dict[str, Any], str, str, List[str]]:
-    next_draft = _normalize_creation_draft(draft)
-    intent = next_draft.get("intent_profile", {})
-    prior_conversation_state = next_draft.get("conversation_state", {})
-    prior_freeze_state = next_draft.get("freeze_state", {})
-    language_hint = _normalize_text(prior_conversation_state.get("last_language_hint"))
-    missing_info = _sanitize_missing_info_for_ui(_collect_intent_missing_info(intent))
-    next_status = "interviewing"
-    next_action = "none"
-
-    if _intent_has_strategy_minimum(intent):
-        strategy = _synthesize_strategy_from_draft(intent, next_draft.get("strategy_synthesis", {}))
-        base_modules = _build_modules_for_archetype(
-            strategy.get("archetype") or FALLBACK_STRATEGY_PATTERN,
-            intent,
-            strategy,
-        )
-        enriched_modules, enrichment_meta = await _generate_enriched_modules_with_meta(
-            intent,
-            strategy,
-            base_modules,
-            language_hint=language_hint,
-        )
-        blueprint, freeze_state, blocking_missing_info = _freeze_blueprint(
-            intent,
-            strategy,
-            prior_freeze_state,
-            enriched_modules=enriched_modules,
-            excluded_types=next_draft.get("user_excluded_module_types") or [],
-        )
-        next_draft["strategy_synthesis"] = strategy
-        next_draft["blueprint"] = blueprint
-        next_draft["freeze_state"] = freeze_state
-        next_draft["conversation_state"] = _normalize_conversation_state({
-            **prior_conversation_state,
-            "enrichment_meta": enrichment_meta,
-        })
-
-        if not blocking_missing_info and freeze_state.get("proposal_ready") and freeze_state.get("validated"):
-            next_status = "ready_to_build"
-            next_action = "proposal_ready"
-            missing_info = []
-        else:
-            next_status = "interviewing"
-            next_action = "needs_revision" if current_status == "ready_to_build" else "none"
-            missing_info = blocking_missing_info
-    else:
-        next_draft["strategy_synthesis"] = _normalize_strategy_synthesis({})
-        next_draft["blueprint"] = _build_empty_blueprint(intent.get("seed_policy"))
-        next_draft["freeze_state"] = _normalize_freeze_state({
-            "proposal_ready": False,
-            "defaults_applied": False,
-            "validated": False,
-            "user_confirmed": False,
-            "phase": "interview",
-        })
-        next_draft["conversation_state"] = _normalize_conversation_state({
-            **prior_conversation_state,
-            "enrichment_meta": _normalize_enrichment_meta({}),
-        })
-        next_action = "needs_revision" if current_status == "ready_to_build" else "none"
-
-    next_draft["conversation_state"] = _normalize_conversation_state({
-        **prior_conversation_state,
-        **next_draft.get("conversation_state", {}),
-        "proposal_revision_requested": bool(prior_conversation_state.get("proposal_revision_requested", False)) or current_status == "ready_to_build",
-        "build_confirmed": False,
-        "last_next_action": next_action,
-    })
-
-    return next_draft, next_status, next_action, missing_info
 
 
 def _freeze_blueprint(

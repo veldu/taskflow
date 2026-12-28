@@ -5,9 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
 from app.schemas.task import TaskCreate, TaskListResponse, TaskRead, TaskUpdate
-from app.services import kanban_service
+from app.services import kanban_service, task_service
 from app.services.service_errors import ServiceNotFoundError
-from app.services import task_service
 
 router = APIRouter()
 

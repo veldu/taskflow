@@ -1,6 +1,7 @@
 import pytest
 
 from app.db.models import Workspace
+from app.features.workspace_creation import builder as workspace_creation_builder
 from app.schemas.workspace_creation import (
     WorkspaceCreationBlueprint,
     WorkspaceCreationKanbanColumn,
@@ -12,7 +13,6 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationTrackerModule,
     WorkspaceCreationTrackerPayload,
 )
-from app.features.workspace_creation import builder as workspace_creation_builder
 
 
 class _FakeBuilderSession:

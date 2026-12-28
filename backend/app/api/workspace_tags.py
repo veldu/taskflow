@@ -2,7 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session
-from app.schemas.workspace_tag import WorkspaceTagCreate, WorkspaceTagListResponse, WorkspaceTagRead
+from app.schemas.workspace_tag import (
+    WorkspaceTagCreate,
+    WorkspaceTagListResponse,
+    WorkspaceTagRead,
+)
 from app.services import workspace_tag_service
 from app.services.service_errors import ServiceNotFoundError
 

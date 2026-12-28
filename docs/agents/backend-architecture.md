@@ -18,8 +18,8 @@ El backend es un sidecar local en FastAPI con SQLite y SQLModel. La fuente de ve
   [`backend/app/features/workspace_creation/`](../../backend/app/features/workspace_creation)
 - `app/features/settings/` ya existe como slice propio para configuración global de conexión IA.
   La fuente de verdad del modo `local | cloud` y de los modelos cloud vive ahí.
-- `app/services/` sigue existiendo para dominios más pequeños y para algunos shims de compatibilidad.
-- `app/api/` también conserva shims mínimos en algunos casos, pero los routers reales de esas features viven junto a la feature.
+- `app/services/` sigue existiendo para dominios más pequeños.
+- `app/api/` contiene routers finos; los de las features viven junto a cada feature.
 
 ## Acceso a la API
 
@@ -91,8 +91,7 @@ Nota práctica de workflows:
 - El `completion_mode` no debe depender de qué kanban consuma el workflow.
   Debe derivarse del propio workflow: si existe algún estado `done`, el workflow se trata como `workflow_terminal`; si no, cae en `manual`.
 - Las operaciones de tarea no deben depender de resolver un widget kanban concreto por `task.workflow_id`; la tarea vive en el workflow, no en un único board.
-- Compatibilidad Python real del backend: hoy corre con Python 3.9 del `venv`. No usar anotaciones PEP 604 como `str | None` en módulos importados por FastAPI/Uvicorn, porque ya ha roto varios chats con el error:
-  `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`
+- El backend corre con Python 3.12.
 
 ## Patrón híbrido real
 
@@ -166,17 +165,12 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
 - Split interno de `Create With AI`:
   [`backend/app/features/workspace_creation/flow.py`](../../backend/app/features/workspace_creation/flow.py)
   [`backend/app/features/workspace_creation/draft.py`](../../backend/app/features/workspace_creation/draft.py)
-  [`backend/app/features/workspace_creation/strategy.py`](../../backend/app/features/workspace_creation/strategy.py)
   [`backend/app/features/workspace_creation/baseline.py`](../../backend/app/features/workspace_creation/baseline.py)
   [`backend/app/features/workspace_creation/enrichment.py`](../../backend/app/features/workspace_creation/enrichment.py)
-  [`backend/app/features/workspace_creation/notes.py`](../../backend/app/features/workspace_creation/notes.py)
-  [`backend/app/features/workspace_creation/preview.py`](../../backend/app/features/workspace_creation/preview.py)
   [`backend/app/features/workspace_creation/context_patches.py`](../../backend/app/features/workspace_creation/context_patches.py)
 - Create With AI (builder determinista de widgets desde blueprint):
   [`backend/app/features/workspace_creation/builder.py`](../../backend/app/features/workspace_creation/builder.py)
 - MLX registry y routing por modelo:
-  [`backend/app/engine/mlx_engine.py`](../../backend/app/engine/mlx_engine.py)
-  Nota: ese módulo queda como shim de compatibilidad. El core no debe importarlo; la fuente de verdad nueva es `app/llm/`.
 
 ## Create With AI backend notes
 

@@ -2,7 +2,14 @@ from datetime import datetime
 
 import pytest
 
-from app.db.models import Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import (
+    Task,
+    TaskType,
+    Widget,
+    Workflow,
+    WorkflowState,
+    WorkflowTransition,
+)
 from app.services import workflow_service
 from app.services.service_errors import ServiceNotFoundError
 

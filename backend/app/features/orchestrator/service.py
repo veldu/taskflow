@@ -1,50 +1,14 @@
 import logging
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from rapidfuzz import fuzz
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.schemas.tools import (
-    ArchiveWidgetTool,
-    CreateWidgetTool,
-    GLOBAL_TOOL_MODELS,
-    RenameWidgetTool,
-    RespondTool,
-    RestoreWidgetTool,
-    UpdateNoteContentTool,
-    build_tool_json_schema,
-    get_tool_names_for_context,
-    ManageChecklistItemTool,
-    ConfigureChecklistTool,
-    ConfigureKanbanTool,
-    ConfigureClockTool,
-    ConfigureTrackerTool,
-    ConfigureWorkflowBuilderTool,
-    ControlClockTool,
-    ManageInitiativeTool,
-    ManageKanbanColumnTool,
-    ManageTaskScheduleBlockTool,
-    ManageTaskTypeTool,
-    ManageTaskTool,
-    TransitionTaskTool,
-    ConfigureTaskListTool,
-    ManageTaskTimeTool,
-    ManageCalendarEventTool,
-    ConfigureCalendarTool,
-    ManageWorkflowStateTool,
-    ManageWorkflowTool,
-    ManageWorkflowTransitionTool,
-)
 from app.db.models import Widget
 from app.engine import prompts
-from app.llm import LLMModelRole, llm_service
-from app.services import kanban_service, task_service, temporal_service
-from app.services import task_type_service, workflow_service
-from app.services.kanban_service import KanbanDomainError
-from app.services.service_errors import ServiceNotFoundError
-from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.content_enrichment import RichContentEnricher
+from app.features.orchestrator.errors import SemanticValidationError
 from app.features.orchestrator.handlers import (
     OrchestratorExecutionContext,
     execute_tool,
@@ -54,6 +18,47 @@ from app.features.orchestrator.support import (
     parse_tool_call_list,
     render_markdown_to_html,
 )
+from app.llm import LLMModelRole, llm_service
+from app.schemas.tools import (
+    GLOBAL_TOOL_MODELS,
+    ArchiveWidgetTool,
+    ConfigureCalendarTool,
+    ConfigureChecklistTool,
+    ConfigureClockTool,
+    ConfigureKanbanTool,
+    ConfigureTaskListTool,
+    ConfigureTrackerTool,
+    ConfigureWorkflowBuilderTool,
+    ControlClockTool,
+    CreateWidgetTool,
+    ManageCalendarEventTool,
+    ManageChecklistItemTool,
+    ManageInitiativeTool,
+    ManageKanbanColumnTool,
+    ManageTaskScheduleBlockTool,
+    ManageTaskTimeTool,
+    ManageTaskTool,
+    ManageTaskTypeTool,
+    ManageWorkflowStateTool,
+    ManageWorkflowTool,
+    ManageWorkflowTransitionTool,
+    RenameWidgetTool,
+    RespondTool,
+    RestoreWidgetTool,
+    TransitionTaskTool,
+    UpdateNoteContentTool,
+    build_tool_json_schema,
+    get_tool_names_for_context,
+)
+from app.services import (
+    kanban_service,
+    task_service,
+    task_type_service,
+    temporal_service,
+    workflow_service,
+)
+from app.services.kanban_service import KanbanDomainError
+from app.services.service_errors import ServiceNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -301,20 +306,6 @@ class AIOrchestrator:
             ],
             "workflows": workflows_with_states,
         }
-
-    def _find_task_column_id(self, kanban_config: Dict[str, Any], task_id: str) -> Optional[str]:
-        columns = kanban_config.get("columns", {})
-        if not isinstance(columns, dict):
-            return None
-
-        for column_id, column in columns.items():
-            if not isinstance(column, dict):
-                continue
-            task_ids = column.get("taskIds") if isinstance(column.get("taskIds"), list) else []
-            if task_id in task_ids:
-                return column_id
-
-        return None
 
     def _join_widget_type_labels(self, widget_types: Tuple[str, ...]) -> str:
         labels = [self._widget_type_labels.get(widget_type, f"un widget {widget_type}") for widget_type in widget_types]

@@ -1,10 +1,11 @@
 import uuid
-from datetime import datetime
 from typing import Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.db.models import Task, Widget, Workspace
+from app.features.orchestrator.support import render_markdown_to_html
 from app.schemas.workspace_creation import (
     WorkspaceCreationBlueprint,
     WorkspaceCreationCalendarModule,
@@ -16,11 +17,6 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationTrackerModule,
 )
 from app.services import kanban_service, workflow_service, workspace_service
-from app.features.orchestrator.support import render_markdown_to_html
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def _normalize_module_key(value: str) -> str:
@@ -205,7 +201,7 @@ async def _create_widget(
         name=module.name,
         config=config,
         layout=_build_widget_layout(module.module_type, module.layout_role, role_index),
-        updated_at=_utcnow(),
+        updated_at=utcnow(),
     )
     session.add(widget)
     await session.flush()
@@ -246,8 +242,8 @@ async def _seed_kanban_tasks(
             title=task_seed.title.strip() or "New task",
             description=render_markdown_to_html(task_seed.description) or "",
             position=(index + 1) * 1000,
-            created_at=_utcnow(),
-            updated_at=_utcnow(),
+            created_at=utcnow(),
+            updated_at=utcnow(),
             tags=[],
         )
         await kanban_service.sync_task_completed_field(
@@ -285,8 +281,8 @@ async def build_workspace_from_blueprint(
             "created_with_ai": True,
             "workspace_goal": blueprint.workspace_goal,
         },
-        created_at=_utcnow(),
-        updated_at=_utcnow(),
+        created_at=utcnow(),
+        updated_at=utcnow(),
     )
     session.add(workspace)
     await session.flush()

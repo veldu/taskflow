@@ -1,11 +1,10 @@
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional, Union, Annotated
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, Field, Discriminator
+from pydantic import BaseModel, Discriminator, Field
 from sqlmodel import SQLModel
 
 from app.schemas.workspace import WorkspaceRead
-
 
 WorkspaceCreationStatus = Literal[
     "interviewing",

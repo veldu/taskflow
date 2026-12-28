@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 import time
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, Optional
 
 from app.llm.types import LLMRequest, LLMResult, LLMStreamChunk, LLMUsage
 

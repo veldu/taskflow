@@ -1,8 +1,17 @@
 from datetime import datetime
 
-from app.services import kanban_service
 import pytest
-from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+
+from app.db.models import (
+    Initiative,
+    Task,
+    TaskType,
+    Widget,
+    Workflow,
+    WorkflowState,
+    WorkflowTransition,
+)
+from app.services import kanban_service
 
 
 class _FakeScalarResult:

@@ -1,21 +1,17 @@
-from datetime import datetime
 from typing import Any, Dict
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.db.models import Widget
 from app.schemas.widget import WidgetCreate
+from app.services import kanban_service
 from app.services.html_sanitizer import sanitize_rich_text_html
 from app.services.service_errors import ServiceNotFoundError
-from app.services import kanban_service
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 def touch_widget(widget: Widget) -> Widget:
-    widget.updated_at = _utcnow()
+    widget.updated_at = utcnow()
     return widget
 
 

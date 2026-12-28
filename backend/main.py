@@ -1,8 +1,8 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
 
@@ -14,23 +14,25 @@ logging.basicConfig(
 logging.getLogger("app.features.workspace_creation").setLevel(logging.INFO)
 logging.getLogger("app.features.workspace_creation.intent_classifier").setLevel(logging.INFO)
 
-from app.api import kanban
-from app.api import tasks
-from app.api import task_types
-from app.api import widgets
-from app.api import workflows
-from app.api import workspaces
-from app.api import temporal
-from app.api import workspace_tags
+from app.api import (
+    kanban,
+    task_types,
+    tasks,
+    temporal,
+    widgets,
+    workflows,
+    workspace_tags,
+    workspaces,
+)
+from app.bootstrap import run_startup_tasks
+from app.core.local_access import restrict_to_local_app
+from app.db.database import engine
 from app.features.orchestrator import api as ai_input
 from app.features.settings import api as settings_api
 from app.features.settings.service import get_ai_settings
 from app.features.workspace_creation import api as workspace_creation
-from app.bootstrap import run_startup_tasks
-from app.core.local_access import restrict_to_local_app
-from app.db.database import engine
-from app.db import models
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

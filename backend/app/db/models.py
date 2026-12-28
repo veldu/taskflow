@@ -1,17 +1,23 @@
 import uuid
-from datetime import date, datetime
-from typing import Optional, List, Dict, Any
-from sqlmodel import SQLModel, Field, Relationship, select
-from sqlalchemy import Column, JSON, event, inspect as sa_inspect
+from datetime import date
+from typing import Any, Dict, List, Optional
+
+from pydantic import NaiveDatetime
+from sqlalchemy import JSON, Column, event
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
+from sqlmodel import Field, Relationship, SQLModel, select
+
+from app.core.clock import utcnow
+
 
 # --- WORKSPACE ---
 class Workspace(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     name: str = Field(index=True)
     description: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
     
     is_pinned: bool = Field(default=False) 
     
@@ -36,7 +42,7 @@ class ChatHistory(SQLModel, table=True):
     user_prompt: str
     ai_action: str = Field(description="JSON summary of tool call, e.g. {'tool': 'UpdateNoteTool', 'target': 'Patria'}")
     assistant_response: Optional[str] = Field(default=None, description="Raw LLM JSON response text, used as assistant turn in multi-turn history")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
 
     workspace: Optional[Workspace] = Relationship(back_populates="chat_history")
 
@@ -48,8 +54,8 @@ class WorkspaceCreationSession(SQLModel, table=True):
     blueprint_draft_json: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     missing_info_json: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     created_workspace_id: Optional[str] = Field(default=None, foreign_key="workspace.id", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
     created_workspace: Optional[Workspace] = Relationship(back_populates="creation_sessions")
 
@@ -57,7 +63,7 @@ class WorkspaceCreationSession(SQLModel, table=True):
 class AppSetting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: Optional[str] = Field(default=None)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class WorkspaceTag(SQLModel, table=True):
@@ -65,8 +71,8 @@ class WorkspaceTag(SQLModel, table=True):
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     label: str = Field(index=True)
     color: str = Field(default="#38bdf8")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 
@@ -84,7 +90,7 @@ class Widget(SQLModel, table=True):
     config: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     
     # Timestamps para purga automática
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
     
     # Soft Delete flag
     is_archived: bool = Field(default=False, index=True)
@@ -97,8 +103,8 @@ class Workflow(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     name: str = Field(default="Workflow")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class WorkflowState(SQLModel, table=True):
@@ -108,8 +114,8 @@ class WorkflowState(SQLModel, table=True):
     color: str = Field(default="#94a3b8")
     position: int = Field(default=0, index=True)
     category: str = Field(default="pending")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class WorkflowTransition(SQLModel, table=True):
@@ -117,8 +123,8 @@ class WorkflowTransition(SQLModel, table=True):
     workflow_id: str = Field(foreign_key="workflow.id", index=True)
     from_state_id: str = Field(foreign_key="workflowstate.id", index=True)
     to_state_id: str = Field(foreign_key="workflowstate.id", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class TaskType(SQLModel, table=True):
@@ -128,8 +134,8 @@ class TaskType(SQLModel, table=True):
     icon: str = Field(default="square")
     color: str = Field(default="#64748b")
     default_workflow_id: Optional[str] = Field(default=None, foreign_key="workflow.id", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class Task(SQLModel, table=True):
@@ -142,14 +148,14 @@ class Task(SQLModel, table=True):
     title: str = Field(default="Nueva tarea")
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)
-    completed_at: Optional[datetime] = Field(default=None)
+    completed_at: Optional[NaiveDatetime] = Field(default=None)
     due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     estimate_minutes: Optional[int] = Field(default=None)
     tracked_minutes: int = Field(default=0)
     position: int = Field(default=1000, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
     @property
     def board_widget_id(self) -> str:
@@ -165,44 +171,44 @@ class Event(SQLModel, table=True):
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     title: str = Field(default="New event")
     description: str = Field(default="")
-    starts_at: datetime = Field(index=True)
-    ends_at: datetime = Field(index=True)
+    starts_at: NaiveDatetime = Field(index=True)
+    ends_at: NaiveDatetime = Field(index=True)
     all_day: bool = Field(default=False, index=True)
     timezone: str = Field(default="UTC")
     color: Optional[str] = Field(default=None)
     location: Optional[str] = Field(default=None)
     status: str = Field(default="confirmed", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class TaskTimeEntry(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     task_id: str = Field(foreign_key="task.id", index=True)
-    started_at: datetime = Field(index=True)
-    ended_at: Optional[datetime] = Field(default=None, index=True)
+    started_at: NaiveDatetime = Field(index=True)
+    ended_at: Optional[NaiveDatetime] = Field(default=None, index=True)
     source: str = Field(default="tracker", index=True)
     notes: str = Field(default="")
     metadata_payload: Dict[str, Any] = Field(
         default_factory=dict,
         sa_column=Column("metadata", JSON),
     )
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class TaskScheduleBlock(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     task_id: str = Field(foreign_key="task.id", index=True)
-    starts_at: datetime = Field(index=True)
-    ends_at: datetime = Field(index=True)
+    starts_at: NaiveDatetime = Field(index=True)
+    ends_at: NaiveDatetime = Field(index=True)
     all_day: bool = Field(default=False, index=True)
     status: str = Field(default="planned", index=True)
     source: str = Field(default="manual", index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class Initiative(SQLModel, table=True):
@@ -213,8 +219,8 @@ class Initiative(SQLModel, table=True):
     color: Optional[str] = Field(default=None)
     status: str = Field(default="active", index=True)
     target_date: Optional[date] = Field(default=None, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
 
 class KanbanTask(SQLModel, table=True):
@@ -228,8 +234,8 @@ class KanbanTask(SQLModel, table=True):
     due_date: Optional[date] = Field(default=None, index=True)
     tags: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     position: int = Field(default=1000, index=True)
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: NaiveDatetime = Field(default_factory=utcnow)
+    updated_at: NaiveDatetime = Field(default_factory=utcnow)
 
     @property
     def current_state_id(self) -> str:
@@ -272,7 +278,7 @@ def _sync_task_tracked_minutes_after_time_entry_flush(session: Session, flush_co
     if not tracked_task_ids:
         return
 
-    now = datetime.utcnow()
+    now = utcnow()
     for task_id in tracked_task_ids:
         task = session.get(Task, task_id)
         if task is None or sa_inspect(task).deleted:

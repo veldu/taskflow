@@ -1,22 +1,16 @@
 from __future__ import annotations
-from copy import deepcopy
+
 import json
 import logging
 import re
-import unicodedata
 import uuid
-from datetime import datetime
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
-
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
 
 from app.db.models import WorkspaceCreationSession
 from app.llm import LLMModelRole, llm_service
 from app.schemas.workspace_creation import (
     WorkspaceCreationBlueprint,
-    WorkspaceCreationBuildResponse,
     WorkspaceCreationContextChip,
     WorkspaceCreationInterviewResult,
     WorkspaceCreationLayeredDraft,
@@ -26,12 +20,9 @@ from app.schemas.workspace_creation import (
     WorkspaceCreationProposalPreview,
     WorkspaceCreationProposalPreviewModule,
     WorkspaceCreationProposalPreviewSummary,
-    WorkspaceCreationSessionEnvelope,
     WorkspaceCreationSessionRead,
     WorkspaceCreationStrategyResult,
 )
-from .builder import build_workspace_from_blueprint
-from .intent_classifier import classify_workspace_creation_user_intent
 
 logger = logging.getLogger(__name__)
 
@@ -176,10 +167,6 @@ SOFTWARE_WORK_PATTERN = re.compile(
     r")\b",
     flags=re.IGNORECASE,
 )
-
-
-def _utcnow() -> datetime:
-    return datetime.utcnow()
 
 
 async def _generate_create_surface_response(
@@ -399,10 +386,6 @@ def _build_initial_creation_draft() -> Dict[str, Any]:
     return WorkspaceCreationLayeredDraft(
         blueprint=_build_empty_blueprint(),
     ).model_dump()
-
-
-def _build_initial_blueprint_draft() -> Dict[str, Any]:
-    return _build_initial_creation_draft()
 
 
 def _build_initial_system_message() -> Dict[str, str]:
@@ -1475,3 +1458,65 @@ def _build_follow_up_message(
         "Tell me a bit more about how the work needs to be organized day to day, "
         "and I'll turn that into a first workspace proposal."
     )
+
+
+def _default_structure_decisions(
+    archetype: str,
+    intent: Dict[str, Any],
+) -> List[str]:
+    if archetype == "discovery_plus_delivery":
+        return [
+            "Separate discovery work from delivery work.",
+            "Use discovery outputs to feed the delivery flow.",
+            "Keep an execution list linked to delivery for day-to-day visibility.",
+        ]
+    if archetype == "client_pipeline":
+        return [
+            "Use a single pipeline as the operational backbone.",
+            "Track active items in a compact list for follow-up.",
+        ]
+    if archetype == "software_product":
+        return [
+            "Separate sprint execution from backlog refinement.",
+            "Use a release checklist before every ship.",
+            "Keep architecture decisions in the tech guide.",
+        ]
+    if archetype == "content_creation":
+        return [
+            "Move all content through a single pipeline from idea to published.",
+            "Use the editorial calendar as the source of truth for publish dates.",
+            "Capture style and tone rules in the content brief.",
+        ]
+    if archetype == "operations_sop":
+        return [
+            "Track each process run as a board item.",
+            "Use the SOP checklist to enforce standard steps.",
+            "Document exceptions and rule changes in the process guide.",
+        ]
+    if archetype == "research_project":
+        return [
+            "Move research through collection → active → analysis stages.",
+            "Record all findings in a dedicated notes space.",
+            "Use the research checklist to track standard process steps.",
+        ]
+    if archetype == "personal_productivity":
+        return [
+            "Organize work by time horizon: Someday → This Week → Today.",
+            "Use the focus tracker to see where time actually goes.",
+            "Review goals and commitments weekly.",
+        ]
+    decisions = [
+        "Use one main execution flow for the work.",
+        "Keep reference guidance close to active execution.",
+    ]
+    if intent.get("needs_traceability"):
+        decisions.append("Preserve a compact reference surface for traceability.")
+    return decisions
+
+
+def _default_source_of_truth(intent: Dict[str, Any]) -> str:
+    if intent.get("needs_discovery") and intent.get("needs_delivery"):
+        return "Keep decisions in discovery and execution aligned inside the same workspace."
+    if intent.get("work_type") == "client_pipeline":
+        return "Keep the live pipeline as the operational source of truth."
+    return "Keep the active workflow and key decisions aligned in this workspace."
