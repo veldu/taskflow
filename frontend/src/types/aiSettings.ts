@@ -1,5 +1,5 @@
 export type AIExecutionMode = 'local' | 'cloud';
-export type AICloudProvider = 'openai_compatible';
+type AICloudProvider = 'openai_compatible';
 export type AIConnectionStatus = 'ready' | 'incomplete' | 'invalid';
 export type AIStatusReason =
   | 'missing_api_key'

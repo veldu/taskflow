@@ -11,7 +11,7 @@ export const normalizeSearchValue = (value: string) =>
     .toLowerCase()
     .trim();
 
-export const formatWidgetTypeLabel = (widget: WidgetInstance) => {
+const formatWidgetTypeLabel = (widget: WidgetInstance) => {
   const catalogEntry = WIDGET_CATALOG.find((entry) => entry.type === widget.type);
   if (catalogEntry?.title) {
     return catalogEntry.title;
@@ -23,7 +23,7 @@ export const formatWidgetTypeLabel = (widget: WidgetInstance) => {
     .join(' ');
 };
 
-export const getWidgetIcon = (widgetType: string) =>
+const getWidgetIcon = (widgetType: string) =>
   WIDGET_CATALOG.find((entry) => entry.type === widgetType)?.icon ?? WIDGET_CATALOG[0].icon;
 
 const createReference = (
@@ -42,7 +42,7 @@ const createReference = (
   widgetTypeSnapshot: widgetTypeSnapshot ?? null,
 });
 
-export const scoreWidgetMatch = (
+const scoreWidgetMatch = (
   widget: WidgetInstance,
   query: string,
   workspaceId: string,
@@ -95,7 +95,7 @@ export const scoreWidgetMatch = (
   };
 };
 
-export const scoreTaskMatch = (
+const scoreTaskMatch = (
   task: TaskEntity,
   query: string,
   workspaceId: string,
@@ -140,7 +140,7 @@ export const scoreTaskMatch = (
   };
 };
 
-export const scoreEpicMatch = (
+const scoreEpicMatch = (
   epic: InitiativeEntity,
   query: string,
   workspaceId: string,
@@ -185,7 +185,7 @@ export const scoreEpicMatch = (
   };
 };
 
-export const scoreEventMatch = (
+const scoreEventMatch = (
   event: EventEntity,
   query: string,
   workspaceId: string,

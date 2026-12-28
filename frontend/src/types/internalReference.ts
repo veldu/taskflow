@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { EventEntity, InitiativeEntity } from './temporal';
 import type { TaskEntity, WidgetInstance } from './widget';
 
-export type InternalReferenceKind = 'widget' | 'task' | 'epic' | 'event';
+type InternalReferenceKind = 'widget' | 'task' | 'epic' | 'event';
 
 export type InternalReferenceChipPayload = {
   targetKind: InternalReferenceKind;

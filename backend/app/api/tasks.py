@@ -1,58 +1,14 @@
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.task_serializer import serialize_task, serialize_tasks
 from app.db.database import get_session
 from app.schemas.task import TaskCreate, TaskListResponse, TaskRead, TaskUpdate
-from app.services import kanban_service, task_service
+from app.services import task_service
 from app.services.service_errors import ServiceNotFoundError
 
 router = APIRouter()
-
-
-async def to_task_read(session: AsyncSession, task, workflow_cache: Optional[dict[str, dict]] = None) -> TaskRead:
-    allowed_transition_state_ids = await kanban_service.list_allowed_transition_state_ids(
-        session,
-        task.workflow_id,
-        task.current_state_id,
-    )
-    if workflow_cache is not None and task.workflow_id in workflow_cache:
-        workflow = workflow_cache[task.workflow_id]
-    else:
-        workflow = await kanban_service.get_workflow_presentation(
-            session,
-            task.workspace_id,
-            task.workflow_id,
-        )
-        if workflow_cache is not None:
-            workflow_cache[task.workflow_id] = workflow
-
-    return TaskRead.model_validate(
-        {
-            "id": task.id,
-            "workspace_id": task.workspace_id,
-            "board_widget_id": task.board_widget_id,
-            "column_id": task.column_id,
-            "workflow_id": task.workflow_id,
-            "current_state_id": task.current_state_id,
-            "task_type_id": task.task_type_id,
-            "initiative_id": task.initiative_id,
-            "allowed_transition_state_ids": allowed_transition_state_ids,
-            "title": task.title,
-            "description": task.description,
-            "completed": kanban_service.resolve_task_completed_value(task, workflow),
-            "completed_at": task.completed_at,
-            "due_date": task.due_date,
-            "tags": task.tags,
-            "estimate_minutes": task.estimate_minutes,
-            "tracked_minutes": task.tracked_minutes,
-            "workflow": workflow,
-            "position": task.position,
-            "created_at": task.created_at,
-            "updated_at": task.updated_at,
-        }
-    )
 
 
 @router.get("/workspaces/{workspace_id}", response_model=TaskListResponse)
@@ -61,8 +17,7 @@ async def list_tasks_for_workspace(
     session: AsyncSession = Depends(get_session),
 ):
     tasks = await task_service.list_workspace_tasks(session, workspace_id)
-    workflow_cache: dict[str, dict] = {}
-    return TaskListResponse(tasks=[await to_task_read(session, task, workflow_cache) for task in tasks])
+    return TaskListResponse(tasks=await serialize_tasks(session, tasks))
 
 
 @router.post("/workspaces/{workspace_id}", response_model=TaskRead)
@@ -84,7 +39,7 @@ async def create_task_for_workspace(
             initiative_id=data.initiative_id,
             estimate_minutes=data.estimate_minutes,
         )
-        return await to_task_read(session, task)
+        return await serialize_task(session, task)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -96,7 +51,7 @@ async def get_task(
 ):
     try:
         task = await task_service.get_task_or_raise(session, task_id)
-        return await to_task_read(session, task)
+        return await serialize_task(session, task)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -127,7 +82,7 @@ async def update_task(
             estimate_minutes=data.estimate_minutes,
             tracked_minutes=data.tracked_minutes,
         )
-        return await to_task_read(session, task)
+        return await serialize_task(session, task)
     except ServiceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

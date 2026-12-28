@@ -1,4 +1,4 @@
-export type WorkflowMode = 'reusable';
+type WorkflowMode = 'reusable';
 export type WorkflowStateCategory = 'pending' | 'active' | 'done' | 'cancelled';
 
 export interface WorkflowStateEntity {

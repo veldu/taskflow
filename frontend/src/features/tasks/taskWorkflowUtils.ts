@@ -1,7 +1,7 @@
 import type { TaskEntity, TaskWorkflow } from '../../types/widget';
 import type { TaskWorkflowDefinition, TaskWorkflowSources } from '../workflows/workflowDefinition';
 
-export const getWorkflowDefinitionForTask = (
+const getWorkflowDefinitionForTask = (
   task: TaskEntity,
   sources?: TaskWorkflowSources,
 ): TaskWorkflowDefinition => (
@@ -51,9 +51,6 @@ export const isTaskCompletedWithSources = (
 export const canToggleTaskCompletionForDefinition = (
   definition: TaskWorkflowDefinition,
 ): boolean => definition.completionMode === 'manual';
-
-export const canToggleTaskCompletion = (task: TaskEntity): boolean =>
-  canToggleTaskCompletionForDefinition(getWorkflowDefinitionForTask(task));
 
 export const canToggleTaskCompletionWithSources = (
   task: TaskEntity,

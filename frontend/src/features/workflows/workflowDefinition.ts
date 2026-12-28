@@ -16,7 +16,7 @@ export const getResolvedBoardWorkflowId = (
   boardConfig: KanbanWidgetConfig,
 ): string => boardConfig.workflowId?.trim() || '';
 
-export const buildTaskWorkflowDefinitionFromWorkflow = (
+const buildTaskWorkflowDefinitionFromWorkflow = (
   workflow: WorkflowEntity,
 ): TaskWorkflowDefinition => ({
   columns: Object.fromEntries(
@@ -34,7 +34,7 @@ export const buildTaskWorkflowDefinitionFromWorkflow = (
   completionMode: workflow.states.some((state) => state.category === 'done') ? 'workflow_terminal' : 'manual',
 });
 
-export const buildTaskWorkflowDefinitionFromKanbanConfig = (
+const buildTaskWorkflowDefinitionFromKanbanConfig = (
   boardConfig: KanbanWidgetConfig,
 ): TaskWorkflowDefinition => ({
   columns: boardConfig.columns,

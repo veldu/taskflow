@@ -27,9 +27,6 @@ export const createTaskRequest = async (
     body: payload,
   });
 
-export const fetchTaskRequest = async (taskId: string): Promise<TaskEntity> =>
-  apiRequest<TaskEntity>(`/tasks/${taskId}`);
-
 export const updateTaskRequest = async (
   taskId: string,
   payload: {

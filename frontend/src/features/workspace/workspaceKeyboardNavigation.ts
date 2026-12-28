@@ -1,10 +1,10 @@
 import type { WorkspaceKeyboardNavigationPreset } from '../../types/settings';
 
 export const WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE = 'data-workspace-keyboard-blocking';
-export const WORKSPACE_KEYBOARD_IGNORE_ATTRIBUTE = 'data-workspace-keyboard-ignore';
+const WORKSPACE_KEYBOARD_IGNORE_ATTRIBUTE = 'data-workspace-keyboard-ignore';
 
-export const WORKSPACE_KEYBOARD_PAN_SPEED = 920;
-export const WORKSPACE_KEYBOARD_ZOOM_SPEED = 0.75;
+const WORKSPACE_KEYBOARD_PAN_SPEED = 920;
+const WORKSPACE_KEYBOARD_ZOOM_SPEED = 0.75;
 
 export type WorkspaceKeyboardAction =
   | 'move-up'

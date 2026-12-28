@@ -14,7 +14,7 @@ export interface HSVAColor {
   a: number;
 }
 
-export interface ProfileSettings {
+interface ProfileSettings {
   displayName: string;
   accountEmail: string;
   userRole: string;
@@ -27,7 +27,7 @@ export interface ProfileSettings {
   timezone: string;
 }
 
-export interface AppearanceSettings {
+interface AppearanceSettings {
   themePresetId: string;
   themeColor: HSVAColor;
   workspacePattern: string;
@@ -38,7 +38,7 @@ export interface AppearanceSettings {
 
 export type WorkspaceKeyboardNavigationPreset = 'wasd' | 'left-handed-ijkl';
 
-export interface WorkspaceSettings {
+interface WorkspaceSettings {
   defaultPattern: string;
   showGrid: boolean;
   defaultWorkspaceName: string;
@@ -46,27 +46,27 @@ export interface WorkspaceSettings {
   keyboardNavigationPreset: WorkspaceKeyboardNavigationPreset;
 }
 
-export interface InterfaceSettings {
+interface InterfaceSettings {
   showZoomControls: boolean;
   showThemePicker: boolean;
   sidebarOpenOnLaunch: boolean;
 }
 
-export interface AISettings {
+interface AISettings {
   persistentInstructions: string;
   responseLanguage: string;
   responsePriority: 'speed' | 'balanced' | 'quality';
   allowProfileContext: boolean;
 }
 
-export interface PlanUsageSettings {
+interface PlanUsageSettings {
   currentPlan: string;
   billingStatus: string;
   aiUsageLimit: string;
   unlockedFeatures: string[];
 }
 
-export interface AdvancedSettings {
+interface AdvancedSettings {
   experimentalFlagsEnabled: boolean;
 }
 

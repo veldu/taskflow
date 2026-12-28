@@ -6,9 +6,8 @@ import type { EventEntity, InitiativeEntity, TaskTimeEntryEntity } from './tempo
 import type { TaskTypeEntity } from './taskType';
 import type { WorkflowEntity } from './workflow';
 
-export type WidgetSize = 'SMALL' | 'MEDIUM' | 'LARGE';
-export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
-export type RichTextHtml = string;
+type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
+type RichTextHtml = string;
 
 export interface WidgetLayout {
   x: number;
@@ -18,12 +17,6 @@ export interface WidgetLayout {
   zIndex?: number;
   minimized?: boolean;
   minimizedAt?: string | null;
-}
-
-export interface NotesWidgetConfig {
-  // Persisted as TipTap-generated HTML.
-  content: RichTextHtml;
-  content_format: 'html';
 }
 
 export interface KanbanTaskTag {
@@ -73,8 +66,8 @@ export interface TaskEntity {
 
 export type KanbanTaskEntity = TaskEntity;
 
-export type KanbanCompletionMode = 'manual' | 'workflow_terminal';
-export type KanbanWorkflowBinding = 'local' | 'shared';
+type KanbanCompletionMode = 'manual' | 'workflow_terminal';
+type KanbanWorkflowBinding = 'local' | 'shared';
 
 export interface KanbanColumn {
   id: string;
@@ -106,7 +99,7 @@ export interface ChecklistWidgetConfig {
   showTodayTasks: boolean;
 }
 
-export type TaskCompletionFilter = 'all' | 'open' | 'completed';
+type TaskCompletionFilter = 'all' | 'open' | 'completed';
 export type TaskDateFilter = 'all' | 'overdue' | 'today' | 'this_week' | 'unscheduled';
 export type TaskSortMode = 'created_desc' | 'due_date_asc';
 
@@ -189,18 +182,7 @@ export interface ClockWidgetConfig {
   pomodoroCompletedCycles: number;
 }
 
-export type WidgetConfig =
-  | NotesWidgetConfig
-  | KanbanWidgetConfig
-  | ChecklistWidgetConfig
-  | TaskListWidgetConfig
-  | TrackerWidgetConfig
-  | CalendarWidgetConfig
-  | WorkflowBuilderWidgetConfig
-  | ClockWidgetConfig
-  | EpicWidgetConfig;
-
-export type WidgetConfigRecord = Record<string, unknown>;
+type WidgetConfigRecord = Record<string, unknown>;
 export type WidgetConfigUpdate = object;
 
 export interface WidgetInstance {
@@ -233,7 +215,7 @@ export interface AIOperationPatch extends WidgetConfigRecord {
   target_type?: string;
 }
 
-export interface AIMutation {
+interface AIMutation {
   operation: string;
   widget_id: string;
   patch: AIOperationPatch;

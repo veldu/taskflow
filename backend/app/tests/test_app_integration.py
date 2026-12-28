@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func
+from sqlalchemy import event, func
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import select
 
@@ -176,3 +176,25 @@ def test_deleted_legacy_kanban_task_does_not_come_back(db):
 
     with TestClient(main.app, base_url=LOCAL_URL) as client:
         assert client.get(tasks_url).json()["tasks"] == []
+
+
+def test_listing_tasks_does_not_query_once_per_task(client, db):
+    workspace_id = _create_workspace(client)
+    tasks_url = f"/api/tasks/workspaces/{workspace_id}"
+    statements = []
+
+    def _count_statement(_connection, _cursor, statement, *_args):
+        statements.append(statement)
+
+    def _count_queries():
+        statements.clear()
+        assert client.get(tasks_url).status_code == 200
+        return len(statements)
+
+    event.listen(db.kw["bind"].sync_engine, "before_cursor_execute", _count_statement)
+    client.post(tasks_url, json={"title": "Una"})
+    queries_with_one_task = _count_queries()
+    for index in range(5):
+        client.post(tasks_url, json={"title": str(index)})
+
+    assert _count_queries() == queries_with_one_task

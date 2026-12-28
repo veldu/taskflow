@@ -1,6 +1,6 @@
 import type { Workspace } from './workspace';
 
-export type WorkspaceCreationStatus =
+type WorkspaceCreationStatus =
   | 'interviewing'
   | 'ready_to_build'
   | 'building'
@@ -8,14 +8,14 @@ export type WorkspaceCreationStatus =
   | 'failed'
   | 'discarded';
 
-export type WorkspaceCreationNextAction =
+type WorkspaceCreationNextAction =
   | 'none'
   | 'start_build'
   | 'proposal_ready'
   | 'needs_revision';
 
-export type WorkspaceCreationPresentationMode = 'question' | 'proposal';
-export type WorkspaceCreationContextChipKind =
+type WorkspaceCreationPresentationMode = 'question' | 'proposal';
+type WorkspaceCreationContextChipKind =
   | 'workspace_goal'
   | 'work_type'
   | 'primary_job'
@@ -26,7 +26,7 @@ export type WorkspaceCreationContextChipKind =
   | 'archetype';
 export type WorkspaceCreationContextPatchAction = 'update_chip' | 'remove_chip';
 
-export interface WorkspaceCreationMessage {
+interface WorkspaceCreationMessage {
   id: string;
   role: 'system' | 'user' | 'assistant';
   content: string;
@@ -38,7 +38,7 @@ export interface WorkspaceCreationPresentation {
   supporting_lines: string[];
 }
 
-export interface WorkspaceCreationProposalPreviewSummary {
+interface WorkspaceCreationProposalPreviewSummary {
   columns: string[];
   starter_tasks: string[];
   labels: string[];
@@ -51,18 +51,18 @@ export interface WorkspaceCreationProposalPreviewSummary {
   focusNote: string | null;
 }
 
-export interface WorkspaceCreationProposalPreviewModule {
+interface WorkspaceCreationProposalPreviewModule {
   type: 'kanban' | 'notes' | 'checklist' | 'task_list' | 'tracker' | 'calendar';
   name: string;
   purpose: string;
   summary: WorkspaceCreationProposalPreviewSummary;
 }
 
-export interface WorkspaceCreationProposalPreview {
+interface WorkspaceCreationProposalPreview {
   modules: WorkspaceCreationProposalPreviewModule[];
 }
 
-export interface WorkspaceCreationContextChip {
+interface WorkspaceCreationContextChip {
   id: string;
   kind: WorkspaceCreationContextChipKind;
   label: string;

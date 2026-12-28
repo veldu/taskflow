@@ -29,7 +29,7 @@ import {
   Search,
   Type,
 } from 'lucide-react';
-import { all, createLowlight } from 'lowlight';
+import { common, createLowlight } from 'lowlight';
 import { LiquidContainer } from '../ui/LiquidContainer';
 import { cn } from '../../lib/utils';
 import { WIDGET_CATALOG } from '../../lib/widgetCatalog';
@@ -110,7 +110,7 @@ const SLASH_BASE_COMMANDS = [
   },
 ] as const;
 
-const lowlight = createLowlight(all);
+const lowlight = createLowlight(common);
 
 const normalizeText = (text: string) => (
   text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

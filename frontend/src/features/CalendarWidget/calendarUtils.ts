@@ -1,12 +1,7 @@
 import type {
-  CalendarRangeSnapshot,
   CalendarView,
   CalendarVisibleLayer,
-  DeadlineEntity,
-  EventEntity,
-  TaskScheduleBlockEntity,
-  TaskTimeEntryEntity,
-} from '../../types/temporal';
+  } from '../../types/temporal';
 import type { CalendarWidgetConfig } from '../../types/widget';
 
 export const CALENDAR_VIEW_PRESETS: Record<CalendarView, { w: number; h: number }> = {
@@ -35,7 +30,7 @@ export const parseLocalDateKey = (value: string): Date => {
   return new Date(year, month - 1, day);
 };
 
-export const getFocusDate = (focusDate: string | null): Date => {
+const getFocusDate = (focusDate: string | null): Date => {
   if (!focusDate) {
     return startOfDay(new Date());
   }
@@ -167,44 +162,3 @@ export const getDefaultCreateRange = (): { startsAt: string; endsAt: string } =>
 export const snapshotHasLayer = (config: CalendarWidgetConfig, layer: CalendarVisibleLayer): boolean =>
   config.visibleLayers.includes(layer);
 
-export const countVisibleItems = (snapshot: CalendarRangeSnapshot, config: CalendarWidgetConfig): number => {
-  let count = 0;
-  if (snapshotHasLayer(config, 'events')) {
-    count += snapshot.events.length;
-  }
-  if (snapshotHasLayer(config, 'deadlines')) {
-    count += snapshot.deadlines.length;
-  }
-  if (snapshotHasLayer(config, 'planned')) {
-    count += snapshot.schedule_blocks.length;
-  }
-  if (snapshotHasLayer(config, 'tracked')) {
-    count += snapshot.time_entries.length;
-  }
-  return count;
-};
-
-export const countVisibleCalendarItems = (
-  config: CalendarWidgetConfig,
-  visibleItems: {
-    events: EventEntity[];
-    deadlines: DeadlineEntity[];
-    scheduleBlocks: TaskScheduleBlockEntity[];
-    timeEntries: TaskTimeEntryEntity[];
-  },
-): number => {
-  let count = 0;
-  if (snapshotHasLayer(config, 'events')) {
-    count += visibleItems.events.length;
-  }
-  if (snapshotHasLayer(config, 'deadlines')) {
-    count += visibleItems.deadlines.length;
-  }
-  if (snapshotHasLayer(config, 'planned')) {
-    count += visibleItems.scheduleBlocks.length;
-  }
-  if (snapshotHasLayer(config, 'tracked')) {
-    count += visibleItems.timeEntries.length;
-  }
-  return count;
-};

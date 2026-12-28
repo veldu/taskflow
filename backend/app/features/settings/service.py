@@ -1,3 +1,4 @@
+import asyncio
 from typing import Dict, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -160,7 +161,8 @@ def _assert_cloud_ready(settings: AISettingsResponse) -> None:
 
 async def get_ai_settings(session: AsyncSession) -> AISettingsResponse:
     setting_map = await _get_setting_map(session)
-    return _build_settings_response(setting_map)
+    # El llavero del sistema puede bloquear (p. ej. mientras pide permiso al usuario).
+    return await asyncio.to_thread(_build_settings_response, setting_map)
 
 
 async def get_runtime_ai_settings() -> ResolvedAIRuntimeSettings:
@@ -173,7 +175,7 @@ async def get_runtime_ai_settings() -> ResolvedAIRuntimeSettings:
         settings = await get_ai_settings(session)
 
     _assert_cloud_ready(settings)
-    return _to_runtime_settings(settings)
+    return await asyncio.to_thread(_to_runtime_settings, settings)
 
 
 async def update_ai_settings(session: AsyncSession, payload: AISettingsUpdate) -> AISettingsResponse:
@@ -220,7 +222,7 @@ async def save_ai_credentials(
 ) -> AISettingsResponse:
     settings = await get_ai_settings(session)
     provider = settings.cloud_provider or AICloudProvider.OPENAI_COMPATIBLE
-    ai_secret_service.save_api_key(provider, payload.api_key)
+    await asyncio.to_thread(ai_secret_service.save_api_key, provider, payload.api_key)
     await _clear_validation_state(session)
     await session.commit()
     return await get_ai_settings(session)
@@ -229,7 +231,7 @@ async def save_ai_credentials(
 async def delete_ai_credentials(session: AsyncSession) -> AISettingsResponse:
     settings = await get_ai_settings(session)
     provider = settings.cloud_provider or AICloudProvider.OPENAI_COMPATIBLE
-    ai_secret_service.delete_api_key(provider)
+    await asyncio.to_thread(ai_secret_service.delete_api_key, provider)
     await _clear_validation_state(session)
     await session.commit()
     return await get_ai_settings(session)

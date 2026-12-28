@@ -1,6 +1,6 @@
 import type { InitiativeEntity } from '../../types/temporal';
 
-export const DEFAULT_EPIC_COLOR = '#38bdf8';
+const DEFAULT_EPIC_COLOR = '#38bdf8';
 
 export const EPIC_STATUS_OPTIONS: Array<{
   id: InitiativeEntity['status'];
@@ -35,5 +35,3 @@ export const getEpicColor = (color: string | null | undefined): string =>
 export const getEpicProgress = (completedCount: number, totalCount: number): number =>
   totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-export const formatEpicProgress = (completedCount: number, totalCount: number): string =>
-  `${completedCount}/${totalCount} tasks complete`;

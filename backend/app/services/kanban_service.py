@@ -1,6 +1,6 @@
 import uuid
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -331,6 +331,21 @@ async def list_allowed_transition_state_ids(
         )
     )
     return list(result.scalars().all())
+
+
+async def list_transitions_by_state(
+    session: AsyncSession,
+    workflow_ids: List[str],
+) -> Dict[Tuple[str, str], List[str]]:
+    """Estados alcanzables desde cada `(workflow_id, state_id)`."""
+    result = await session.execute(
+        select(WorkflowTransition).where(WorkflowTransition.workflow_id.in_(workflow_ids))
+    )
+    transitions: Dict[Tuple[str, str], List[str]] = {}
+    for transition in result.scalars().all():
+        key = (transition.workflow_id, transition.from_state_id)
+        transitions.setdefault(key, []).append(transition.to_state_id)
+    return transitions
 
 
 async def get_workflow_presentation(

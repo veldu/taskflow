@@ -13,7 +13,6 @@ import {
 } from './calendarUtils';
 import { getEventTypeConfig, getEventTypeIcon } from './calendarEventPresentation';
 import type {
-  CalendarDragInteractionState,
   TimedItemLayout,
   TimedRenderableItem,
 } from './calendarTypes';
@@ -211,9 +210,6 @@ export const roundMinutesToStep = (minutes: number): number =>
 export const floorMinutesToStep = (minutes: number): number =>
   Math.floor(minutes / MINUTES_STEP) * MINUTES_STEP;
 
-export const ceilMinutesToStep = (minutes: number): number =>
-  Math.ceil(minutes / MINUTES_STEP) * MINUTES_STEP;
-
 export const setDateMinutes = (day: Date, totalMinutes: number): Date => {
   const next = new Date(day);
   const safeMinutes = clamp(totalMinutes, 0, 24 * 60 - MINUTES_STEP);
@@ -243,30 +239,6 @@ export const getEventPresentation = (event: EventEntity) => {
     typeId: type.id,
     typeLabel: type.label,
     icon: (size = 14) => getEventTypeIcon(event, size),
-  };
-};
-
-export const getTimedItemRange = (
-  item: EventEntity | TaskScheduleBlockEntity | TaskTimeEntryEntity,
-  kind: TimedRenderableItem['kind'],
-  dragInteraction: CalendarDragInteractionState,
-): { startsAt: string; endsAt: string } => {
-  if (dragInteraction && dragInteraction.itemId === item.id && dragInteraction.itemType === kind) {
-    return {
-      startsAt: dragInteraction.currentStartsAt,
-      endsAt: dragInteraction.currentEndsAt,
-    };
-  }
-
-  if (kind === 'event') {
-    return { startsAt: (item as EventEntity).starts_at, endsAt: (item as EventEntity).ends_at };
-  }
-  if (kind === 'block') {
-    return { startsAt: (item as TaskScheduleBlockEntity).starts_at, endsAt: (item as TaskScheduleBlockEntity).ends_at };
-  }
-  return {
-    startsAt: (item as TaskTimeEntryEntity).started_at,
-    endsAt: (item as TaskTimeEntryEntity).ended_at ?? formatLocalDateTime(new Date()),
   };
 };
 
@@ -354,25 +326,3 @@ export const buildTimedLayouts = (items: TimedRenderableItem[], hourHeight: numb
   });
 };
 
-export const getDragPreviewMetrics = (
-  dragInteraction: CalendarDragInteractionState,
-  hourHeight: number,
-): { dayKey: string; top: number; height: number } | null => {
-  if (!dragInteraction) {
-    return null;
-  }
-
-  const startsAt = new Date(dragInteraction.currentStartsAt);
-  const endsAt = new Date(dragInteraction.currentEndsAt);
-  const startMinutes = getDateMinutes(startsAt);
-  const durationMinutes = Math.max(
-    MIN_ITEM_MINUTES,
-    Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000),
-  );
-
-  return {
-    dayKey: formatLocalDateKey(startsAt),
-    top: (startMinutes / 60) * hourHeight,
-    height: Math.max(30, (durationMinutes / 60) * hourHeight),
-  };
-};

@@ -1,21 +1,12 @@
-import type { WidgetInstance, KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
-import type { WorkflowEntity } from '../../types/workflow';
+import type { KanbanTaskEntity, TaskListWidgetConfig } from '../../types/widget';
 import type { WorkflowStateCategory } from '../../types/workflow';
 import { createDefaultTaskFilters } from '../tasks/taskFilterUtils';
 import type { TaskWorkflowSources } from '../workflows/workflowDefinition';
-import type { TaskWorkflowDefinition } from '../workflows/workflowDefinition';
-import { getResolvedBoardWorkflowId } from '../workflows/workflowDefinition';
 import { getWorkflowStateForTask } from '../tasks/taskWorkflowUtils';
 
 export type WorkflowOption = {
   id: string;
   label: string;
-};
-
-export type CreateDestinationOption = {
-  id: string;
-  label: string;
-  group: 'simple_board' | 'workflow';
 };
 
 export type StateOption = {
@@ -57,21 +48,6 @@ export type ActiveTaskListChip = {
   onRemove: () => void;
 };
 
-export type CreateWorkflowResolutionSource =
-  | 'manual_board'
-  | 'manual_workflow'
-  | 'task_type'
-  | 'filter'
-  | 'focus'
-  | 'default_board'
-  | 'default_simple_workspace';
-
-export type CreateWorkflowContext = {
-  id: string;
-  label: string;
-  source: CreateWorkflowResolutionSource;
-};
-
 export type DueDateMeta = {
   color: string;
   borderColor: string;
@@ -84,14 +60,7 @@ export type CompletedDateMeta = {
   label: string;
 };
 
-export type StateCategoryMeta = {
-  backgroundColor: string;
-  borderColor: string;
-  color: string;
-  label: string;
-};
-
-export const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
+const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
   version: 6,
   filters: createDefaultTaskFilters(),
   sort: 'due_date_asc',
@@ -106,9 +75,8 @@ export const createDefaultTaskListConfig = (): TaskListWidgetConfig => ({
   },
 });
 
-export const DEFAULT_TASK_LIST_CONFIG = createDefaultTaskListConfig();
 export const DEFAULT_TASK_FILTERS = createDefaultTaskFilters();
-export const SIMPLE_TASKS_WORKFLOW_SUFFIX = '::simple-tasks';
+const SIMPLE_TASKS_WORKFLOW_SUFFIX = '::simple-tasks';
 
 export const COMPLETION_FILTER_LABELS: Record<TaskListWidgetConfig['filters']['completion'], string> = {
   all: 'All tasks',
@@ -129,29 +97,6 @@ export const STATE_TYPE_LABELS: Record<WorkflowStateCategory, string> = {
   active: 'Active',
   done: 'Done',
   cancelled: 'Cancelled',
-};
-
-const STATE_CATEGORY_ACCENTS: Record<WorkflowStateCategory, Omit<StateCategoryMeta, 'label'>> = {
-  pending: {
-    color: 'rgb(251, 191, 36)',
-    borderColor: 'rgba(245,158,11,0.28)',
-    backgroundColor: 'rgba(245,158,11,0.12)',
-  },
-  active: {
-    color: 'rgb(96, 165, 250)',
-    borderColor: 'rgba(59,130,246,0.28)',
-    backgroundColor: 'rgba(59,130,246,0.12)',
-  },
-  done: {
-    color: 'rgb(74, 222, 128)',
-    borderColor: 'rgba(34,197,94,0.3)',
-    backgroundColor: 'rgba(34,197,94,0.12)',
-  },
-  cancelled: {
-    color: 'rgb(248, 113, 113)',
-    borderColor: 'rgba(239,68,68,0.28)',
-    backgroundColor: 'rgba(239,68,68,0.12)',
-  },
 };
 
 export const normalizeTaskListConfig = (rawConfig: unknown): TaskListWidgetConfig => {
@@ -233,41 +178,6 @@ const normalizeTaskListDisplay = (raw: unknown): TaskListWidgetConfig['display']
   };
 };
 
-export const stripHtml = (value: string): string =>
-  value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-
-export const getBoardWorkflowId = (board: WidgetInstance): string =>
-  getResolvedBoardWorkflowId(board.id, {
-    version: 6,
-    workflowId: (
-      board.config
-      && typeof board.config === 'object'
-      && !Array.isArray(board.config)
-      && typeof (board.config as Record<string, unknown>).workflowId === 'string'
-    )
-      ? ((board.config as Record<string, string>).workflowId || null)
-      : null,
-    completionMode: 'manual',
-    taskTypeIds: [],
-    columnOrder: [],
-    columns: {},
-    tagCatalog: [],
-  });
-
-export const isSimpleKanbanBoard = (board: WidgetInstance): boolean => {
-  if (board.type !== 'kanban') {
-    return false;
-  }
-
-  const rawConfig = board.config;
-  if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
-    return true;
-  }
-
-  const workflowId = (rawConfig as Record<string, unknown>).workflowId;
-  return !(typeof workflowId === 'string' && workflowId.trim());
-};
-
 export const getStateLabel = (
   task: KanbanTaskEntity,
   workflowSources?: TaskWorkflowSources,
@@ -279,17 +189,6 @@ export const getStateColor = (
   workflowSources?: TaskWorkflowSources,
 ): string =>
   getWorkflowStateForTask(task, workflowSources)?.color ?? '#94a3b8';
-
-export const getStateCategoryMeta = (
-  task: KanbanTaskEntity,
-  workflowSources?: TaskWorkflowSources,
-): StateCategoryMeta => {
-  const category = getWorkflowStateForTask(task, workflowSources)?.kind ?? 'pending';
-  return {
-    label: STATE_TYPE_LABELS[category],
-    ...STATE_CATEGORY_ACCENTS[category],
-  };
-};
 
 export const toggleArrayValue = <T extends string>(values: T[], value: T): T[] =>
   values.includes(value)
@@ -401,116 +300,6 @@ export const getCompletedDateMeta = (completedAt: string | null, completed = fal
   };
 };
 
-export const getCreateWorkflowSourceLabel = (source: CreateWorkflowResolutionSource): string => {
-  if (source === 'manual_board') {
-    return 'Manual board';
-  }
-
-  if (source === 'manual_workflow') {
-    return 'Manual workflow';
-  }
-
-  if (source === 'task_type') {
-    return 'From type';
-  }
-
-  if (source === 'filter') {
-    return 'From filter';
-  }
-
-  if (source === 'focus') {
-    return 'From focus';
-  }
-
-  if (source === 'default_board') {
-    return 'Default board';
-  }
-
-  return 'Default simple';
-};
-
 export const getSimpleTasksWorkflowId = (workspaceId: string): string =>
   `${workspaceId}${SIMPLE_TASKS_WORKFLOW_SUFFIX}`;
 
-export const getSimpleTasksStateId = (workspaceId: string, stateSuffix: 'todo' | 'done'): string =>
-  `${getSimpleTasksWorkflowId(workspaceId)}::${stateSuffix}`;
-
-export const buildSimpleTasksWorkflowDefinition = (workspaceId: string): TaskWorkflowDefinition => {
-  const todoStateId = getSimpleTasksStateId(workspaceId, 'todo');
-  const doneStateId = getSimpleTasksStateId(workspaceId, 'done');
-
-  return {
-    columnOrder: [todoStateId, doneStateId],
-    columns: {
-      [todoStateId]: {
-        id: todoStateId,
-        title: 'To Do',
-        color: '#64748b',
-        kind: 'pending',
-      },
-      [doneStateId]: {
-        id: doneStateId,
-        title: 'Done',
-        color: '#22c55e',
-        kind: 'done',
-      },
-    },
-    completionMode: 'workflow_terminal',
-  };
-};
-
-export const buildSimpleTasksWorkflowEntity = (workspaceId: string): WorkflowEntity => {
-  const workflowId = getSimpleTasksWorkflowId(workspaceId);
-  const todoStateId = getSimpleTasksStateId(workspaceId, 'todo');
-  const doneStateId = getSimpleTasksStateId(workspaceId, 'done');
-  const now = new Date().toISOString();
-
-  return {
-    id: workflowId,
-    workspace_id: workspaceId,
-    name: 'Simple Tasks',
-    mode: 'reusable',
-    states: [
-      {
-        id: todoStateId,
-        workflow_id: workflowId,
-        name: 'To Do',
-        color: '#64748b',
-        position: 0,
-        category: 'pending',
-        created_at: now,
-        updated_at: now,
-      },
-      {
-        id: doneStateId,
-        workflow_id: workflowId,
-        name: 'Done',
-        color: '#22c55e',
-        position: 1,
-        category: 'done',
-        created_at: now,
-        updated_at: now,
-      },
-    ],
-    transitions: [
-      {
-        id: `${workflowId}::todo->done`,
-        workflow_id: workflowId,
-        from_state_id: todoStateId,
-        to_state_id: doneStateId,
-        created_at: now,
-        updated_at: now,
-      },
-      {
-        id: `${workflowId}::done->todo`,
-        workflow_id: workflowId,
-        from_state_id: doneStateId,
-        to_state_id: todoStateId,
-        created_at: now,
-        updated_at: now,
-      },
-    ],
-    created_at: now,
-    updated_at: now,
-  };
-};

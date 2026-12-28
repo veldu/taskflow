@@ -98,7 +98,7 @@ export const getWorkspacePatternStyle = (
   }
 };
 
-export const isThemePresetMatch = (current: HSVAColor, preset: HSVAColor) =>
+const isThemePresetMatch = (current: HSVAColor, preset: HSVAColor) =>
   current.h === preset.h &&
   current.s === preset.s &&
   current.v === preset.v &&

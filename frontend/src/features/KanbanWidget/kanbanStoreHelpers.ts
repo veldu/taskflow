@@ -11,18 +11,6 @@ const sortKanbanTasks = (tasks: KanbanTaskEntity[]): KanbanTaskEntity[] =>
     return left.created_at.localeCompare(right.created_at);
   });
 
-export const upsertKanbanTask = (
-  tasks: KanbanTaskEntity[],
-  nextTask: KanbanTaskEntity,
-): KanbanTaskEntity[] => {
-  const filtered = tasks.filter((task) => task.id !== nextTask.id);
-  filtered.push(nextTask);
-  return sortKanbanTasks(filtered);
-};
-
-export const removeKanbanTask = (tasks: KanbanTaskEntity[], taskId: string): KanbanTaskEntity[] =>
-  tasks.filter((task) => task.id !== taskId);
-
 export const applyTaskMoveLocally = (
   tasks: KanbanTaskEntity[],
   taskId: string,

@@ -25,7 +25,7 @@ export type WorkspaceTaskFocusFilter =
     label: string;
   };
 
-export type EpicModalState =
+type EpicModalState =
   | {
     mode: 'create';
     initiativeId: null;
@@ -39,24 +39,24 @@ export type EpicModalState =
     forTaskDraft: boolean;
   };
 
-export type PendingTaskInitiativeSelection = {
+type PendingTaskInitiativeSelection = {
   initiativeId: string;
   taskId: string | null;
   forTaskDraft: boolean;
 };
 
-export type TaskTypeModalState = {
+type TaskTypeModalState = {
   sourceTaskId: string | null;
   forTaskDraft: boolean;
 };
 
-export type PendingTaskTypeSelection = {
+type PendingTaskTypeSelection = {
   taskTypeId: string;
   taskId: string | null;
   forTaskDraft: boolean;
 };
 
-export type TaskCreationDraft = {
+type TaskCreationDraft = {
   title?: string;
   description?: string;
   due_date?: string | null;

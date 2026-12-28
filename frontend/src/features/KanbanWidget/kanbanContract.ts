@@ -67,7 +67,7 @@ export const createDefaultKanbanBoardConfig = (): KanbanWidgetConfig => {
   };
 };
 
-export const normalizeKanbanTagCatalog = (rawCatalog: unknown): KanbanTaskTag[] => {
+const normalizeKanbanTagCatalog = (rawCatalog: unknown): KanbanTaskTag[] => {
   if (!Array.isArray(rawCatalog)) {
     return [];
   }

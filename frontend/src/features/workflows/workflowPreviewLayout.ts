@@ -1,6 +1,6 @@
 import type { WorkflowEntity, WorkflowStateCategory, WorkflowStateEntity, WorkflowTransitionEntity } from '../../types/workflow';
 
-export interface WorkflowPreviewDisplayColumn {
+interface WorkflowPreviewDisplayColumn {
   index: number;
   logicalColumn: number | null;
   subcolumnIndex: number;
@@ -9,7 +9,7 @@ export interface WorkflowPreviewDisplayColumn {
   isUnreachable: boolean;
 }
 
-export interface WorkflowPreviewColumnGroup {
+interface WorkflowPreviewColumnGroup {
   id: string;
   label: string;
   kind: 'start' | 'level' | 'unreachable';

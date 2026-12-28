@@ -1,10 +1,10 @@
 export type CalendarView = 'day' | 'three_day' | 'week' | 'month';
 export type CalendarVisibleLayer = 'events' | 'deadlines' | 'planned' | 'tracked' | 'epics';
-export type EventStatus = 'confirmed' | 'cancelled';
-export type TaskTimeEntrySource = 'tracker' | 'manual';
-export type TaskScheduleBlockStatus = 'planned' | 'cancelled' | 'completed';
-export type TaskScheduleBlockSource = 'manual' | 'ai' | 'drag_drop';
-export type InitiativeStatus = 'active' | 'on_hold' | 'completed' | 'cancelled';
+type EventStatus = 'confirmed' | 'cancelled';
+type TaskTimeEntrySource = 'tracker' | 'manual';
+type TaskScheduleBlockStatus = 'planned' | 'cancelled' | 'completed';
+type TaskScheduleBlockSource = 'manual' | 'ai' | 'drag_drop';
+type InitiativeStatus = 'active' | 'on_hold' | 'completed' | 'cancelled';
 
 export interface EventEntity {
   id: string;

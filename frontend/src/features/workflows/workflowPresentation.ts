@@ -1,12 +1,12 @@
 import type { KanbanWidgetConfig, TaskWorkflowState } from '../../types/widget';
 import type { WorkflowEntity, WorkflowStateEntity } from '../../types/workflow';
 
-export const getWorkflowStateLabel = (state: WorkflowStateEntity): string => state.name;
+const getWorkflowStateLabel = (state: WorkflowStateEntity): string => state.name;
 
-export const getWorkflowKind = (state: WorkflowStateEntity): TaskWorkflowState['kind'] =>
+const getWorkflowKind = (state: WorkflowStateEntity): TaskWorkflowState['kind'] =>
   state.category;
 
-export const getWorkflowBoardColumns = (workflow: WorkflowEntity): KanbanWidgetConfig['columns'] =>
+const getWorkflowBoardColumns = (workflow: WorkflowEntity): KanbanWidgetConfig['columns'] =>
   Object.fromEntries(
     workflow.states.map((state) => [state.id, {
       id: state.id,
