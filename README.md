@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="./docs/images/workspace.png" alt="A software project workspace with a board, notes, a checklist and a task list" width="900" />
+  <img src="./docs/images/workspace.png" alt="A mobile app launch workspace with a board, weekly calendar, running time tracker, epics, notes and a checklist" width="900" />
 </p>
 
 ## What it does
