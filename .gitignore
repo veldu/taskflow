@@ -21,6 +21,8 @@ release/
 
 # Backend (Python)
 backend/venv/
+backend/venv-*/
+backend/backups/
 backend/.venv/
 **/__pycache__/
 *.py[cod]

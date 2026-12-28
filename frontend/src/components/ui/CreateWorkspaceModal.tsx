@@ -109,7 +109,10 @@ export const CreateWorkspaceModal = ({
             onClick={onClose}
             className="absolute inset-0 cursor-pointer"
             style={{
-              backgroundColor: 'rgba(0, 0, 0, 0.2)',
+              // La ventana es transparente y el blur no basta: sobre Home se leería el texto de detrás.
+              backgroundColor: view === 'templates'
+                ? 'rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.96)'
+                : 'rgba(0, 0, 0, 0.2)',
               backgroundImage:
                 'linear-gradient(180deg, rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.04), rgba(var(--theme-r),var(--theme-g),var(--theme-b),0.01))',
               willChange: 'opacity',
