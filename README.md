@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/veldu/taskflow/releases/latest"><strong>Download for macOS</strong></a> (Apple Silicon)
+</p>
+
+<p align="center">
   <img src="./docs/images/workspace.png" alt="A mobile app launch workspace with a board, weekly calendar, running time tracker, epics, notes and a checklist" width="900" />
 </p>
 
@@ -24,6 +28,14 @@
 <p align="center">
   <img src="./docs/images/templates.png" alt="Template picker" width="700" />
 </p>
+
+## Install
+
+You need a Mac with Apple Silicon.
+
+1. Download the `.dmg` from the [latest release](https://github.com/veldu/taskflow/releases/latest), open it and drag TaskFlow to Applications.
+2. Open TaskFlow. The app is not notarised, so macOS blocks it the first time.
+3. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
 ## How it is built
 
@@ -45,7 +57,7 @@ Decisions worth a look:
 - **Upgrades protect data.** Versioned migrations run at startup, after an automatic backup. See [`db/schema.py`](./backend/app/db/schema.py).
 - **API keys live in the system keychain**, not in the database or the renderer.
 
-## Run it
+## Run it from source
 
 You need Node.js 24 and Python 3.12. Local AI also needs a Mac with Apple Silicon.
 
@@ -65,7 +77,7 @@ For local AI, also install `requirements-mlx.txt`. Without it, choose cloud mode
 (cd frontend && npm run package)
 ```
 
-The `.dmg` is written to `frontend/release`. It is not notarised, so on other computers macOS blocks it until it is allowed in System Settings > Privacy & Security.
+The `.dmg` is written to `frontend/release`. It is not notarised, so other computers need the steps in [Install](#install).
 
 ## Checks
 
