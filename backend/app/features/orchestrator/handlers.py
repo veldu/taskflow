@@ -384,10 +384,13 @@ async def handle_create_widget(
         config=widget_config,
         layout=layout,
     )
-    session.add(new_widget)
-    await session.commit()
     if tool.widget_type == "kanban":
-        await kanban_service.sync_board_workflow(session, new_widget, commit=True)
+        # Validar antes de tocar la sesión: un board inválido no debe llegar a la DB.
+        kanban_service.normalize_board_config(new_widget.config)
+    session.add(new_widget)
+    if tool.widget_type == "kanban":
+        await kanban_service.sync_board_workflow(session, new_widget)
+    await session.commit()
     await session.refresh(new_widget)
     return [
         {

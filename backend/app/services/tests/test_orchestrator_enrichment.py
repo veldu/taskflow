@@ -138,6 +138,9 @@ async def test_process_user_intent_expands_task_description(monkeypatch: pytest.
     async def _fake_build_focused_kanban_tasks(_session, _focused_widget_id):
         return None
 
+    async def _fake_build_workspace_domain_context(_session, _workspace_id):
+        return {}
+
     async def _fake_llm_generate(messages, *, role, max_tokens=512, temperature=0.1):
         assert role.value == "spotlight"
         assert max_tokens >= 420
@@ -154,6 +157,7 @@ async def test_process_user_intent_expands_task_description(monkeypatch: pytest.
     monkeypatch.setattr(orchestrator, "_get_widgets", _fake_get_widgets)
     monkeypatch.setattr(orchestrator, "_generate_with_retry", _fake_generate_with_retry)
     monkeypatch.setattr(orchestrator, "_build_focused_kanban_tasks", _fake_build_focused_kanban_tasks)
+    monkeypatch.setattr(orchestrator, "_build_workspace_domain_context", _fake_build_workspace_domain_context)
     monkeypatch.setattr("app.features.orchestrator.content_enrichment.llm_service.generate", _fake_llm_generate)
     monkeypatch.setattr("app.features.orchestrator.service.execute_tool", _fake_execute_tool)
 

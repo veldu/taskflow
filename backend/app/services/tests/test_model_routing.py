@@ -40,7 +40,7 @@ def _stub_runtime_settings(monkeypatch):
             },
         )()
 
-    monkeypatch.setattr("app.llm.service.get_runtime_ai_settings", fake_runtime)
+    monkeypatch.setattr("app.llm.service._get_runtime_ai_settings", fake_runtime)
 
 
 @pytest.mark.asyncio
@@ -174,11 +174,11 @@ async def test_orchestrator_uses_spotlight_model_route(monkeypatch):
 
     monkeypatch.setattr("app.features.orchestrator.service.prompts.build_system_prompt", lambda *args, **kwargs: "system prompt")
     monkeypatch.setattr("app.features.orchestrator.service.llm_service.generate", fake_generate)
-    monkeypatch.setattr(orchestrator, "_parse_and_validate", lambda text: "parsed")
+    monkeypatch.setattr(orchestrator, "_parse_and_validate", lambda text, tool_context: "parsed")
 
-    result = await orchestrator._generate_with_retry("Organize the workspace.", widgets=[])
+    result = await orchestrator._generate_with_retry("Organize the workspace.", widgets=[], tool_context="global")
 
-    assert result == "parsed"
+    assert result == ("parsed", "{}")
     assert roles == [LLMModelRole.SPOTLIGHT]
 
 

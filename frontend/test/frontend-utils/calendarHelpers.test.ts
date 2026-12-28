@@ -8,6 +8,7 @@ import {
   syncScheduleBlocksWithTasks,
   syncTimeEntriesWithTasks,
 } from '../../src/features/CalendarWidget/calendarHelpers';
+import { MAX_TIMELINE_ZOOM } from '../../src/features/CalendarWidget/calendarConstants';
 import { createTask } from '../helpers/fixtures';
 import type { TaskScheduleBlockEntity, TaskTimeEntryEntity } from '../../src/types/temporal';
 
@@ -52,7 +53,7 @@ describe('calendarHelpers', () => {
     });
 
     expect(config.view).toBe('three_day');
-    expect(config.timelineZoom).toBe(2.5);
+    expect(config.timelineZoom).toBe(MAX_TIMELINE_ZOOM);
     expect(config.showWeekends).toBe(false);
     expect(config.visibleLayers).toEqual(['events', 'epics']);
     expect(filterTasksForCalendar(

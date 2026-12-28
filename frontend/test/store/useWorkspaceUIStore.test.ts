@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { MAX_WORKSPACE_ZOOM } from '../../src/features/workspace/workspaceZoom';
 import { useWorkspaceUIStore } from '../../src/store/useWorkspaceUIStore';
 
 describe('useWorkspaceUIStore', () => {
@@ -32,7 +33,7 @@ describe('useWorkspaceUIStore', () => {
     act(() => {
       useWorkspaceUIStore.getState().setFocusedWidgetId('widget-1');
       useWorkspaceUIStore.getState().openTaskDetails('task-1');
-      useWorkspaceUIStore.getState().setWorkspaceZoom(99);
+      useWorkspaceUIStore.getState().setWorkspaceZoom('workspace-42', 99);
       useWorkspaceUIStore.getState().registerOpenedWorkspace('workspace-42');
     });
 
@@ -44,7 +45,7 @@ describe('useWorkspaceUIStore', () => {
     };
 
     expect(persisted.state).toEqual({
-      workspaceZoom: 1,
+      workspaceViewportById: { 'workspace-42': { x: 0, y: 0, zoom: MAX_WORKSPACE_ZOOM } },
       lastActiveWorkspaceId: 'workspace-42',
       recentWorkspaceIds: ['workspace-42'],
     });

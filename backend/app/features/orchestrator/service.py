@@ -142,16 +142,17 @@ class AIOrchestrator:
             messages.append({"role": "assistant", "content": assistant_content})
         messages.append({"role": "user", "content": user_prompt})
         
+        # Fuera del try: un fallo del proveedor no es una respuesta que el modelo pueda corregir.
+        logger.info("Orchestrator: Solicitando generación al LLM (Intento 1)...")
+        response = await llm_service.generate(
+            messages,
+            role=LLMModelRole.SPOTLIGHT,
+            max_tokens=4096,
+        )
+        response_text = response.text
+        logger.info(f"Orchestrator: Respuesta raw de la IA:\n{response_text}")
+
         try:
-            logger.info("Orchestrator: Solicitando generación al LLM (Intento 1)...")
-            response = await llm_service.generate(
-                messages,
-                role=LLMModelRole.SPOTLIGHT,
-                max_tokens=4096,
-            )
-            response_text = response.text
-            logger.info(f"Orchestrator: Respuesta raw de la IA:\n{response_text}")
-            
             return self._parse_and_validate(response_text, tool_context), response_text
         except Exception as e:
             logger.warning(f"Error de validación: {str(e)}. Self-Correction...")

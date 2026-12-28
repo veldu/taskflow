@@ -10,8 +10,6 @@ psutil
 fastapi==0.128.0
 # Servidor ASGI para producción
 uvicorn==0.39.0
-# Manejo de subida de archivos (necesario para cuando envíes PDFs/CSVs al backend)
-python-multipart==0.0.20
 # Gestión de variables de entorno y configuración (separado del core en Pydantic v2)
 pydantic-settings==2.7.1
 # Validación de datos core
@@ -29,10 +27,6 @@ greenlet==3.2.5
 
 # --- Conversión Markdown → HTML (Para inyectar contenido de IA en TipTap) ---
 markdown==3.9
-
-# --- Procesamiento de Documentos (RAG / Editor) ---
-# Librería (C++) para leer PDFs y extraer texto limpio
-PyMuPDF==1.26.5
 
 # --- Utilidades Científicas ---
 # Gestión de arrays y cálculos numéricos (usado por MLX)

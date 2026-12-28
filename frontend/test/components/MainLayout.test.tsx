@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../../src/store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../src/store/useWorkspaceUIStore';
 import { renderWithProviders } from '../helpers/renderWithProviders';
 import { createWorkspace } from '../helpers/fixtures';
+import type { Workspace } from '../../src/types/workspace';
 
 vi.mock('framer-motion', async () => {
   const React = await import('react');
@@ -89,13 +90,13 @@ vi.mock('../../src/features/workspaceCreation/CreateWithAIView', () => ({
     onWorkspaceCreated,
   }: {
     onBack: () => void;
-    onWorkspaceCreated: (id: string) => void;
+    onWorkspaceCreated: (workspace: Workspace) => void;
   }) => (
     <div data-testid="create-with-ai-view">
       <button type="button" onClick={onBack}>
         back-from-create-ai
       </button>
-      <button type="button" onClick={() => onWorkspaceCreated('workspace-created')}>
+      <button type="button" onClick={() => onWorkspaceCreated(createWorkspace({ id: 'workspace-created', name: 'AI Space' }))}>
         finish-create-ai
       </button>
     </div>
@@ -239,9 +240,10 @@ describe('MainLayout', () => {
 
   it('opens the created workspace after the AI flow completes', async () => {
     const user = userEvent.setup();
-    const loadWorkspaces = vi.fn().mockImplementation(async () => {
+    const hydrateWorkspace = vi.fn(async (workspace: Workspace) => {
       useWorkspaceStore.setState((state) => ({
-        workspaces: [...state.workspaces, createWorkspace({ id: 'workspace-created', name: 'AI Space' })],
+        workspaces: [...state.workspaces, workspace],
+        activeWorkspaceId: workspace.id,
       }));
     });
 
@@ -250,7 +252,8 @@ describe('MainLayout', () => {
       activeWorkspaceId: null,
       isLoading: false,
       error: undefined,
-      loadWorkspaces,
+      loadWorkspaces: vi.fn().mockResolvedValue(undefined),
+      hydrateWorkspace,
       setActiveWorkspace: (id) => {
         useWorkspaceStore.setState({ activeWorkspaceId: id });
       },
@@ -263,9 +266,7 @@ describe('MainLayout', () => {
 
     await user.click(screen.getByRole('button', { name: 'finish-create-ai' }));
 
-    await waitFor(() => {
-      expect(loadWorkspaces).toHaveBeenCalledTimes(2);
-    });
-    expect(screen.getByTestId('workspace-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('workspace-view')).toBeInTheDocument();
+    expect(hydrateWorkspace).toHaveBeenCalledWith(expect.objectContaining({ id: 'workspace-created' }));
   });
 });

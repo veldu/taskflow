@@ -1,5 +1,5 @@
 // frontend/electron/main.ts
-import { app, BrowserWindow, ipcMain, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +24,34 @@ function resolveDockIconPath() {
   return path.resolve(__dirname, '../public/taskflow-logo-light.png');
 }
 
+const FLUSH_TIMEOUT_MS = 2000;
+// Ventanas cuyos guardados pendientes ya se han enviado: pueden cerrarse.
+const flushedWindows = new WeakSet<BrowserWindow>();
+
+function flushPendingSaves(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed() || win.webContents.isDestroyed() || win.webContents.isCrashed()) {
+    flushedWindows.add(win);
+    return Promise.resolve();
+  }
+
+  const { webContents } = win;
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(safetyTimeout);
+      ipcMain.off('flush-pending-saves-done', handleDone);
+      flushedWindows.add(win);
+      resolve();
+    };
+    const handleDone = (event: IpcMainEvent) => {
+      if (event.sender === webContents) finish();
+    };
+    const safetyTimeout = setTimeout(finish, FLUSH_TIMEOUT_MS);
+
+    ipcMain.on('flush-pending-saves-done', handleDone);
+    webContents.send('flush-pending-saves');
+  });
+}
+
 function createWindow() {
   const iconPath = resolveAppBundleIconPath();
   const win = new BrowserWindow({
@@ -42,6 +70,16 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
     },
+  });
+
+  // En macOS cerrar la ventana no cierra la app: `before-quit` no llega a ejecutarse.
+  win.on('close', (event) => {
+    if (flushedWindows.has(win)) return;
+
+    event.preventDefault();
+    void flushPendingSaves(win).then(() => {
+      if (!win.isDestroyed()) win.close();
+    });
   });
 
   // Si estás en desarrollo, apunta al puerto de Vite
@@ -63,32 +101,16 @@ app.whenReady().then(() => {
   createWindow();
 });
 
-let pendingSavesFlushed = false;
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});
 
 app.on('before-quit', (event) => {
-  if (pendingSavesFlushed) return;
-
-  const targetWindow = BrowserWindow.getAllWindows()[0];
-  if (!targetWindow || targetWindow.webContents.isDestroyed()) {
-    pendingSavesFlushed = true;
-    return;
-  }
+  const unsavedWindows = BrowserWindow.getAllWindows().filter((win) => !flushedWindows.has(win));
+  if (unsavedWindows.length === 0) return;
 
   event.preventDefault();
-
-  const finalize = () => {
-    if (pendingSavesFlushed) return;
-    pendingSavesFlushed = true;
-    app.quit();
-  };
-
-  const safetyTimeout = setTimeout(finalize, 2000);
-  ipcMain.once('flush-pending-saves-done', () => {
-    clearTimeout(safetyTimeout);
-    finalize();
-  });
-
-  targetWindow.webContents.send('flush-pending-saves');
+  void Promise.all(unsavedWindows.map(flushPendingSaves)).then(() => app.quit());
 });
 
 app.on('window-all-closed', () => {

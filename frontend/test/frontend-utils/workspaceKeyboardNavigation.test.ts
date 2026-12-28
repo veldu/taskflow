@@ -38,7 +38,7 @@ describe('workspaceKeyboardNavigation', () => {
     })).toMatchObject({
       canvasDeltaX: 0,
       canvasDeltaY: expect.any(Number),
-      zoomDelta: 0,
+      zoomFactor: 1,
     });
     expect(getWorkspaceKeyboardFrameDelta({
       pressedKeys: ['w'],
@@ -57,7 +57,7 @@ describe('workspaceKeyboardNavigation', () => {
       preset: 'left-handed-ijkl',
       deltaMs: 100,
       scale: 0.7,
-    }).zoomDelta).toBeGreaterThan(0);
+    }).zoomFactor).toBeGreaterThan(1);
   });
 
   it('ignores navigation while typing or when a blocking overlay is open', () => {

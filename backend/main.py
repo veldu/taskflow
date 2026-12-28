@@ -2,7 +2,6 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
@@ -28,6 +27,7 @@ from app.features.settings import api as settings_api
 from app.features.settings.service import get_ai_settings
 from app.features.workspace_creation import api as workspace_creation
 from app.bootstrap import run_startup_tasks
+from app.core.local_access import restrict_to_local_app
 from app.db.database import engine
 from app.db import models
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
@@ -41,13 +41,8 @@ async def lifespan(app: FastAPI):
 # Inicializamos la app con el lifespan
 app = FastAPI(title="TaskFlow API", lifespan=lifespan)
 
-# Permitir que tu Frontend (Vite/Electron) hable con Python
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], # En producción lo limitaremos a localhost
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# La API no tiene autenticación: solo la app local puede usarla.
+restrict_to_local_app(app)
 
 app.include_router(widgets.router, prefix="/api/widgets")
 app.include_router(kanban.router, prefix="/api/kanban")

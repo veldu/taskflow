@@ -9,6 +9,8 @@ import { useWidgetStore } from '../../store/useWidgetStore';
 import type { AICommandResponse } from '../../types/widget';
 
 const UNRECOGNIZED_AI_INTENT_MESSAGE = 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.';
+const AI_PROVIDER_ERROR_MESSAGE = 'El proveedor de IA ha fallado o ha rechazado la petición. Revisa la API key, la URL y el modelo en Ajustes.';
+const AI_REQUEST_FAILED_MESSAGE = 'No se ha podido completar la petición de IA. Inténtalo de nuevo.';
 
 type UndoToastState = {
   message: string;
@@ -97,7 +99,10 @@ export const useAICommandController = (
           unrecognizedMessage: 'Cloud mode needs a valid API key and full model configuration before AI actions can run.',
         };
       }
-      return { unrecognizedMessage: UNRECOGNIZED_AI_INTENT_MESSAGE };
+      if (error instanceof APIError && error.code === 'cloud_provider_error') {
+        return { unrecognizedMessage: AI_PROVIDER_ERROR_MESSAGE };
+      }
+      return { unrecognizedMessage: AI_REQUEST_FAILED_MESSAGE };
     }
   }, [activeWorkspaceId, focusedWidgetId, getViewportCenter]);
 

@@ -21,6 +21,10 @@ El backend es un sidecar local en FastAPI con SQLite y SQLModel. La fuente de ve
 - `app/services/` sigue existiendo para dominios más pequeños y para algunos shims de compatibilidad.
 - `app/api/` también conserva shims mínimos en algunos casos, pero los routers reales de esas features viven junto a la feature.
 
+## Acceso a la API
+
+La API no tiene autenticación. `app/core/local_access.py` rechaza peticiones con un `Origin` distinto del renderer (`localhost:5173`) o un `Host` que no sea local. Para otros orígenes, definir `TASKFLOW_ALLOWED_ORIGINS` separados por comas; `*` se ignora.
+
 ## Modelado actual
 
 Archivo principal:

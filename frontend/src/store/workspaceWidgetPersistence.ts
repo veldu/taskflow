@@ -18,44 +18,80 @@ type PendingWidgetSave = {
   onPersisted?: () => void | Promise<void>;
 };
 
-const pendingWidgetSaves = new Map<string, PendingWidgetSave>();
+const WIDGET_CONFIG_SAVE_DEBOUNCE_MS = 300;
 
-const rollbackPendingSave = (
+// Ediciones que todavía no se han enviado al backend.
+const pendingWidgetSaves = new Map<string, PendingWidgetSave>();
+// Peticiones en curso. Como mucho una por widget, para que lleguen en orden.
+const inFlightWidgetSaves = new Map<string, Promise<boolean>>();
+
+const handleFailedSave = (
   widgetId: string,
-  pendingSave: PendingWidgetSave,
+  failedSave: PendingWidgetSave,
   error: unknown,
 ) => {
-  pendingSave.updateWidgetInStore(widgetId, (widget) => ({
-    ...widget,
-    config: pendingSave.rollbackConfig,
-  }));
-  pendingSave.reportError?.('No se pudieron guardar los cambios del widget. Se ha restaurado el estado anterior.');
   console.error('Error al guardar widget config', error);
+
+  // Si hay una edición más nueva esperando, no la pisamos: ella enviará el config completo.
+  // Solo heredará el último estado que el backend sí confirmó, por si también falla.
+  const newerSave = pendingWidgetSaves.get(widgetId);
+  if (newerSave) {
+    newerSave.rollbackConfig = failedSave.rollbackConfig;
+    return;
+  }
+
+  failedSave.updateWidgetInStore(widgetId, (widget) => ({
+    ...widget,
+    config: failedSave.rollbackConfig,
+  }));
+  failedSave.reportError?.('No se pudieron guardar los cambios del widget. Se ha restaurado el estado anterior.');
 };
 
-const saveWidgetConfig = async (widgetId: string, pendingSave: PendingWidgetSave) => {
+const sendWidgetConfig = async (widgetId: string, save: PendingWidgetSave): Promise<boolean> => {
   try {
     await apiRequest(`/widgets/${widgetId}/config`, {
       method: 'PATCH',
-      body: { config: pendingSave.config },
+      body: { config: save.config },
     });
-    await pendingSave.onPersisted?.();
     return true;
   } catch (error) {
-    rollbackPendingSave(widgetId, pendingSave, error);
+    handleFailedSave(widgetId, save, error);
     return false;
+  } finally {
+    inFlightWidgetSaves.delete(widgetId);
+  }
+};
+
+const persistPendingSave = async (widgetId: string): Promise<void> => {
+  while (inFlightWidgetSaves.has(widgetId)) {
+    await inFlightWidgetSaves.get(widgetId);
+  }
+
+  const save = pendingWidgetSaves.get(widgetId);
+  if (!save) {
+    return;
+  }
+
+  // Se retira antes de enviar: lo que se edite durante la petición crea un guardado nuevo.
+  clearTimeout(save.timeout);
+  pendingWidgetSaves.delete(widgetId);
+
+  const request = sendWidgetConfig(widgetId, save);
+  inFlightWidgetSaves.set(widgetId, request);
+  const wasSaved = await request;
+
+  if (wasSaved) {
+    try {
+      await save.onPersisted?.();
+    } catch (error) {
+      console.error('Error sincronizando tras guardar widget config', error);
+    }
   }
 };
 
 export const flushPendingWidgetSaves = async () => {
-  const saves = Array.from(pendingWidgetSaves.entries());
-  pendingWidgetSaves.clear();
-
-  for (const [widgetId, pendingSave] of saves) {
-    const { timeout } = pendingSave;
-    clearTimeout(timeout);
-    await saveWidgetConfig(widgetId, pendingSave);
-  }
+  const widgetIds = new Set([...pendingWidgetSaves.keys(), ...inFlightWidgetSaves.keys()]);
+  await Promise.all(Array.from(widgetIds, persistPendingSave));
 };
 
 export const updateWidgetConfigWithPersistence = (
@@ -80,13 +116,9 @@ export const updateWidgetConfigWithPersistence = (
       clearTimeout(existing.timeout);
     }
 
-    const timeout = setTimeout(async () => {
-      const pendingSave = pendingWidgetSaves.get(widgetId);
-      if (!pendingSave) return;
-
-      await saveWidgetConfig(widgetId, pendingSave);
-      pendingWidgetSaves.delete(widgetId);
-    }, 300);
+    const timeout = setTimeout(() => {
+      void persistPendingSave(widgetId);
+    }, WIDGET_CONFIG_SAVE_DEBOUNCE_MS);
 
     pendingWidgetSaves.set(widgetId, {
       timeout,

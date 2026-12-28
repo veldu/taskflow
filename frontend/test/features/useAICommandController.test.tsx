@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useAICommandController } from '../../src/features/ai/useAICommandController';
 import { applyAIOperation } from '../../src/store/workspaceAIOperations';
+import { useSettingsStore } from '../../src/store/useSettingsStore';
 import { useWidgetStore } from '../../src/store/useWidgetStore';
 import { useWorkspaceStore } from '../../src/store/useWorkspaceStore';
 import { useWorkspaceUIStore } from '../../src/store/useWorkspaceUIStore';
@@ -29,6 +30,10 @@ describe('useAICommandController', () => {
 
     useWorkspaceStore.setState({ activeWorkspaceId: 'workspace-1' });
     useWorkspaceUIStore.setState({ focusedWidgetId: 'widget-focus' });
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: { ...settings, profile: { ...settings.profile, timezone: 'Europe/Madrid' } },
+    });
 
     const { result } = renderHook(() => useAICommandController(() => ({ x: 320, y: 180 })));
 
@@ -46,6 +51,7 @@ describe('useAICommandController', () => {
         workspace_id: 'workspace-1',
         focused_widget_id: 'widget-focus',
         viewport_center: { x: 320, y: 180 },
+        user_timezone: 'Europe/Madrid',
       }),
     });
     expect(applyAIOperation).toHaveBeenCalledWith('DELETE', 'widget-1', {});
@@ -53,6 +59,25 @@ describe('useAICommandController', () => {
       message: 'Widget eliminado',
       widgetIds: ['widget-1'],
     });
+  });
+
+  it('tells the user when the AI provider fails instead of blaming the prompt', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      json: async () => ({ code: 'cloud_provider_error', message: '401 Unauthorized' }),
+    } as Response);
+    useWorkspaceStore.setState({ activeWorkspaceId: 'workspace-1' });
+
+    const { result } = renderHook(() => useAICommandController(() => null));
+    let response: Awaited<ReturnType<typeof result.current.submitPrompt>>;
+    await act(async () => {
+      response = await result.current.submitPrompt('create a note');
+    });
+
+    expect(response?.unrecognizedMessage).toContain('API key');
+    consoleErrorSpy.mockRestore();
   });
 
   it('returns the backend message when the AI response has no actionable mutations', async () => {

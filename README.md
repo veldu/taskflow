@@ -72,7 +72,7 @@ Electron shell
 
 ## Requisitos
 
-- `Node.js 18+`
+- `Node.js 24+`
 - `Python 3.9+`
 - `macOS con Apple Silicon` para el flujo completo con MLX local
 

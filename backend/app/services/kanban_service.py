@@ -2,10 +2,21 @@ from datetime import date, datetime
 import uuid
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from app.db.models import Initiative, Task, TaskType, Widget, Workflow, WorkflowState, WorkflowTransition
+from app.db.models import (
+    Initiative,
+    Task,
+    TaskScheduleBlock,
+    TaskTimeEntry,
+    TaskType,
+    Widget,
+    Workflow,
+    WorkflowState,
+    WorkflowTransition,
+)
 from app.services import workflow_service
 
 
@@ -716,6 +727,9 @@ async def delete_task(session: AsyncSession, task_id: str) -> None:
     task = await get_task(session, task_id)
     source_column_id = task.current_state_id
 
+    # SQLite no aplica las foreign keys: sin esto quedarían registros huérfanos.
+    await session.execute(sa_delete(TaskTimeEntry).where(TaskTimeEntry.task_id == task_id))
+    await session.execute(sa_delete(TaskScheduleBlock).where(TaskScheduleBlock.task_id == task_id))
     await session.delete(task)
     await session.commit()
     await compact_positions(session, task.workflow_id, source_column_id)

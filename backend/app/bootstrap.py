@@ -121,7 +121,12 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
         boards = list(widgets_result.scalars().all())
 
         for board in boards:
-            board_config = await kanban_service.sync_board_workflow(session, board)
+            try:
+                board_config = await kanban_service.sync_board_workflow(session, board)
+            except kanban_service.KanbanDomainError as exc:
+                # Un board corrupto no puede impedir que arranque toda la app.
+                logger.error("Board kanban %s omitido al arrancar: %s", board.id, exc)
+                continue
             workflow_id = kanban_service.get_board_workflow_id(board)
 
             legacy_tasks_result = await session.execute(

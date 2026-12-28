@@ -45,7 +45,7 @@ describe('workspaceWidgetPersistence', () => {
     });
     expect(globalThis.fetch).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(799);
+    await vi.advanceTimersByTimeAsync(299);
     expect(globalThis.fetch).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
@@ -63,6 +63,82 @@ describe('workspaceWidgetPersistence', () => {
         },
       }),
     });
+  });
+
+  const setupDeferredSaves = () => {
+    const requests: Array<{ content: string; finish: (ok: boolean) => void }> = [];
+    vi.mocked(globalThis.fetch).mockImplementation((_url, options) => new Promise((resolve) => {
+      requests.push({
+        content: JSON.parse(String(options?.body)).config.content,
+        finish: (ok) => resolve({ ok, status: ok ? 200 : 500, json: async () => ({}) } as Response),
+      });
+    }));
+
+    let widget = createWidget({ id: 'widget-race', config: { content: 'base' } });
+    const reportError = vi.fn();
+    const edit = (content: string) => updateWidgetConfigWithPersistence(
+      'widget-race',
+      { content },
+      (_widgetId, updater) => { widget = updater(widget); },
+      reportError,
+    );
+
+    return { requests, reportError, edit, getContent: () => (widget.config as { content: string }).content };
+  };
+
+  it('sends edits made while a previous save is still in flight, one request at a time', async () => {
+    const { requests, edit, getContent } = setupDeferredSaves();
+
+    edit('first');
+    await vi.advanceTimersByTimeAsync(300);
+    edit('second');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(requests.map((request) => request.content)).toEqual(['first']);
+
+    requests[0].finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests.map((request) => request.content)).toEqual(['first', 'second']);
+
+    requests[1].finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getContent()).toBe('second');
+  });
+
+  it('keeps newer edits when an older save fails and rolls back to the last confirmed config', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { requests, reportError, edit, getContent } = setupDeferredSaves();
+
+    edit('first');
+    await vi.advanceTimersByTimeAsync(300);
+    edit('second');
+    requests[0].finish(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getContent()).toBe('second');
+    expect(reportError).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(300);
+    requests[1].finish(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getContent()).toBe('base');
+    expect(reportError).toHaveBeenCalledTimes(1);
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('flush waits for in-flight saves as well as pending ones', async () => {
+    const { requests, edit } = setupDeferredSaves();
+    const onFlushed = vi.fn();
+
+    edit('first');
+    await vi.advanceTimersByTimeAsync(300);
+    edit('second');
+    void flushPendingWidgetSaves().then(onFlushed);
+
+    requests[0].finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onFlushed).not.toHaveBeenCalled();
+    requests[1].finish(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onFlushed).toHaveBeenCalledTimes(1);
   });
 
   it('rolls back optimistic config when persistence fails', async () => {
