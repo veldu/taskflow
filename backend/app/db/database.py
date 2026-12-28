@@ -1,20 +1,15 @@
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from collections.abc import AsyncGenerator
 
-# Usamos el prefijo sqlite+aiosqlite para habilitar el driver asíncrono
-# El archivo se llamará taskflow.db y se creará en la raíz del backend
-DATABASE_URL = "sqlite+aiosqlite:///./taskflow.db"
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-# echo=True imprimirá las consultas SQL en la terminal para depurar.
-engine = create_async_engine(DATABASE_URL, echo=True, future=True)
+from app.core.config import get_database_url, is_sql_echo_enabled
 
-async def get_session() -> AsyncSession:
-    """
-    Generador de sesiones de base de datos asíncronas.
-    Se inyectará en los endpoints de FastAPI mediante Depends().
-    """
-    async_session = sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False
-    )
+# TASKFLOW_SQL_ECHO=1 imprime las consultas SQL.
+engine = create_async_engine(get_database_url(), echo=is_sql_echo_enabled())
+async_session = async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def get_session() -> AsyncGenerator[AsyncSession, None]:
+    """Sesión por petición, inyectada en los endpoints con Depends()."""
     async with async_session() as session:
         yield session

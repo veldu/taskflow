@@ -3,8 +3,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,7 +24,7 @@ from app.api import (
 )
 from app.bootstrap import run_startup_tasks
 from app.core.local_access import restrict_to_local_app
-from app.db.database import engine
+from app.db.database import async_session, engine
 from app.features.orchestrator import api as ai_input
 from app.features.settings import api as settings_api
 from app.features.settings.service import get_ai_settings
@@ -88,11 +86,6 @@ async def root():
 
 @app.get("/ai/health")
 async def health():
-    async_session = sessionmaker(
-        engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-    )
     async with async_session() as session:
         settings = await get_ai_settings(session)
         provider = settings.cloud_provider.value if settings.cloud_provider is not None else "mlx"

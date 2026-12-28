@@ -47,38 +47,6 @@ class _FakeEngine:
 
 
 @pytest.mark.asyncio
-async def test_ensure_sqlite_schema_compatibility_only_adds_missing_columns():
-    connection = _FakeConnection(
-        [
-            _FakeResult(rows=[(0, "id"), (1, "tags")]),
-            _FakeResult(rows=[(0, "id"), (1, "workspace_id")]),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-            _FakeResult(),
-        ]
-    )
-
-    await bootstrap.ensure_sqlite_schema_compatibility(_FakeEngine(connection))
-
-    executed_sql = [sql for sql, _ in connection.executed]
-    assert executed_sql[0] == "PRAGMA table_info('kanbantask')"
-    assert executed_sql[1] == "ALTER TABLE kanbantask ADD COLUMN due_date DATE"
-    assert executed_sql[2] == "PRAGMA table_info('task')"
-    assert executed_sql[3] == "ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0"
-    assert executed_sql[4] == "ALTER TABLE task ADD COLUMN completed_at DATETIME"
-    assert executed_sql[5] == "ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"
-    assert executed_sql[6] == "ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0"
-    assert executed_sql[7] == "ALTER TABLE task ADD COLUMN task_type_id TEXT"
-    assert executed_sql[8] == "ALTER TABLE task ADD COLUMN initiative_id TEXT"
-
-
-@pytest.mark.asyncio
 async def test_purge_archived_widgets_uses_retention_window():
     connection = _FakeConnection([_FakeResult(rowcount=3)])
 
@@ -92,10 +60,7 @@ async def test_purge_archived_widgets_uses_retention_window():
 async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     calls = []
 
-    async def fake_ensure_database_ready(db_engine):
-        calls.append(("db_ready", db_engine))
-
-    async def fake_ensure_sqlite_schema_compatibility(db_engine):
+    async def fake_ensure_schema(db_engine):
         calls.append(("schema", db_engine))
 
     async def fake_purge_archived_widgets(db_engine, retention_days=7):
@@ -112,8 +77,7 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     async def fake_cleanup_orphan_workspace_domain_rows(db_engine):
         calls.append(("cleanup_orphans", db_engine))
 
-    monkeypatch.setattr(bootstrap, "ensure_database_ready", fake_ensure_database_ready)
-    monkeypatch.setattr(bootstrap, "ensure_sqlite_schema_compatibility", fake_ensure_sqlite_schema_compatibility)
+    monkeypatch.setattr(bootstrap, "ensure_schema", fake_ensure_schema)
     monkeypatch.setattr(bootstrap, "cleanup_orphan_workspace_domain_rows", fake_cleanup_orphan_workspace_domain_rows)
     monkeypatch.setattr(bootstrap, "ensure_task_domain_compatibility", fake_ensure_task_domain_compatibility)
     monkeypatch.setattr(bootstrap, "purge_archived_widgets", fake_purge_archived_widgets)
@@ -122,7 +86,6 @@ async def test_run_startup_tasks_executes_pipeline_in_order(monkeypatch):
     await bootstrap.run_startup_tasks("db")
 
     assert calls == [
-        ("db_ready", "db"),
         ("schema", "db"),
         ("cleanup_orphans", "db"),
         ("task_domain", "db"),

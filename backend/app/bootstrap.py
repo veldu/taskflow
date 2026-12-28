@@ -1,19 +1,21 @@
+import asyncio
 import logging
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
-from sqlmodel import SQLModel, select
+from sqlmodel import select
 
 from app.db.models import KanbanTask, Task, Widget, Workspace
+from app.db.schema import upgrade_database
 from app.services import kanban_service, workflow_service
 
 logger = logging.getLogger(__name__)
 
 
-async def ensure_database_ready(db_engine) -> None:
-    async with db_engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
+async def ensure_schema(db_engine) -> None:
+    await asyncio.to_thread(upgrade_database, Path(db_engine.url.database))
 
 
 async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
@@ -45,60 +47,6 @@ async def cleanup_orphan_workspace_domain_rows(db_engine) -> None:
             "Limpieza de dominio huérfano: %s fila(s) eliminadas tras detectar referencias a workspaces borrados.",
             deleted_rows,
         )
-
-
-async def ensure_sqlite_schema_compatibility(db_engine) -> None:
-    async with db_engine.begin() as conn:
-        result = await conn.execute(text("PRAGMA table_info('kanbantask')"))
-        existing_columns = {row[1] for row in result.fetchall()}
-
-        if "tags" not in existing_columns:
-            await conn.execute(
-                text("ALTER TABLE kanbantask ADD COLUMN tags JSON NOT NULL DEFAULT '[]'")
-            )
-            logger.info("Migración SQLite: añadida columna kanbantask.tags.")
-
-        if "due_date" not in existing_columns:
-            await conn.execute(text("ALTER TABLE kanbantask ADD COLUMN due_date DATE"))
-            logger.info("Migración SQLite: añadida columna kanbantask.due_date.")
-
-        task_result = await conn.execute(text("PRAGMA table_info('task')"))
-        task_columns = {row[1] for row in task_result.fetchall()}
-
-        if "completed" not in task_columns:
-            await conn.execute(
-                text("ALTER TABLE task ADD COLUMN completed BOOLEAN NOT NULL DEFAULT 0")
-            )
-            logger.info("Migración SQLite: añadida columna task.completed.")
-
-        if "completed_at" not in task_columns:
-            await conn.execute(text("ALTER TABLE task ADD COLUMN completed_at DATETIME"))
-            logger.info("Migración SQLite: añadida columna task.completed_at.")
-
-        if "estimate_minutes" not in task_columns:
-            await conn.execute(text("ALTER TABLE task ADD COLUMN estimate_minutes INTEGER"))
-            logger.info("Migración SQLite: añadida columna task.estimate_minutes.")
-
-        if "tracked_minutes" not in task_columns:
-            await conn.execute(
-                text("ALTER TABLE task ADD COLUMN tracked_minutes INTEGER NOT NULL DEFAULT 0")
-            )
-            logger.info("Migración SQLite: añadida columna task.tracked_minutes.")
-
-        if "task_type_id" not in task_columns:
-            await conn.execute(text("ALTER TABLE task ADD COLUMN task_type_id TEXT"))
-            logger.info("Migración SQLite: añadida columna task.task_type_id.")
-
-        if "initiative_id" not in task_columns:
-            await conn.execute(text("ALTER TABLE task ADD COLUMN initiative_id TEXT"))
-            logger.info("Migración SQLite: añadida columna task.initiative_id.")
-
-        history_result = await conn.execute(text("PRAGMA table_info('chathistory')"))
-        history_columns = {row[1] for row in history_result.fetchall()}
-
-        if "assistant_response" not in history_columns:
-            await conn.execute(text("ALTER TABLE chathistory ADD COLUMN assistant_response TEXT"))
-            logger.info("Migración SQLite: añadida columna chathistory.assistant_response.")
 
 
 async def ensure_task_domain_compatibility(db_engine) -> None:
@@ -135,6 +83,9 @@ async def ensure_task_domain_compatibility(db_engine) -> None:
             legacy_tasks = list(legacy_tasks_result.scalars().all())
 
             for legacy_task in legacy_tasks:
+                # Se copia una sola vez: si la fila siguiera ahí, una tarea borrada
+                # por el usuario reaparecería en el siguiente arranque.
+                await session.delete(legacy_task)
                 existing_task = await session.get(Task, legacy_task.id)
                 if existing_task is not None:
                     continue
@@ -197,8 +148,7 @@ async def purge_old_chat_history(db_engine, keep_per_workspace: int = 50) -> int
 
 async def run_startup_tasks(db_engine) -> None:
     logger.info("Iniciando conexión a la base de datos...")
-    await ensure_database_ready(db_engine)
-    await ensure_sqlite_schema_compatibility(db_engine)
+    await ensure_schema(db_engine)
     await cleanup_orphan_workspace_domain_rows(db_engine)
     await ensure_task_domain_compatibility(db_engine)
     logger.info("Base de datos lista.")

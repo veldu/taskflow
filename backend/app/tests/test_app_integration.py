@@ -4,13 +4,12 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import select
 
 import main
 from app.db.database import get_session
-from app.db.models import TaskScheduleBlock, TaskTimeEntry, Widget
+from app.db.models import KanbanTask, TaskScheduleBlock, TaskTimeEntry, Widget
 from app.features.orchestrator import service as orchestrator_service
 from app.llm.errors import CloudProviderRequestError
 
@@ -22,7 +21,7 @@ FOREIGN_ORIGIN = {"Origin": "https://evil.example"}
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
-    session_factory = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _get_test_session():
         async with session_factory() as session:
@@ -148,3 +147,32 @@ def test_ai_provider_error_reaches_the_client(client, monkeypatch):
     assert response.status_code == 502
     assert response.json()["code"] == "cloud_provider_error"
     assert len(calls) == 1
+
+
+def test_deleted_legacy_kanban_task_does_not_come_back(db):
+    async def _insert_legacy_task(workspace_id):
+        async with db() as session:
+            board = Widget(
+                workspace_id=workspace_id,
+                type="kanban",
+                name="Board",
+                config={"columnOrder": ["todo"], "columns": {"todo": {"title": "Todo"}}},
+                layout={},
+            )
+            session.add(board)
+            await session.flush()
+            session.add(KanbanTask(workspace_id=workspace_id, board_widget_id=board.id, column_id="todo", title="Antigua"))
+            await session.commit()
+
+    with TestClient(main.app, base_url=LOCAL_URL) as client:
+        workspace_id = _create_workspace(client)
+        client.portal.call(_insert_legacy_task, workspace_id)
+
+    tasks_url = f"/api/tasks/workspaces/{workspace_id}"
+    with TestClient(main.app, base_url=LOCAL_URL) as client:
+        [task] = client.get(tasks_url).json()["tasks"]
+        assert task["title"] == "Antigua"
+        client.delete(f"/api/kanban/tasks/{task['id']}")
+
+    with TestClient(main.app, base_url=LOCAL_URL) as client:
+        assert client.get(tasks_url).json()["tasks"] == []
