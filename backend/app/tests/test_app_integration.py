@@ -198,3 +198,107 @@ def test_listing_tasks_does_not_query_once_per_task(client, db):
         client.post(tasks_url, json={"title": str(index)})
 
     assert _count_queries() == queries_with_one_task
+
+
+def _overlaps(first, second) -> bool:
+    return (
+        first["x"] < second["x"] + second["w"]
+        and second["x"] < first["x"] + first["w"]
+        and first["y"] < second["y"] + second["h"]
+        and second["y"] < first["y"] + first["h"]
+    )
+
+
+def test_every_template_builds_a_workspace_without_overlapping_widgets(client):
+    templates = client.get("/api/workspace-templates/").json()
+
+    assert len(templates) >= 3
+    for template in templates:
+        response = client.post(f"/api/workspace-templates/{template['id']}/workspaces")
+
+        assert response.status_code == 200, response.text
+        widgets = response.json()["widgets"]
+        assert sorted(widget["type"] for widget in widgets) == sorted(template["widget_types"])
+        layouts = [widget["layout"] for widget in widgets]
+        assert not any(_overlaps(a, b) for i, a in enumerate(layouts) for b in layouts[i + 1:]), template["id"]
+    assert len(client.get("/api/workspaces/").json()) == len(templates)
+
+
+def test_unknown_template_is_a_404(client):
+    assert client.post("/api/workspace-templates/nope/workspaces").status_code == 404
+
+
+def test_exported_workspace_can_be_imported_as_an_independent_copy(client, db):
+    original = client.post("/api/workspace-templates/software-project/workspaces").json()
+    workspace_id = original["id"]
+    task = client.post(f"/api/tasks/workspaces/{workspace_id}", json={"title": "done"}).json()
+    note = next(widget for widget in original["widgets"] if widget["type"] == "notes")
+    link = f'<p><span data-target-id="{task["id"]}">done</span></p><script>alert(1)</script>'
+    now = datetime(2026, 1, 1, 9)
+
+    async def _prepare():
+        async with db() as session:
+            (await session.get(Widget, note["id"])).config = {"content": link, "content_format": "html"}
+            session.add(TaskTimeEntry(workspace_id=workspace_id, task_id=task["id"], started_at=now, ended_at=now + timedelta(hours=1)))
+            session.add(TaskTimeEntry(workspace_id=workspace_id, task_id=task["id"], started_at=now + timedelta(hours=2)))
+            await session.commit()
+
+    client.portal.call(_prepare)
+    exported = client.get(f"/api/workspaces/{workspace_id}/export").json()
+    response = client.post("/api/workspaces/import", json=exported)
+
+    assert response.status_code == 200, response.text
+    copy = response.json()
+    tasks = client.get(f"/api/tasks/workspaces/{workspace_id}").json()["tasks"]
+    copied_tasks = client.get(f"/api/tasks/workspaces/{copy['id']}").json()["tasks"]
+    copied_task = next(item for item in copied_tasks if item["title"] == "done")
+    copied_board = next(widget for widget in copy["widgets"] if widget["type"] == "kanban")
+    copied_list = next(widget for widget in copy["widgets"] if widget["type"] == "task_list")
+    copied_note = next(widget for widget in copy["widgets"] if widget["type"] == "notes")
+
+    assert sorted(item["title"] for item in copied_tasks) == sorted(item["title"] for item in tasks)
+    assert not {item["id"] for item in copied_tasks} & {item["id"] for item in tasks}
+    assert copied_task["tracked_minutes"] == 60
+    assert copied_list["config"]["filters"]["workflowIds"] == [copied_board["config"]["workflowId"]]
+    assert copied_note["config"]["content"] == f'<p><span data-target-id="{copied_task["id"]}">done</span></p>'
+
+    # Borrar la copia no toca el original.
+    assert client.delete(f"/api/workspaces/{copy['id']}").status_code == 200
+    assert len(client.get(f"/api/tasks/workspaces/{workspace_id}").json()["tasks"]) == len(tasks)
+
+
+def test_short_legacy_state_ids_do_not_alter_user_text(client):
+    workspace_id = _create_workspace(client)
+    client.post(
+        "/api/widgets/",
+        json={
+            "workspace_id": workspace_id,
+            "type": "kanban",
+            "name": "done",
+            "config": {"columnOrder": ["done"], "columns": {"done": {"title": "done", "kind": "done"}}},
+            "layout": {},
+        },
+    )
+
+    exported = client.get(f"/api/workspaces/{workspace_id}/export").json()
+    board = client.post("/api/workspaces/import", json=exported).json()["widgets"][0]
+
+    column_id = board["config"]["columnOrder"][0]
+    column = board["config"]["columns"][column_id]
+    assert column_id != "done"
+    assert (board["name"], column["id"], column["title"], column["kind"]) == ("done", column_id, "done", "done")
+
+
+@pytest.mark.parametrize("damage", ["format", "version", "tables", "orphan"])
+def test_damaged_import_is_rejected_and_nothing_is_saved(client, damage):
+    workspace_id = client.post("/api/workspace-templates/software-project/workspaces").json()["id"]
+    exported = client.get(f"/api/workspaces/{workspace_id}/export").json()
+    if damage == "orphan":
+        exported["tables"]["workflows"] = []
+    else:
+        exported.pop(damage)
+
+    response = client.post("/api/workspaces/import", json=exported)
+
+    assert response.status_code == 400
+    assert len(client.get("/api/workspaces/").json()) == 1

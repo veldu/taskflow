@@ -4,18 +4,19 @@ import { createPortal } from 'react-dom';
 import {
   Bot,
   CircleUserRound,
-  CreditCard,
+  Database,
   Layers3,
   MonitorCog,
   Paintbrush,
-  Sparkles,
 } from 'lucide-react';
 import { colord } from 'colord';
 import { LiquidContainer } from './LiquidContainer';
+import { SettingsDataPanel } from './SettingsDataPanel';
 import { ThemePicker } from './ThemePicker';
 import { DropdownSelect, type DropdownSelectItem } from './DropdownSelect';
 import { useAISettingsStore } from '../../store/useAISettingsStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import type { Workspace } from '../../types/workspace';
 import type { AIConnectionStatus, AIExecutionMode, AISettingsUpdate, AIStatusReason } from '../../types/aiSettings';
 import {
   DEFAULT_APP_SETTINGS,
@@ -39,6 +40,7 @@ import {
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onWorkspaceImported: (workspace: Workspace) => Promise<void>;
 }
 
 type SettingsSection = {
@@ -48,14 +50,12 @@ type SettingsSection = {
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
 };
 
-const SETTINGS_SECTION_TO_KEY: Record<SettingsSectionId, keyof AppSettings> = {
+const SETTINGS_SECTION_TO_KEY: Record<Exclude<SettingsSectionId, 'data'>, keyof AppSettings> = {
   profile: 'profile',
   appearance: 'appearance',
   workspace: 'workspace',
   interface: 'interface',
   ai: 'ai',
-  'plan-usage': 'planUsage',
-  advanced: 'advanced',
 };
 
 const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -90,16 +90,10 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: Bot,
   },
   {
-    id: 'plan-usage',
-    label: 'Plan & usage',
-    description: 'Subscription and limits',
-    icon: CreditCard,
-  },
-  {
-    id: 'advanced',
-    label: 'Advanced',
-    description: 'Resets and experiments',
-    icon: Sparkles,
+    id: 'data',
+    label: 'Data',
+    description: 'Import, export and backups',
+    icon: Database,
   },
 ];
 
@@ -192,19 +186,6 @@ const SettingField = ({
     {children}
     {hint ? <span className="text-[12px] text-[var(--text-secondary)]">{hint}</span> : null}
   </label>
-);
-
-const PlaceholderPanel = ({ label }: { label: string }) => (
-  <SettingsSectionCard>
-    <div className="space-y-3">
-      <div>
-        <p className="text-[15px] font-bold text-[var(--text-primary)]">{label}</p>
-      </div>
-      <div className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-color)] bg-[var(--bg-surface-hover)] px-4 py-3 text-[12px] font-medium text-[var(--text-secondary)]">
-        The controls for this section will be added next.
-      </div>
-    </div>
-  </SettingsSectionCard>
 );
 
 const ProfilePanel = ({
@@ -1107,7 +1088,7 @@ const AIConnectionPanel = () => {
   );
 };
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, onWorkspaceImported }) => {
   const settings = useSettingsStore((state) => state.settings);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -1158,7 +1139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   };
 
   const handleReset = () => {
-    if (activeSection === 'ai') {
+    if (activeSection === 'ai' || activeSection === 'data') {
       return;
     }
 
@@ -1307,13 +1288,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                   ) : activeSection === 'ai' ? (
                     <AIConnectionPanel />
                   ) : (
-                    <PlaceholderPanel label={activeSectionMeta.label} />
+                    <SettingsDataPanel onWorkspaceImported={onWorkspaceImported} />
                   )}
                 </div>
 
                 <footer className="shrink-0 border-t border-[var(--border-color)] px-7 py-5">
                   <div className="flex items-center justify-between gap-3">
-                    <SettingsActionButton onClick={handleReset} disabled={activeSection === 'ai'}>Reset</SettingsActionButton>
+                    <SettingsActionButton onClick={handleReset} disabled={activeSection === 'ai' || activeSection === 'data'}>Reset</SettingsActionButton>
 
                     <div className="flex items-center gap-2">
                       <SettingsActionButton onClick={onClose}>Cancel</SettingsActionButton>

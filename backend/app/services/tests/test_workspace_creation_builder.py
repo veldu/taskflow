@@ -50,7 +50,7 @@ async def test_create_widget_persists_tracker_focus_note():
         session,
         workspace_id="workspace-1",
         module=module,
-        role_index=0,
+        layout={},
         workspace_goal="Protect deep work.",
         include_guidance_notes=True,
     )
@@ -80,7 +80,7 @@ async def test_create_widget_persists_task_list_with_canonical_filters():
         session,
         workspace_id="workspace-1",
         module=module,
-        role_index=0,
+        layout={},
         workspace_goal="Run the sprint.",
         include_guidance_notes=True,
     )
@@ -141,7 +141,7 @@ async def test_create_widget_links_ai_kanban_to_reusable_workflow(monkeypatch: p
         session,
         workspace_id="workspace-1",
         module=module,
-        role_index=0,
+        layout={},
         workspace_goal="Run the sprint.",
         include_guidance_notes=True,
     )

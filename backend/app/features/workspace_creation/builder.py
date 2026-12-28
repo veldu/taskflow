@@ -1,5 +1,5 @@
 import uuid
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,27 +49,36 @@ def _build_widget_dimensions(widget_type: str) -> Dict[str, int]:
     return {"w": 550, "h": 600}
 
 
-def _build_widget_layout(widget_type: str, layout_role: str, role_index: int) -> Dict[str, int]:
-    workspace_origin = {"x": 3500, "y": 3500}
-    anchor_positions = {
-        "primary": {"x": 80, "y": 110},
-        "secondary": {"x": 780, "y": 110},
-        "supporting": {"x": 80, "y": 860},
-        "reference": {"x": 720, "y": 860},
-        "overview": {"x": 80, "y": 1600},
-    }
-    anchor = anchor_positions.get(layout_role, anchor_positions["supporting"])
-    dimensions = _build_widget_dimensions(widget_type)
-    column_offset = (role_index % 2) * 680
-    row_offset = (role_index // 2) * 500
+_LAYOUT_ORIGIN = {"x": 3580, "y": 3610}
+_LAYOUT_ROW_WIDTH = 1760
+_LAYOUT_GAP = 40
+_LAYOUT_ROLE_ORDER = ("primary", "secondary", "supporting", "reference", "overview")
 
-    return {
-        "x": workspace_origin["x"] + anchor["x"] + column_offset,
-        "y": workspace_origin["y"] + anchor["y"] + row_offset,
-        "w": dimensions["w"],
-        "h": dimensions["h"],
-        "zIndex": 100 + role_index,
-    }
+
+def _build_widget_layouts(modules: List[WorkspaceCreationModule]) -> List[Dict[str, int]]:
+    """Coloca los widgets por filas según su rol, sin que se solapen."""
+
+    def role_priority(index: int) -> int:
+        role = modules[index].layout_role
+        return _LAYOUT_ROLE_ORDER.index(role if role in _LAYOUT_ROLE_ORDER else "supporting")
+
+    layouts: List[Dict[str, int]] = [{} for _ in modules]
+    x = y = row_height = 0
+    for order, index in enumerate(sorted(range(len(modules)), key=role_priority)):
+        dimensions = _build_widget_dimensions(modules[index].module_type)
+        if x and x + dimensions["w"] > _LAYOUT_ROW_WIDTH:
+            x = 0
+            y += row_height + _LAYOUT_GAP
+            row_height = 0
+        layouts[index] = {
+            "x": _LAYOUT_ORIGIN["x"] + x,
+            "y": _LAYOUT_ORIGIN["y"] + y,
+            **dimensions,
+            "zIndex": 100 + order,
+        }
+        x += dimensions["w"] + _LAYOUT_GAP
+        row_height = max(row_height, dimensions["h"])
+    return layouts
 
 
 def _build_notes_content(
@@ -103,7 +112,7 @@ async def _create_widget(
     session: AsyncSession,
     workspace_id: str,
     module: WorkspaceCreationModule,
-    role_index: int,
+    layout: Dict[str, int],
     workspace_goal: str,
     include_guidance_notes: bool,
 ) -> Widget:
@@ -200,7 +209,7 @@ async def _create_widget(
         type=module.module_type,
         name=module.name,
         config=config,
-        layout=_build_widget_layout(module.module_type, module.layout_role, role_index),
+        layout=layout,
         updated_at=utcnow(),
     )
     session.add(widget)
@@ -273,12 +282,13 @@ def _resolve_task_list_workflow_id(
 async def build_workspace_from_blueprint(
     session: AsyncSession,
     blueprint: WorkspaceCreationBlueprint,
+    metadata: Optional[Dict[str, Any]] = None,
 ) -> Workspace:
     workspace = Workspace(
         name=blueprint.workspace_name,
         description=blueprint.workspace_goal,
         metadata_config={
-            "created_with_ai": True,
+            **({"created_with_ai": True} if metadata is None else metadata),
             "workspace_goal": blueprint.workspace_goal,
         },
         created_at=utcnow(),
@@ -289,20 +299,16 @@ async def build_workspace_from_blueprint(
 
     await workflow_service.ensure_simple_tasks_workflow(session, workspace.id)
 
-    role_counts: Dict[str, int] = {}
     created_modules_by_name: Dict[str, Widget] = {}
     created_kanban_widgets: List[Widget] = []
     task_list_pairs: List[tuple[WorkspaceCreationTaskListModule, Widget]] = []
 
-    for module in blueprint.modules:
-        role_index = role_counts.get(module.layout_role, 0)
-        role_counts[module.layout_role] = role_index + 1
-
+    for module, layout in zip(blueprint.modules, _build_widget_layouts(blueprint.modules)):
         widget = await _create_widget(
             session,
             workspace.id,
             module,
-            role_index,
+            layout,
             blueprint.workspace_goal,
             blueprint.seed_policy.include_guidance_notes,
         )

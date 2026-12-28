@@ -14,7 +14,7 @@ import { TaskDetailsModalHost } from '../../features/tasks/TaskDetailsModalHost'
 import { EpicModalHost } from '../../features/epics/EpicModalHost';
 import { TaskTypeModalHost } from '../../features/taskTypes/TaskTypeModalHost';
 import { AlertModal } from '../ui/AlertModal';
-import { CreateWorkspaceModal, type WorkspaceCreationMode } from '../ui/CreateWorkspaceModal';
+import { CreateWorkspaceModal, type CreateWorkspaceModalView, type WorkspaceCreationMode } from '../ui/CreateWorkspaceModal';
 import { WidgetSelectorModal } from '../ui/WidgetSelectorModal';
 import { AIInputBar } from '../ui/AIInputBar';
 import { UndoToast } from '../ui/UndoToast';
@@ -50,8 +50,7 @@ export const MainLayout = () => {
   const [homeSourceWorkspaceId, setHomeSourceWorkspaceId] = useState<string | null>(null);
   const [createWithAISourceView, setCreateWithAISourceView] = useState<'home' | 'workspace'>('home');
   const [createWithAISourceWorkspaceId, setCreateWithAISourceWorkspaceId] = useState<string | null>(null);
-  const [creationNoticeMode, setCreationNoticeMode] = useState<Exclude<WorkspaceCreationMode, 'blank' | 'ai'> | null>(null);
-  const [isCreateWorkspaceOpen, setIsCreateWorkspaceOpen] = useState(false);
+  const [createWorkspaceView, setCreateWorkspaceView] = useState<CreateWorkspaceModalView | null>(null);
   const [isWidgetSelectorOpen, setIsWidgetSelectorOpen] = useState(false);
   const [isAIInputBarVisible, setIsAIInputBarVisible] = useState(true);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -184,18 +183,18 @@ export const MainLayout = () => {
   };
 
   const handleSelectCreationMode = async (mode: WorkspaceCreationMode) => {
-    setIsCreateWorkspaceOpen(false);
+    if (mode === 'template') {
+      setCreateWorkspaceView('templates');
+      return;
+    }
+
+    setCreateWorkspaceView(null);
     if (mode === 'blank') {
       await handleCreateWorkspace();
       return;
     }
 
-    if (mode === 'ai') {
-      openCreateWithAI();
-      return;
-    }
-
-    setCreationNoticeMode(mode);
+    openCreateWithAI();
   };
 
   const handleBackFromCreateWithAI = useCallback(() => {
@@ -208,9 +207,12 @@ export const MainLayout = () => {
     setAppView('home');
   }, [createWithAISourceView, createWithAISourceWorkspaceId, setActiveWorkspace]);
 
-  const handleWorkspaceCreatedFromAI = useCallback(async (workspace: Workspace) => {
+  const handleWorkspaceCreated = useCallback(async (workspace: Workspace) => {
     await hydrateWorkspace(workspace);
     setCreateWithAISourceWorkspaceId(null);
+    setHomeSourceWorkspaceId(null);
+    setCreateWorkspaceView(null);
+    setIsSettingsOpen(false);
     setAppView('workspace');
   }, [hydrateWorkspace]);
 
@@ -413,7 +415,7 @@ export const MainLayout = () => {
                 workspaces={workspaces}
                 activeWorkspaceId={activeWorkspaceId}
                 onSelectWorkspace={openWorkspace}
-                onCreateWorkspace={() => setIsCreateWorkspaceOpen(true)}
+                onCreateWorkspace={() => setCreateWorkspaceView('options')}
                 onTogglePin={togglePin}
                 onRenameWorkspace={renameWorkspace}
                 onDeleteRequest={setWorkspaceToDelete}
@@ -434,13 +436,13 @@ export const MainLayout = () => {
                 onOpenWorkspace={openWorkspace}
                 onCreateBlankWorkspace={handleCreateWorkspace}
                 onCreateWithAI={openCreateWithAI}
-                onCreateFromTemplate={() => setCreationNoticeMode('template')}
+                onCreateFromTemplate={() => setCreateWorkspaceView('templates')}
                 onBackToWorkspace={homeSourceWorkspace ? handleBackToWorkspace : null}
               />
             ) : appView === 'create_with_ai' ? (
               <CreateWithAIView
                 onBack={handleBackFromCreateWithAI}
-                onWorkspaceCreated={handleWorkspaceCreatedFromAI}
+                onWorkspaceCreated={handleWorkspaceCreated}
               />
             ) : (
               <WorkspaceView
@@ -479,19 +481,12 @@ export const MainLayout = () => {
           Icon={Trash2}
         />
 
-        <AlertModal
-          isOpen={creationNoticeMode !== null}
-          onClose={() => setCreationNoticeMode(null)}
-          onConfirm={() => setCreationNoticeMode(null)}
-          title="Templates are coming soon"
-          description="The template-driven creation flow is planned next. The launcher is already wired so we can plug real templates in without changing navigation again."
-          confirmLabel="Close"
-        />
-
         <CreateWorkspaceModal
-          isOpen={isCreateWorkspaceOpen}
-          onClose={() => setIsCreateWorkspaceOpen(false)}
+          view={createWorkspaceView}
+          onClose={() => setCreateWorkspaceView(null)}
           onSelectMode={handleSelectCreationMode}
+          onShowOptions={() => setCreateWorkspaceView('options')}
+          onWorkspaceCreated={handleWorkspaceCreated}
         />
       </motion.div>
 
@@ -509,6 +504,7 @@ export const MainLayout = () => {
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        onWorkspaceImported={handleWorkspaceCreated}
       />
 
       <TaskDetailsModalHost />

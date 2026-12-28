@@ -4,8 +4,7 @@ export type SettingsSectionId =
   | 'workspace'
   | 'interface'
   | 'ai'
-  | 'plan-usage'
-  | 'advanced';
+  | 'data';
 
 export interface HSVAColor {
   h: number;
@@ -59,25 +58,12 @@ interface AISettings {
   allowProfileContext: boolean;
 }
 
-interface PlanUsageSettings {
-  currentPlan: string;
-  billingStatus: string;
-  aiUsageLimit: string;
-  unlockedFeatures: string[];
-}
-
-interface AdvancedSettings {
-  experimentalFlagsEnabled: boolean;
-}
-
 export interface AppSettings {
   profile: ProfileSettings;
   appearance: AppearanceSettings;
   workspace: WorkspaceSettings;
   interface: InterfaceSettings;
   ai: AISettings;
-  planUsage: PlanUsageSettings;
-  advanced: AdvancedSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -123,14 +109,5 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     responseLanguage: 'English',
     responsePriority: 'balanced',
     allowProfileContext: true,
-  },
-  planUsage: {
-    currentPlan: 'Free',
-    billingStatus: 'Coming soon',
-    aiUsageLimit: 'Not configured',
-    unlockedFeatures: [],
-  },
-  advanced: {
-    experimentalFlagsEnabled: false,
   },
 };

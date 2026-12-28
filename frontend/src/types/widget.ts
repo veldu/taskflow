@@ -6,7 +6,7 @@ import type { EventEntity, InitiativeEntity, TaskTimeEntryEntity } from './tempo
 import type { TaskTypeEntity } from './taskType';
 import type { WorkflowEntity } from './workflow';
 
-type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
+export type WidgetType = 'notes' | 'kanban' | 'checklist' | 'clock' | 'task_list' | 'tracker' | 'workflow_builder' | 'calendar' | 'epic_overview';
 type RichTextHtml = string;
 
 export interface WidgetLayout {

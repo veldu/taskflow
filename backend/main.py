@@ -29,6 +29,7 @@ from app.features.orchestrator import api as ai_input
 from app.features.settings import api as settings_api
 from app.features.settings.service import get_ai_settings
 from app.features.workspace_creation import api as workspace_creation
+from app.features.workspace_templates import api as workspace_templates
 from app.llm.errors import CloudModeNotReadyError, CloudProviderRequestError
 
 
@@ -50,6 +51,7 @@ app.include_router(tasks.router, prefix="/api/tasks")
 app.include_router(task_types.router, prefix="/api/task-types")
 app.include_router(workflows.router, prefix="/api/workflows")
 app.include_router(workspaces.router, prefix="/api/workspaces")
+app.include_router(workspace_templates.router, prefix="/api/workspace-templates")
 app.include_router(workspace_tags.router, prefix="/api/tags")
 app.include_router(ai_input.router, prefix="/api/ai_input")
 app.include_router(workspace_creation.router, prefix="/api/workspace_creation")

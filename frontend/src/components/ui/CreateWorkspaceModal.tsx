@@ -2,13 +2,19 @@ import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FolderPlus, LayoutTemplate, Sparkles } from 'lucide-react';
 import { WORKSPACE_KEYBOARD_BLOCKING_ATTRIBUTE } from '../../features/workspace/workspaceKeyboardNavigation';
+import type { Workspace } from '../../types/workspace';
+import { TemplatePicker } from './TemplatePicker';
 
 export type WorkspaceCreationMode = 'blank' | 'ai' | 'template';
 
+export type CreateWorkspaceModalView = 'options' | 'templates';
+
 interface CreateWorkspaceModalProps {
-  isOpen: boolean;
+  view: CreateWorkspaceModalView | null;
   onClose: () => void;
   onSelectMode: (mode: WorkspaceCreationMode) => void;
+  onShowOptions: () => void;
+  onWorkspaceCreated: (workspace: Workspace) => Promise<void>;
 }
 
 const modalSurfaceStyles = {
@@ -26,7 +32,6 @@ const CREATION_OPTIONS: Array<{
   mode: WorkspaceCreationMode;
   title: string;
   description: string;
-  badge?: string;
   icon: typeof FolderPlus;
 }> = [
   {
@@ -44,17 +49,20 @@ const CREATION_OPTIONS: Array<{
   {
     mode: 'template',
     title: 'From Template',
-    description: 'Start from reusable workspace patterns and shortcuts.',
-    badge: 'Soon',
+    description: 'Start from a ready-made structure for a familiar workflow.',
     icon: LayoutTemplate,
   },
 ];
 
 export const CreateWorkspaceModal = ({
-  isOpen,
+  view,
   onClose,
   onSelectMode,
+  onShowOptions,
+  onWorkspaceCreated,
 }: CreateWorkspaceModalProps) => {
+  const isOpen = view !== null;
+
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -118,6 +126,10 @@ export const CreateWorkspaceModal = ({
             style={{ willChange: 'transform, opacity' }}
           >
             <div className="w-full max-w-[960px]">
+              {view === 'templates' ? (
+                <TemplatePicker onBack={onShowOptions} onWorkspaceCreated={onWorkspaceCreated} />
+              ) : (
+              <>
               <h2 className="px-2 text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--text-secondary)] opacity-100">
                 Create Workspace
               </h2>
@@ -144,18 +156,6 @@ export const CreateWorkspaceModal = ({
                         >
                           <Icon size={18} className="text-[var(--text-primary)]" />
                         </div>
-
-                        {option.badge ? (
-                          <span
-                            className="rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.16em]"
-                            style={{
-                              color: 'rgb(var(--accent-r),var(--accent-g),var(--accent-b))',
-                              background: 'rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.12)',
-                            }}
-                          >
-                            {option.badge}
-                          </span>
-                        ) : null}
                       </div>
 
                       <div className="min-w-0 mt-1">
@@ -170,6 +170,8 @@ export const CreateWorkspaceModal = ({
                   );
                 })}
               </div>
+              </>
+              )}
             </div>
           </motion.section>
         </div>

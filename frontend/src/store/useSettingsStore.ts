@@ -82,14 +82,6 @@ export const useSettingsStore = create<SettingsStore>()(
               ...DEFAULT_APP_SETTINGS.ai,
               ...persistedSettings?.ai,
             },
-            planUsage: {
-              ...DEFAULT_APP_SETTINGS.planUsage,
-              ...persistedSettings?.planUsage,
-            },
-            advanced: {
-              ...DEFAULT_APP_SETTINGS.advanced,
-              ...persistedSettings?.advanced,
-            },
           },
         };
       },

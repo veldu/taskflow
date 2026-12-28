@@ -27,7 +27,7 @@ const homeSurfaceStyles = {
   },
 } as const;
 
-const workspaceModifiedDateFormatter = new Intl.DateTimeFormat('es-ES', {
+const workspaceModifiedDateFormatter = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
 });
@@ -35,7 +35,7 @@ const workspaceModifiedDateFormatter = new Intl.DateTimeFormat('es-ES', {
 const formatWorkspaceModifiedAt = (value: string) => {
   const parsedDate = new Date(value);
   if (Number.isNaN(parsedDate.getTime())) {
-    return 'Sin fecha';
+    return 'No date';
   }
 
   return workspaceModifiedDateFormatter.format(parsedDate);
@@ -157,7 +157,6 @@ export const HomeView = ({
                 icon={LayoutTemplate}
                 label="From Template"
                 description="Begin from a reusable structure designed for a familiar workflow."
-                badge="Soon"
                 onClick={onCreateFromTemplate}
               />
             </div>
@@ -165,8 +164,8 @@ export const HomeView = ({
 
           {/* Bottom Row: Recent Workspaces */}
           <section className="flex flex-col gap-5 flex-1 min-h-0">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-secondary)] pl-1">
+            <div className="flex flex-col md:flex-row md:items-center gap-4">
+              <h2 className="mr-auto text-[11px] font-black uppercase tracking-[0.2em] text-[var(--text-secondary)] pl-1">
                 Recent Workspaces
               </h2>
 
@@ -190,12 +189,25 @@ export const HomeView = ({
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {orderedWorkspaces.length === 0 ? (
                   <div
-                    className="col-span-full rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
+                    className="col-span-full flex flex-col items-center gap-4 rounded-[18px] border px-5 py-8 text-center text-[14px] font-medium text-[var(--text-secondary)]"
                     style={{
                       ...homeSurfaceStyles.panel,
                     }}
                   >
-                    {normalizedQuery ? 'No workspaces match that search.' : 'No workspaces yet.'}
+                    {normalizedQuery ? 'No workspaces match that search.' : (
+                      <>
+                        <p>New here? Open a template to see how boards, notes and tasks work together.</p>
+                        <button
+                          type="button"
+                          onClick={onCreateFromTemplate}
+                          className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold text-[var(--text-primary)] transition-transform hover:scale-[1.02]"
+                          style={homeSurfaceStyles.panelStrong}
+                        >
+                          <LayoutTemplate size={14} />
+                          Browse templates
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   orderedWorkspaces.map((workspace) => (
@@ -221,13 +233,11 @@ const LauncherActionCard = ({
   icon: Icon,
   label,
   description,
-  badge,
   onClick,
 }: {
   icon: typeof FolderPlus;
   label: string;
   description: string;
-  badge?: string;
   onClick: () => void;
 }) => (
   <button
@@ -245,18 +255,6 @@ const LauncherActionCard = ({
       >
         <Icon size={20} className="text-[var(--text-primary)]" />
       </div>
-      {badge ? (
-        <span
-          className="rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.16em]"
-          style={{
-            color: 'var(--accent-color)',
-            background: 'var(--accent-color-transparent)',
-            border: '1px solid rgba(var(--accent-r),var(--accent-g),var(--accent-b),0.22)',
-          }}
-        >
-          {badge}
-        </span>
-      ) : null}
     </div>
     <div className="min-w-0 mt-1">
       <div className="text-[16px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
