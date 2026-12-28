@@ -1,0 +1,24 @@
+appId: com.veldu.taskflow
+productName: TaskFlow
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - "!node_modules/**"
+extraResources:
+  - from: ../backend/dist/taskflow-backend
+    to: backend
+mac:
+  category: public.app-category.productivity
+  icon: ../resources/taskflow.icns
+  # MLX exige Apple Silicon.
+  target:
+    - target: dmg
+      arch: arm64
+  # Firma ad-hoc: válida en este Mac. Para distribuirla sin avisos de Gatekeeper hace
+  # falta un certificado Developer ID (quitar `identity`) y notarización (`notarize: true`).
+  identity: "-"
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist

@@ -12,6 +12,8 @@ node_modules/
 **/node_modules/
 dist/
 dist-ssr/
+dist-electron/
+backend/build/
 out/
 release/
 *.local

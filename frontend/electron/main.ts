@@ -1,12 +1,18 @@
 // frontend/electron/main.ts
-import { app, BrowserWindow, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getBackendLogPath, startBackend, stopBackend } from './backend.ts';
+import { keepNavigationInside, PACKAGED_ORIGIN, registerRendererScheme, serveRenderer } from './renderer.ts';
 
 // En ESM, __dirname no existe, hay que construirlo:
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isMac = process.platform === 'darwin';
 app.setName('TaskFlow');
+registerRendererScheme();
+
+const rendererUrl = app.isPackaged ? `${PACKAGED_ORIGIN}/` : 'http://localhost:5173/';
+let backendUrl = 'http://localhost:8000';
 
 function resolveAppBundleIconPath() {
   if (app.isPackaged) {
@@ -16,11 +22,8 @@ function resolveAppBundleIconPath() {
   return path.resolve(__dirname, '../../resources/taskflow.icns');
 }
 
+// Solo en desarrollo: la app instalada ya lleva su icono.
 function resolveDockIconPath() {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'taskflow-logo-light.png');
-  }
-
   return path.resolve(__dirname, '../public/taskflow-logo-light.png');
 }
 
@@ -66,7 +69,8 @@ function createWindow() {
     titleBarStyle: 'hiddenInset', // Mantiene botones de cerrar pero integrados
     ...(isMac ? {} : { icon: iconPath }),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.ts'),
+      preload: path.join(__dirname, app.isPackaged ? 'preload.cjs' : 'preload.ts'),
+      additionalArguments: [`--taskflow-api-url=${backendUrl}/api`],
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -82,15 +86,25 @@ function createWindow() {
     });
   });
 
-  // Si estás en desarrollo, apunta al puerto de Vite
-  win.loadURL('http://localhost:5173');
+  keepNavigationInside(win.webContents, rendererUrl);
+  void win.loadURL(rendererUrl);
 
-  // Opcional: Abre las herramientas de desarrollo
-  win.webContents.openDevTools();
+  if (!app.isPackaged) win.webContents.openDevTools();
 }
 
-app.whenReady().then(() => {
-  if (isMac) {
+async function startPackagedApp() {
+  backendUrl = await startBackend(PACKAGED_ORIGIN);
+  serveRenderer(path.join(app.getAppPath(), 'dist'), backendUrl);
+}
+
+app.whenReady().then(async () => {
+  // Dos instancias escribirían a la vez en la misma base de datos.
+  if (app.isPackaged && !app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
+
+  if (isMac && !app.isPackaged) {
     const icon = nativeImage.createFromPath(resolveDockIconPath());
 
     if (!icon.isEmpty() && app.dock) {
@@ -98,12 +112,29 @@ app.whenReady().then(() => {
     }
   }
 
+  if (app.isPackaged) {
+    try {
+      await startPackagedApp();
+    } catch (error) {
+      dialog.showErrorBox('TaskFlow no ha podido arrancar', `${String(error)}\n\nRegistro: ${getBackendLogPath()}`);
+      app.quit();
+      return;
+    }
+  }
+
   createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
 });
 
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+app.on('second-instance', () => {
+  const [win] = BrowserWindow.getAllWindows();
+  if (win?.isMinimized()) win.restore();
+  win?.focus();
 });
+
+app.on('will-quit', stopBackend);
 
 app.on('before-quit', (event) => {
   const unsavedWindows = BrowserWindow.getAllWindows().filter((win) => !flushedWindows.has(win));

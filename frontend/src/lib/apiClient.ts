@@ -1,4 +1,5 @@
-export const BASE_API = 'http://localhost:8000/api';
+// La app instalada usa un puerto libre y lo comunica desde el preload de Electron.
+export const BASE_API = window.electronAPI?.apiUrl ?? 'http://localhost:8000/api';
 
 type APIErrorPayload = {
   detail?: unknown;

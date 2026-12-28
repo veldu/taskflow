@@ -7,6 +7,7 @@ import { flushPendingWidgetSaves } from './store/workspaceWidgetPersistence'
 declare global {
   interface Window {
     electronAPI?: {
+      apiUrl?: string;
       onFlushPendingSaves: (handler: () => Promise<void> | void) => void;
     };
   }
