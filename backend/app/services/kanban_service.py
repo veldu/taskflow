@@ -30,7 +30,7 @@ def get_board_workflow_id(board: Widget) -> str:
     workflow_id = config.get("workflowId")
     if isinstance(workflow_id, str) and workflow_id.strip():
         return workflow_id.strip()
-    raise KanbanDomainError("El board kanban no tiene un workflow enlazado.")
+    raise KanbanDomainError("The board has no linked workflow.")
 
 
 def get_completion_mode_from_config(raw_config: Any) -> str:
@@ -111,7 +111,7 @@ def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
             kind = column.get("kind")
             columns[column_id] = {
                 "id": column_id,
-                "title": title if isinstance(title, str) and title.strip() else "Nueva columna",
+                "title": title if isinstance(title, str) and title.strip() else "New column",
                 "color": color.strip() if isinstance(color, str) and color.strip() else "#94a3b8",
                 "kind": kind if kind in {"pending", "active", "done", "cancelled"} else "pending",
             }
@@ -123,7 +123,7 @@ def normalize_board_config(raw_config: Any) -> Dict[str, Any]:
             column_order.append(column_id)
 
     if not column_order:
-        raise KanbanDomainError("El board kanban no tiene columnas válidas.")
+        raise KanbanDomainError("The board has no valid columns.")
 
     tag_catalog = normalize_tag_catalog(raw_config.get("tagCatalog"))
 
@@ -238,7 +238,7 @@ async def build_board_config_from_reusable_workflow(
     )
     states = list(states_result.scalars().all())
     if not states:
-        raise KanbanDomainError("El workflow reutilizable indicado no tiene estados.")
+        raise KanbanDomainError("That shared workflow has no states.")
 
     completion_mode = "workflow_terminal" if any(state.category == "done" for state in states) else "manual"
 
@@ -260,9 +260,9 @@ async def build_board_config_from_reusable_workflow(
 async def get_board_widget(session: AsyncSession, board_widget_id: str) -> Widget:
     widget = await session.get(Widget, board_widget_id)
     if not widget or widget.is_archived:
-        raise KanbanDomainError("Board kanban no encontrado.")
+        raise KanbanDomainError("Board not found.")
     if widget.type != "kanban":
-        raise KanbanDomainError("El widget indicado no es un kanban.")
+        raise KanbanDomainError("That widget is not a board.")
     return widget
 
 
@@ -289,7 +289,7 @@ async def sync_board_workflow(
                 workflow_id=workflow_id,
             )
         if workflow.workspace_id != board.workspace_id:
-            raise KanbanDomainError("El workflow enlazado pertenece a otro workspace.")
+            raise KanbanDomainError("The linked workflow belongs to another workspace.")
 
     if workflow_service.get_board_workflow_binding(board_config) != "shared":
         workflow.name = workflow_service.resolve_board_workflow_name(board, workflow)
@@ -393,21 +393,21 @@ async def can_transition_to(
 async def get_task(session: AsyncSession, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task:
-        raise KanbanDomainError("Tarea kanban no encontrada.")
+        raise KanbanDomainError("Task not found.")
     return task
 
 
 def assert_column_exists(board_config: Dict[str, Any], column_id: str) -> None:
     columns = board_config.get("columns", {})
     if column_id not in columns:
-        raise KanbanDomainError("La columna indicada no existe en el board.")
+        raise KanbanDomainError("That column does not exist on the board.")
 
 
 async def assert_board_task_consistency(session: AsyncSession, task: Task, board: Widget) -> None:
     if task.workflow_id != get_board_workflow_id(board):
-        raise KanbanDomainError("La tarea no pertenece al board indicado.")
+        raise KanbanDomainError("The task does not belong to that board.")
     if task.workspace_id != board.workspace_id:
-        raise KanbanDomainError("La tarea y el board no pertenecen al mismo workspace.")
+        raise KanbanDomainError("The task and the board belong to different workspaces.")
 
 
 async def list_tasks(session: AsyncSession, board_widget_id: str) -> List[Task]:
@@ -575,7 +575,7 @@ async def create_task(
     assert_column_exists(board_config, column_id)
     clean_title = title.strip()
     if not clean_title:
-        raise KanbanDomainError("El título de la tarea no puede estar vacío.")
+        raise KanbanDomainError("The task title cannot be empty.")
 
     validated_task_type_id = task_type_id
     if validated_task_type_id is None and allowed_task_type_ids:
@@ -584,16 +584,16 @@ async def create_task(
     if validated_task_type_id is not None:
         task_type = await session.get(TaskType, validated_task_type_id)
         if task_type is None or task_type.workspace_id != board.workspace_id:
-            raise KanbanDomainError("El tipo de tarea indicado no pertenece al workspace.")
+            raise KanbanDomainError("That task type does not belong to the workspace.")
         if allowed_task_type_ids and validated_task_type_id not in allowed_task_type_ids:
-            raise KanbanDomainError("El tipo de tarea indicado no está permitido en este board.")
+            raise KanbanDomainError("That task type is not allowed on this board.")
         validated_task_type_id = task_type.id
 
     validated_initiative_id = initiative_id
     if validated_initiative_id is not None:
         initiative = await session.get(Initiative, validated_initiative_id)
         if initiative is None or initiative.workspace_id != board.workspace_id:
-            raise KanbanDomainError("La initiative indicada no pertenece al workspace.")
+            raise KanbanDomainError("That epic does not belong to the workspace.")
         validated_initiative_id = initiative.id
 
     position = await _resolve_insert_position(
@@ -651,7 +651,7 @@ async def update_task(
     if title is not None:
         clean_title = title.strip()
         if not clean_title:
-            raise KanbanDomainError("El título de la tarea no puede estar vacío.")
+            raise KanbanDomainError("The task title cannot be empty.")
         task.title = clean_title
     if description is not None:
         task.description = description
@@ -667,7 +667,7 @@ async def update_task(
         else:
             next_task_type = await session.get(TaskType, task_type_id)
             if not next_task_type or next_task_type.workspace_id != task.workspace_id:
-                raise KanbanDomainError("El tipo de tarea indicado no pertenece al workspace.")
+                raise KanbanDomainError("That task type does not belong to the workspace.")
             task.task_type_id = task_type_id
 
     now = utcnow()
@@ -704,7 +704,7 @@ async def move_task(
             target_column_id,
         )
         if not can_transition:
-            raise KanbanDomainError("La transición solicitada no está permitida en este workflow.")
+            raise KanbanDomainError("This workflow does not allow that transition.")
     next_position = await _resolve_insert_position(
         session=session,
         workflow_id=task.workflow_id,
@@ -752,4 +752,4 @@ async def assert_column_can_be_deleted(session: AsyncSession, board_widget_id: s
     board = await get_board_widget(session, board_widget_id)
     tasks = await _list_tasks_in_column(session, get_board_workflow_id(board), column_id)
     if tasks:
-        raise KanbanDomainError("No se puede borrar una columna que todavía contiene tareas.")
+        raise KanbanDomainError("A column that still contains tasks cannot be deleted.")

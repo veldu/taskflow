@@ -441,7 +441,7 @@ async def test_update_task_rejects_explicit_target_state_from_other_workflow_dur
         workflows={"wf-2": target_workflow},
     )
 
-    with pytest.raises(ValueError, match="workflow de destino"):
+    with pytest.raises(ValueError, match="target workflow"):
         await task_service.update_task(
             session,
             "task-1",

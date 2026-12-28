@@ -81,7 +81,7 @@ class Widget(SQLModel, table=True):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     type: str = Field(index=True) # ej: "kanban", "notes"
-    name: str = Field(default="Nuevo Widget")
+    name: str = Field(default="New widget")
     
     # Columnas Documentales (JSON)
     # layout: {x, y, w, h, zIndex}
@@ -145,7 +145,7 @@ class Task(SQLModel, table=True):
     current_state_id: str = Field(foreign_key="workflowstate.id", index=True)
     task_type_id: Optional[str] = Field(default=None, foreign_key="tasktype.id", index=True)
     initiative_id: Optional[str] = Field(default=None, foreign_key="initiative.id", index=True)
-    title: str = Field(default="Nueva tarea")
+    title: str = Field(default="New task")
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)
     completed_at: Optional[NaiveDatetime] = Field(default=None)
@@ -228,7 +228,7 @@ class KanbanTask(SQLModel, table=True):
     workspace_id: str = Field(foreign_key="workspace.id", index=True)
     board_widget_id: str = Field(foreign_key="widget.id", index=True)
     column_id: str = Field(index=True)
-    title: str = Field(default="Nueva tarea")
+    title: str = Field(default="New task")
     # Contract target: rich text HTML for the task body.
     description: str = Field(default="")
     due_date: Optional[date] = Field(default=None, index=True)

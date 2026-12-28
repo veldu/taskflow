@@ -26,7 +26,7 @@ async def create_workspace_tag(
 ) -> WorkspaceTag:
     label = label.strip()
     if not label:
-        raise ValueError("El nombre del tag no puede estar vacío.")
+        raise ValueError("The tag name cannot be empty.")
 
     existing = await session.execute(
         select(WorkspaceTag).where(
@@ -35,7 +35,7 @@ async def create_workspace_tag(
         )
     )
     if existing.scalars().first() is not None:
-        raise ValueError(f"Ya existe un tag con el nombre '{label}' en este workspace.")
+        raise ValueError(f"A tag named '{label}' already exists in this workspace.")
 
     import uuid
     now = utcnow()
@@ -56,7 +56,7 @@ async def create_workspace_tag(
 async def delete_workspace_tag(session: AsyncSession, tag_id: str) -> None:
     tag = await session.get(WorkspaceTag, tag_id)
     if tag is None:
-        raise ServiceNotFoundError("Tag no encontrado.")
+        raise ServiceNotFoundError("Tag not found.")
 
     label_lower = tag.label.strip().lower()
     tasks_result = await session.execute(

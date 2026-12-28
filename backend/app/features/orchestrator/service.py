@@ -69,15 +69,15 @@ class AIOrchestrator:
         self.fuzzy_threshold = 70.0
         self._content_enricher = RichContentEnricher()
         self._widget_type_labels = {
-            "notes": "una nota",
-            "checklist": "una checklist",
-            "clock": "un reloj",
-            "kanban": "un kanban",
-            "task_list": "una lista de tareas",
-            "tracker": "un tracker",
-            "calendar": "un calendario",
-            "workflow_builder": "un editor de workflows",
-            "epic_overview": "un widget de épicas",
+            "notes": "a note",
+            "checklist": "a checklist",
+            "clock": "a clock",
+            "kanban": "a board",
+            "task_list": "a task list",
+            "tracker": "a tracker",
+            "calendar": "a calendar",
+            "workflow_builder": "a Workflow Builder",
+            "epic_overview": "an epics widget",
         }
 
     def _parse_and_validate(self, text_response: str, tool_context: str) -> List[Any]:
@@ -184,7 +184,7 @@ class AIOrchestrator:
 
     def _fuzzy_match(self, target_name: str, widgets: List[Widget]) -> Widget:
         if not widgets:
-            raise SemanticValidationError("No hay widgets disponibles para modificar.")
+            raise SemanticValidationError("There are no widgets to change.")
             
         best_match = None
         best_score = 0.0
@@ -207,7 +207,7 @@ class AIOrchestrator:
         
         if not best_match or best_score < self.fuzzy_threshold:
             raise SemanticValidationError(
-                f"No se encontró un widget seguro para '{target_name}' (Mejor coincidencia al {best_score:.1f}% < {self.fuzzy_threshold}%)."
+                f"No reliable match was found for '{target_name}' (best match {best_score:.1f}% < {self.fuzzy_threshold}%)."
             )
             
         return best_match
@@ -218,12 +218,12 @@ class AIOrchestrator:
             if w:
                 return w
             # ID was provided but not found - raise clear error
-            raise SemanticValidationError(f"Widget con ID '{tool_widget_id}' no encontrado en el workspace actual.")
+            raise SemanticValidationError(f"Widget '{tool_widget_id}' was not found in the current workspace.")
         
         if tool_widget_name:
             return self._fuzzy_match(tool_widget_name, widgets)
         
-        raise SemanticValidationError("No se especificó un destino válido para la operación.")
+        raise SemanticValidationError("No valid target was given for this action.")
 
     async def _get_widget_by_id(
         self,
@@ -234,10 +234,10 @@ class AIOrchestrator:
     ) -> Widget:
         widget = await session.get(Widget, widget_id)
         if not widget or widget.workspace_id != workspace_id or widget.is_archived:
-            raise SemanticValidationError(f"Widget con ID '{widget_id}' no encontrado en el workspace actual.")
+            raise SemanticValidationError(f"Widget '{widget_id}' was not found in the current workspace.")
         if expected_type and widget.type != expected_type:
             raise SemanticValidationError(
-                f"Widget con ID '{widget_id}' no es de tipo '{expected_type}', sino '{widget.type}'."
+                f"Widget '{widget_id}' is a '{widget.type}', not a '{expected_type}'."
             )
         return widget
 
@@ -308,12 +308,12 @@ class AIOrchestrator:
         }
 
     def _join_widget_type_labels(self, widget_types: Tuple[str, ...]) -> str:
-        labels = [self._widget_type_labels.get(widget_type, f"un widget {widget_type}") for widget_type in widget_types]
+        labels = [self._widget_type_labels.get(widget_type, f"a {widget_type} widget") for widget_type in widget_types]
         if not labels:
-            return "el widget correcto"
+            return "the right widget"
         if len(labels) == 1:
             return labels[0]
-        return ", ".join(labels[:-1]) + f" o {labels[-1]}"
+        return ", ".join(labels[:-1]) + f" or {labels[-1]}"
 
     def _build_focus_guidance_message(
         self,
@@ -323,24 +323,24 @@ class AIOrchestrator:
         mention_exact_name: bool = True,
     ) -> str:
         target_label = self._join_widget_type_labels(widget_types)
-        message = f"Para {action_label}, pon el focus en {target_label}."
+        message = f"To {action_label}, focus {target_label}."
         if mention_exact_name:
-            message += " Si no, dime su nombre exacto."
+            message += " Or tell me its exact name."
         return message
 
     def _focus_guidance_for_tool(self, tool: Any) -> Optional[str]:
         if isinstance(tool, UpdateNoteContentTool):
-            return self._build_focus_guidance_message("editar esa nota", ("notes",))
+            return self._build_focus_guidance_message("edit that note", ("notes",))
         if isinstance(tool, (ManageChecklistItemTool, ConfigureChecklistTool)):
-            return self._build_focus_guidance_message("editar esa checklist", ("checklist",))
+            return self._build_focus_guidance_message("edit that checklist", ("checklist",))
         if isinstance(tool, (ConfigureClockTool, ControlClockTool)):
-            return self._build_focus_guidance_message("configurar ese reloj", ("clock",))
+            return self._build_focus_guidance_message("set up that clock", ("clock",))
         if isinstance(tool, ConfigureTrackerTool):
-            return self._build_focus_guidance_message("asignar o limpiar la tarea de ese tracker", ("tracker",))
+            return self._build_focus_guidance_message("set or clear that tracker's task", ("tracker",))
         if isinstance(tool, (ManageKanbanColumnTool, ConfigureKanbanTool)):
-            return self._build_focus_guidance_message("cambiar las columnas de ese kanban", ("kanban",))
+            return self._build_focus_guidance_message("change that board's columns", ("kanban",))
         if isinstance(tool, ManageInitiativeTool):
-            return self._build_focus_guidance_message("gestionar esas épicas", ("epic_overview",))
+            return self._build_focus_guidance_message("manage those epics", ("epic_overview",))
         if isinstance(
             tool,
             (
@@ -351,17 +351,17 @@ class AIOrchestrator:
                 ManageTaskTypeTool,
             ),
         ):
-            return self._build_focus_guidance_message("gestionar ese workflow builder", ("workflow_builder",))
+            return self._build_focus_guidance_message("manage that workflow", ("workflow_builder",))
         if isinstance(tool, (ManageTaskTool, TransitionTaskTool)):
-            return self._build_focus_guidance_message("gestionar esas tareas", ("kanban", "task_list"))
+            return self._build_focus_guidance_message("manage those tasks", ("kanban", "task_list"))
         if isinstance(tool, ConfigureTaskListTool):
-            return self._build_focus_guidance_message("configurar esa lista de tareas", ("task_list",))
+            return self._build_focus_guidance_message("set up that task list", ("task_list",))
         if isinstance(tool, ManageTaskTimeTool):
-            return self._build_focus_guidance_message("registrar o mover tiempo", ("tracker", "calendar"))
+            return self._build_focus_guidance_message("log or move time", ("tracker", "calendar"))
         if isinstance(tool, ManageTaskScheduleBlockTool):
-            return self._build_focus_guidance_message("planificar tiempo de tareas en el calendario", ("calendar",))
+            return self._build_focus_guidance_message("plan task time on the calendar", ("calendar",))
         if isinstance(tool, (ManageCalendarEventTool, ConfigureCalendarTool)):
-            return self._build_focus_guidance_message("editar ese calendario", ("calendar",))
+            return self._build_focus_guidance_message("edit that calendar", ("calendar",))
         return None
 
     def _infer_focus_guidance_from_prompt(self, user_prompt: str) -> Optional[str]:
@@ -370,23 +370,23 @@ class AIOrchestrator:
             return None
 
         if any(token in prompt for token in ("columna", "columnas", "kanban", "tablero", "board")):
-            return self._build_focus_guidance_message("cambiar las columnas de un kanban existente", ("kanban",))
+            return self._build_focus_guidance_message("change an existing board's columns", ("kanban",))
         if any(token in prompt for token in ("checklist", "check list", "item", "items")):
-            return self._build_focus_guidance_message("editar esa checklist", ("checklist",))
+            return self._build_focus_guidance_message("edit that checklist", ("checklist",))
         if any(token in prompt for token in ("pomodoro", "countdown", "stopwatch", "temporizador", "cron", "reloj")):
-            return self._build_focus_guidance_message("configurar ese reloj", ("clock",))
+            return self._build_focus_guidance_message("set up that clock", ("clock",))
         if any(token in prompt for token in ("evento", "calendario", "calendar", "reunion", "reunión")):
-            return self._build_focus_guidance_message("editar ese calendario", ("calendar",))
+            return self._build_focus_guidance_message("edit that calendar", ("calendar",))
         if any(token in prompt for token in ("tracking", "trackear", "tiempo", "timer", "sesion", "sesión", "tracker", "play", "pause", "pausa")):
-            return self._build_focus_guidance_message("registrar o mover tiempo", ("tracker", "calendar"))
+            return self._build_focus_guidance_message("log or move time", ("tracker", "calendar"))
         if any(token in prompt for token in ("epic", "epics", "épica", "épicas", "initiative", "initiatives")):
-            return self._build_focus_guidance_message("gestionar esas épicas", ("epic_overview",))
+            return self._build_focus_guidance_message("manage those epics", ("epic_overview",))
         if any(token in prompt for token in ("workflow", "workflows", "estado", "estados", "transicion", "transición", "task type", "tipo de tarea")):
-            return self._build_focus_guidance_message("gestionar ese workflow builder", ("workflow_builder",))
+            return self._build_focus_guidance_message("manage that workflow", ("workflow_builder",))
         if any(token in prompt for token in ("tarea", "tareas", "task", "tasks", "mover", "move")):
-            return self._build_focus_guidance_message("gestionar esas tareas", ("kanban", "task_list"))
+            return self._build_focus_guidance_message("manage those tasks", ("kanban", "task_list"))
         if any(token in prompt for token in ("nota", "nota", "apunta", "escribe", "resume", "añade a")):
-            return self._build_focus_guidance_message("editar esa nota", ("notes",))
+            return self._build_focus_guidance_message("edit that note", ("notes",))
         return None
 
     def _is_explicit_reset_request(self, user_prompt: str) -> bool:

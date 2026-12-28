@@ -118,7 +118,7 @@ async def process_ai_input(
             return AIInputResponse(
                 status="error",
                 mutations=[],
-                error_message="El elemento al que te refieres no está claro o no existe."
+                error_message="The item you mean is unclear or does not exist."
             )
 
         logger.info(f"AI Input Response ready: {result}")
@@ -128,4 +128,4 @@ async def process_ai_input(
         raise
     except Exception as e:
         logger.error(f"Internal AI Input Error: {str(e)}")
-        raise HTTPException(status_code=500, detail="Fallo inesperado al procesar la intención con IA.")
+        raise HTTPException(status_code=500, detail="Something went wrong while processing the AI request.")

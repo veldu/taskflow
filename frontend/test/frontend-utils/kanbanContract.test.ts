@@ -37,7 +37,7 @@ describe('kanbanContract', () => {
     expect(normalized.columnOrder).toEqual(['column-2', 'column-1']);
     expect(normalized.columns['column-1']).toMatchObject({
       id: 'column-1',
-      title: 'Nueva columna',
+      title: 'New column',
       color: '#94a3b8',
       kind: 'pending',
     });

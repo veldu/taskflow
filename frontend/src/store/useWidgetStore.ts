@@ -237,7 +237,7 @@ const scheduleWorkspaceZIndexNormalization = (workspaceId: string) => {
     } catch (error) {
       console.error('Error compactando z-index de widgets', error);
       useWorkspaceStore.setState({ workspaces: previousWorkspaces });
-      reportWorkspaceError('No se pudo compactar el orden visual de los widgets.');
+      reportWorkspaceError('The widget order could not be updated.');
     }
   }, Z_INDEX_NORMALIZATION_DEBOUNCE_MS);
 
@@ -351,7 +351,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
     } catch (error) {
       console.error('Error trayendo widget al frente', error);
       useWorkspaceStore.setState({ workspaces: previousWorkspaces });
-      reportWorkspaceError('No se pudo actualizar el orden visual del widget.');
+      reportWorkspaceError('The widget order could not be updated.');
     }
   },
 
@@ -373,7 +373,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
           minimized: true,
           minimizedAt: new Date().toISOString(),
         },
-        'No se pudo minimizar el widget. Se ha restaurado el estado anterior.',
+        'The widget could not be minimized. The previous state was restored.',
       );
     } catch {
       if (wasFocused) {
@@ -403,7 +403,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       });
     } catch (error) {
       console.error('Error moviendo widget', error);
-      reportWorkspaceError('No se pudo mover el widget. Se ha restaurado la posición anterior.');
+      reportWorkspaceError('The widget could not be moved. Its previous position was restored.');
       updateWidgetInDomainStore(widgetId, (widget) => ({
         ...widget,
         layout: previousLayout,
@@ -419,7 +419,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
           minimized: false,
           minimizedAt: null,
         },
-        'No se pudo restaurar el widget minimizado. Se ha restaurado el estado anterior.',
+        'The minimized widget could not be reopened. The previous state was restored.',
       );
       await useWidgetStore.getState().bringWidgetToFront(widgetId);
       useWorkspaceUIStore.getState().setFocusedWidgetId(widgetId);
@@ -472,7 +472,7 @@ export const useWidgetStore = create<WidgetStore>()(() => ({
       console.error('Error renombrando widget', error);
       useWorkspaceStore.setState({
         workspaces: previousWorkspaces,
-        error: 'No se pudo renombrar el widget. Se ha restaurado el nombre anterior.',
+        error: 'The widget could not be renamed. The previous name was restored.',
       });
     }
   },

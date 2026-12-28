@@ -175,7 +175,7 @@ describe('workspaceWidgetPersistence', () => {
       content: '<p>Stable</p>',
     });
     expect(reportError).toHaveBeenCalledWith(
-      'No se pudieron guardar los cambios del widget. Se ha restaurado el estado anterior.',
+      'The widget changes could not be saved. The previous state was restored.',
     );
     consoleErrorSpy.mockRestore();
   });

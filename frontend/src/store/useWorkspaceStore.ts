@@ -73,7 +73,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         }
       } catch (error) {
         console.error(error);
-        const message = error instanceof Error ? error.message : 'Error desconocido';
+        const message = error instanceof Error ? error.message : 'Unknown error';
         set({ isLoading: false, error: message });
       }
     },
@@ -128,7 +128,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
       useWorkspaceUIStore.getState().registerOpenedWorkspace(workspace.id);
     },
 
-    createWorkspace: async (name = 'Espacio de Trabajo') => {
+    createWorkspace: async (name = 'Untitled Space') => {
       try {
         const workspace = await apiRequest<Workspace>('/workspaces/', {
           method: 'POST',
@@ -183,7 +183,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         set({
           workspaces: previousWorkspaces,
           activeWorkspaceId: previousActiveWorkspaceId,
-          error: 'No se pudo eliminar el espacio. Se ha restaurado el estado anterior.',
+          error: 'The space could not be deleted. The previous state was restored.',
         });
         useWorkspaceUIStore.getState().setFocusedWidgetId(previousFocusedWidgetId);
         if (previousActiveWorkspaceId) {
@@ -214,7 +214,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         console.error('Error al pinear workspace', error);
         set({
           workspaces: previousWorkspaces,
-          error: 'No se pudo actualizar el pin del espacio. Se ha restaurado el estado anterior.',
+          error: 'The space could not be pinned or unpinned. The previous state was restored.',
         });
       }
     },
@@ -236,7 +236,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()((set, get) => {
         console.error('Error renombrando workspace', error);
         set({
           workspaces: previousWorkspaces,
-          error: 'No se pudo renombrar el espacio. Se ha restaurado el estado anterior.',
+          error: 'The space could not be renamed. The previous name was restored.',
         });
       }
     },

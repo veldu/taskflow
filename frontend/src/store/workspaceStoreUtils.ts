@@ -82,19 +82,19 @@ export const getDefaultWidgetConfig = (type: string): WidgetInstance['config'] =
 
 export const getDefaultWidgetName = (type: string): string => {
   if (type === 'kanban') {
-    return 'Nuevo Kanban';
+    return 'New Kanban';
   }
 
   if (type === 'checklist') {
-    return 'Nueva Checklist';
+    return 'New Checklist';
   }
 
   if (type === 'clock') {
-    return 'Nuevo Reloj';
+    return 'New Clock';
   }
 
   if (type === 'task_list') {
-    return 'Lista de Tareas';
+    return 'Task List';
   }
 
   if (type === 'tracker') {
@@ -113,7 +113,7 @@ export const getDefaultWidgetName = (type: string): string => {
     return 'Epics';
   }
 
-  return 'Nueva Nota';
+  return 'New Note';
 };
 
 export const getDefaultWidgetLayout = (type: string): WidgetLayout => {

@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
     try {
       await startPackagedApp();
     } catch (error) {
-      dialog.showErrorBox('TaskFlow no ha podido arrancar', `${String(error)}\n\nRegistro: ${getBackendLogPath()}`);
+      dialog.showErrorBox('TaskFlow could not start', `${String(error)}\n\nLog: ${getBackendLogPath()}`);
       app.quit();
       return;
     }

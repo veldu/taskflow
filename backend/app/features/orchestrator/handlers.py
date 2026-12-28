@@ -83,7 +83,7 @@ def _parse_iso_date(value: Optional[str]) -> Optional[date]:
     try:
         return date.fromisoformat(clean_value)
     except ValueError as exc:
-        raise SemanticValidationError("La fecha indicada debe seguir el formato YYYY-MM-DD.") from exc
+        raise SemanticValidationError("The date must use the YYYY-MM-DD format.") from exc
 
 
 def _parse_iso_datetime(
@@ -103,7 +103,7 @@ def _parse_iso_datetime(
     try:
         parsed = datetime.fromisoformat(normalized)
     except ValueError as exc:
-        raise SemanticValidationError("La fecha y hora indicada debe ser un datetime ISO válido.") from exc
+        raise SemanticValidationError("The date and time must be a valid ISO datetime.") from exc
 
     if parsed.tzinfo is not None and parsed.utcoffset() is not None:
         return parsed.astimezone(_resolve_user_zone(user_timezone)).replace(tzinfo=None)
@@ -120,31 +120,31 @@ def _resolve_time_range(
 ) -> tuple:
     starts_at = _parse_iso_datetime(starts_at_raw, default_now=default_now, user_timezone=user_timezone)
     if starts_at is None:
-        raise SemanticValidationError("Hace falta una fecha/hora de inicio válida para esta operación.")
+        raise SemanticValidationError("This action needs a valid start date and time.")
     ends_at = _parse_iso_datetime(ends_at_raw, user_timezone=user_timezone)
     if ends_at is None:
         ends_at = starts_at + default_duration
     if ends_at <= starts_at:
-        raise SemanticValidationError("La fecha de fin debe ser posterior al inicio.")
+        raise SemanticValidationError("The end must be after the start.")
     return starts_at, ends_at
 
 
 def _require_widget_id(widget_id: Optional[str], widget_type: str) -> str:
     if not widget_id:
-        raise SemanticValidationError(f"Falta el widget {widget_type} objetivo para esta operación.")
+        raise SemanticValidationError(f"This action needs a target {widget_type} widget.")
     return widget_id
 
 
 def _ensure_widget_type(widget: Widget, expected_types: List[str]) -> None:
     if widget.type not in expected_types:
         raise SemanticValidationError(
-            f"El widget objetivo no es compatible con esta tool. Tipos válidos: {', '.join(expected_types)}."
+            f"The target widget does not support this action. Valid types: {', '.join(expected_types)}."
         )
 
 
 def _ensure_workspace_entity(entity: Any, workspace_id: str, label: str) -> None:
     if getattr(entity, "workspace_id", None) != workspace_id:
-        raise SemanticValidationError(f"{label} no pertenece al workspace actual.")
+        raise SemanticValidationError(f"{label} does not belong to the current workspace.")
 
 
 def _default_kanban_column_kind(position: int) -> str:
@@ -182,8 +182,8 @@ def _is_shared_workflow_board(kanban_config: Dict[str, Any]) -> bool:
 def _ensure_board_structure_editable(kanban_config: Dict[str, Any]) -> None:
     if _is_shared_workflow_board(kanban_config):
         raise SemanticValidationError(
-            "Este kanban está enlazado a un workflow. Puedes mover y crear tareas aquí, "
-            "pero la estructura del flujo se edita desde Workflow Builder, no desde el board."
+            "This board is linked to a workflow. You can create and move tasks here, "
+            "but its states are edited in the Workflow Builder, not on the board."
         )
 
 
@@ -461,7 +461,7 @@ async def handle_restore_widget(
                 raise
     else:
         if not archived:
-            raise SemanticValidationError("No hay elementos archivados para restaurar.")
+            raise SemanticValidationError("There is nothing archived to restore.")
         widget = archived[0]
 
     widget.is_archived = False
@@ -545,7 +545,7 @@ async def handle_checklist_item(
 
     if tool.action == "create":
         if not tool.label or not tool.label.strip():
-            raise SemanticValidationError("Para crear un item de checklist hace falta un texto.")
+            raise SemanticValidationError("A new checklist item needs some text.")
         items.append(
             {
                 "id": generate_kanban_column_id(),
@@ -558,10 +558,10 @@ async def handle_checklist_item(
     else:
         item_index = next((index for index, item in enumerate(items) if item["id"] == tool.item_id), -1)
         if item_index < 0:
-            raise SemanticValidationError("El item de checklist indicado no existe.")
+            raise SemanticValidationError("That checklist item does not exist.")
         if tool.action == "edit":
             if not tool.label or not tool.label.strip():
-                raise SemanticValidationError("Para editar un item de checklist hace falta un texto.")
+                raise SemanticValidationError("Editing a checklist item needs some text.")
             items[item_index]["label"] = tool.label.strip()
         elif tool.action == "delete":
             items.pop(item_index)
@@ -570,7 +570,7 @@ async def handle_checklist_item(
             items[item_index]["completed"] = bool(next_completed)
         else:
             if tool.target_index is None:
-                raise SemanticValidationError("Para reordenar un item de checklist hace falta `target_index`.")
+                raise SemanticValidationError("Reordering a checklist item needs a target position.")
             moved_item = items.pop(item_index)
             bounded_index = max(0, min(tool.target_index, len(items)))
             items.insert(bounded_index, moved_item)
@@ -663,7 +663,7 @@ async def handle_clock_control(
     mode = new_config.get("mode", "current_time")
 
     if mode == "current_time":
-        raise SemanticValidationError("El modo current_time no admite start, pause o reset.")
+        raise SemanticValidationError("The current_time mode does not support start, pause or reset.")
 
     if mode == "countdown":
         remaining_ms = int(new_config.get("countdownDurationMs", 0) or 0)
@@ -742,7 +742,7 @@ async def handle_kanban_column(
 
     if tool.action == "create":
         if not tool.title or not tool.title.strip():
-            raise SemanticValidationError("Para crear una columna kanban se requiere un título.")
+            raise SemanticValidationError("A new board column needs a title.")
         column_id = generate_kanban_column_id()
         insert_at = len(column_order) if tool.position is None else max(0, min(tool.position, len(column_order)))
         columns[column_id] = {
@@ -754,35 +754,35 @@ async def handle_kanban_column(
         column_order.insert(insert_at, column_id)
     elif tool.action == "update":
         if not tool.column_id or tool.column_id not in columns:
-            raise SemanticValidationError("La columna kanban objetivo no existe para actualizar.")
+            raise SemanticValidationError("The column to update does not exist.")
         if tool.title is not None:
             if not tool.title.strip():
-                raise SemanticValidationError("Si actualizas el título de una columna kanban, no puede quedar vacío.")
+                raise SemanticValidationError("A column title cannot be empty.")
             columns[tool.column_id]["title"] = tool.title.strip()
         if tool.kind is not None:
             columns[tool.column_id]["kind"] = tool.kind
         if tool.color is not None:
             clean_color = tool.color.strip()
             if not clean_color:
-                raise SemanticValidationError("Si actualizas el color de una columna kanban, debe ser un valor no vacío.")
+                raise SemanticValidationError("A column color cannot be empty.")
             columns[tool.column_id]["color"] = clean_color
         if tool.title is None and tool.kind is None and tool.color is None:
-            raise SemanticValidationError("No hay cambios de columna para aplicar.")
+            raise SemanticValidationError("There are no column changes to apply.")
     elif tool.action == "delete":
         if not tool.column_id or tool.column_id not in columns:
-            raise SemanticValidationError("La columna kanban objetivo no existe para borrar.")
+            raise SemanticValidationError("The column to delete does not exist.")
         await kanban_service.assert_column_can_be_deleted(context.session, str(widget.id), tool.column_id)
         del columns[tool.column_id]
         kanban_config["columnOrder"] = [
             column_id for column_id in column_order if column_id != tool.column_id
         ]
         if not kanban_config["columnOrder"]:
-            raise SemanticValidationError("Un tablero kanban debe conservar al menos una columna.")
+            raise SemanticValidationError("A board must keep at least one column.")
     else:
         if not tool.column_id or tool.column_id not in columns:
-            raise SemanticValidationError("La columna kanban objetivo no existe para reordenar.")
+            raise SemanticValidationError("The column to reorder does not exist.")
         if tool.position is None:
-            raise SemanticValidationError("Para reordenar una columna kanban se requiere una posición destino.")
+            raise SemanticValidationError("Reordering a column needs a target position.")
         next_order = [column_id for column_id in column_order if column_id != tool.column_id]
         insert_at = max(0, min(tool.position, len(next_order)))
         next_order.insert(insert_at, tool.column_id)
@@ -882,7 +882,7 @@ async def _resolve_builder_target_workflow_id(
         return workflows[0].id
 
     raise SemanticValidationError(
-        "Hace falta indicar qué workflow del Workflow Builder quieres modificar."
+        "Say which Workflow Builder workflow you want to change."
     )
 
 
@@ -892,7 +892,7 @@ async def _ensure_reusable_workflow_target(
 ) -> Any:
     workflow = await workflow_service.get_workflow_or_raise(context.session, workflow_id)
     if workflow.workspace_id != context.workspace_id:
-        raise SemanticValidationError("El workflow indicado no pertenece al workspace actual.")
+        raise SemanticValidationError("That workflow does not belong to the current workspace.")
     return workflow
 
 
@@ -953,12 +953,12 @@ async def handle_task(
             kanban_config = kanban_service.normalize_board_config(widget.config)
             target_column_id = tool.column_id or (kanban_config["columnOrder"][0] if kanban_config["columnOrder"] else None)
             if not target_column_id or target_column_id not in kanban_config["columns"]:
-                raise SemanticValidationError("No se pudo resolver la columna destino para crear la tarea.")
+                raise SemanticValidationError("The target column for the new task could not be found.")
             task = await kanban_service.create_task(
                 session=context.session,
                 board_widget_id=str(widget.id),
                 column_id=target_column_id,
-                title=tool.title or "Nueva tarea",
+                title=tool.title or "New task",
                 description=tool.description or "",
                 due_date=due_date,
                 tags=tags,
@@ -977,7 +977,7 @@ async def handle_task(
             task = await task_service.create_task(
                 context.session,
                 context.workspace_id,
-                title=tool.title or "Nueva tarea",
+                title=tool.title or "New task",
                 description=tool.description or "",
                 due_date=due_date,
                 tags=tags,
@@ -995,7 +995,7 @@ async def handle_task(
         ]
 
     if not tool.task_id:
-        raise SemanticValidationError("La tarea objetivo no existe para esta operación.")
+        raise SemanticValidationError("The target task does not exist.")
 
     await temporal_service.get_task_for_workspace(context.session, context.workspace_id, tool.task_id)
 
@@ -1045,7 +1045,7 @@ async def handle_workflow_builder_config(
     if tool.selected_workflow_id is not None:
         workflow = await workflow_service.get_workflow_or_raise(context.session, tool.selected_workflow_id)
         if workflow.workspace_id != context.workspace_id:
-            raise SemanticValidationError("El workflow indicado no pertenece al workspace actual.")
+            raise SemanticValidationError("That workflow does not belong to the current workspace.")
         new_config["selectedWorkflowId"] = workflow.id
 
     widget.config = new_config
@@ -1087,7 +1087,7 @@ async def handle_workflow(
         ]
 
     if not tool.workflow_id:
-        raise SemanticValidationError("Hace falta indicar el workflow objetivo para esta operación.")
+        raise SemanticValidationError("This action needs a target workflow.")
 
     workflow = await _ensure_reusable_workflow_target(context, tool.workflow_id)
 
@@ -1143,10 +1143,10 @@ async def handle_workflow_state(
 
     if tool.action == "delete":
         if not tool.state_id:
-            raise SemanticValidationError("Hace falta indicar el estado objetivo para borrar.")
+            raise SemanticValidationError("Say which state to delete.")
         state = await context.session.get(WorkflowState, tool.state_id)
         if state is None:
-            raise SemanticValidationError("El estado objetivo no existe.")
+            raise SemanticValidationError("The target state does not exist.")
         await _ensure_reusable_workflow_target(context, state.workflow_id)
         workflow = await workflow_service.delete_workflow_state(context.session, tool.state_id)
     else:
@@ -1164,10 +1164,10 @@ async def handle_workflow_state(
             )
         else:
             if not tool.state_id:
-                raise SemanticValidationError("Hace falta indicar el estado objetivo para actualizar.")
+                raise SemanticValidationError("Say which state to update.")
             state = await context.session.get(WorkflowState, tool.state_id)
             if state is None:
-                raise SemanticValidationError("El estado objetivo no existe.")
+                raise SemanticValidationError("The target state does not exist.")
             await _ensure_reusable_workflow_target(context, state.workflow_id)
             workflow = await workflow_service.update_workflow_state(
                 context.session,
@@ -1195,17 +1195,17 @@ async def handle_workflow_transition(
 
     if tool.action == "delete":
         if not tool.transition_id:
-            raise SemanticValidationError("Hace falta indicar la transición objetivo para borrar.")
+            raise SemanticValidationError("Say which transition to delete.")
         transition = await context.session.get(WorkflowTransition, tool.transition_id)
         if transition is None:
-            raise SemanticValidationError("La transición objetivo no existe.")
+            raise SemanticValidationError("The target transition does not exist.")
         await _ensure_reusable_workflow_target(context, transition.workflow_id)
         workflow = await workflow_service.delete_workflow_transition(context.session, tool.transition_id)
     elif tool.action == "create":
         workflow_id = await _resolve_builder_target_workflow_id(context, widget, tool.workflow_id)
         await _ensure_reusable_workflow_target(context, workflow_id)
         if not tool.from_state_id or not tool.to_state_id:
-            raise SemanticValidationError("Para crear una transición hacen falta estado origen y destino.")
+            raise SemanticValidationError("A new transition needs a source and a target state.")
         workflow = await workflow_service.create_workflow_transition(
             context.session,
             workflow_id,
@@ -1214,10 +1214,10 @@ async def handle_workflow_transition(
         )
     else:
         if not tool.transition_id:
-            raise SemanticValidationError("Hace falta indicar la transición objetivo para actualizar.")
+            raise SemanticValidationError("Say which transition to update.")
         transition = await context.session.get(WorkflowTransition, tool.transition_id)
         if transition is None:
-            raise SemanticValidationError("La transición objetivo no existe.")
+            raise SemanticValidationError("The target transition does not exist.")
         await _ensure_reusable_workflow_target(context, transition.workflow_id)
         workflow = await workflow_service.update_workflow_transition(
             context.session,
@@ -1259,7 +1259,7 @@ async def handle_task_type(
         ]
 
     if not tool.task_type_id:
-        raise SemanticValidationError("Hace falta indicar el task type objetivo para esta operación.")
+        raise SemanticValidationError("This action needs a target task type.")
 
     task_type = await task_type_service.get_task_type_or_raise(context.session, tool.task_type_id)
     _ensure_workspace_entity(task_type, context.workspace_id, "El task type indicado")
@@ -1303,7 +1303,7 @@ async def handle_initiative(
 
     overlap = set(task_ids_to_link).intersection(task_ids_to_unlink)
     if overlap:
-        raise SemanticValidationError("No se puede asignar y desasignar la misma tarea en la misma operación de épica.")
+        raise SemanticValidationError("The same task cannot be added to and removed from an epic at once.")
 
     if tool.action == "create":
         initiative = await temporal_service.create_initiative(
@@ -1326,7 +1326,7 @@ async def handle_initiative(
         return mutations
 
     if not tool.initiative_id:
-        raise SemanticValidationError("Hace falta indicar la épica objetivo para esta operación.")
+        raise SemanticValidationError("This action needs a target epic.")
 
     initiative = await temporal_service.get_initiative_or_raise(context.session, tool.initiative_id)
     _ensure_workspace_entity(initiative, context.workspace_id, "La épica indicada")
@@ -1384,7 +1384,7 @@ async def handle_task_transition(
     if widget.type == "kanban":
         kanban_config = kanban_service.normalize_board_config(widget.config)
         if tool.target_state_id not in kanban_config["columns"]:
-            raise SemanticValidationError("La columna destino de la tarea no existe en el kanban enfocado.")
+            raise SemanticValidationError("The target column does not exist on the focused board.")
 
     task = await task_service.update_task(
         context.session,
@@ -1483,7 +1483,7 @@ async def handle_calendar_event(
         ]
 
     if not tool.event_id:
-        raise SemanticValidationError("El evento objetivo no existe para esta operación.")
+        raise SemanticValidationError("The target event does not exist.")
 
     event = await temporal_service.get_event_or_raise(context.session, tool.event_id)
     _ensure_workspace_entity(event, context.workspace_id, "El evento indicado")
@@ -1577,7 +1577,7 @@ async def handle_task_time(
     if tool.action in {"start", "play", "switch"}:
         resolved_task_id = tool.task_id or (selected_task_id if widget.type == "tracker" else None)
         if not resolved_task_id:
-            raise SemanticValidationError("Hace falta una tarea para iniciar el tracker. Asigna una tarea primero o indícala en la acción.")
+            raise SemanticValidationError("The tracker needs a task to start. Assign one first or name it in your request.")
         entry = await temporal_service.create_time_entry(
             context.session,
             context.workspace_id,
@@ -1615,11 +1615,11 @@ async def handle_task_time(
 
     if tool.action == "log_manual":
         if not tool.task_id:
-            raise SemanticValidationError("Hace falta una tarea para registrar tiempo manual.")
+            raise SemanticValidationError("Manual time needs a task.")
         started_at = _parse_iso_datetime(tool.started_at, default_now=True, user_timezone=context.user_timezone)
         ended_at = _parse_iso_datetime(tool.ended_at, user_timezone=context.user_timezone)
         if ended_at is None:
-            raise SemanticValidationError("Para registrar tiempo manual hace falta `ended_at`.")
+            raise SemanticValidationError("Manual time needs an end time.")
         entry = await temporal_service.create_time_entry(
             context.session,
             context.workspace_id,
@@ -1649,7 +1649,7 @@ async def handle_task_time(
         target_entry = await temporal_service.get_active_time_entry_for_workspace(context.session, context.workspace_id)
 
     if target_entry is None:
-        raise SemanticValidationError("No hay una entrada de tiempo activa para detener.")
+        raise SemanticValidationError("There is no running time entry to stop.")
 
     entry = await temporal_service.update_time_entry(
         context.session,
@@ -1708,7 +1708,7 @@ async def handle_task_schedule_block(
 
     if tool.action == "create":
         if not tool.task_id:
-            raise SemanticValidationError("Hace falta una tarea para planificar tiempo en el calendario.")
+            raise SemanticValidationError("Planning time on the calendar needs a task.")
         default_duration = timedelta(days=1) if bool(tool.all_day) else timedelta(hours=1)
         starts_at, ends_at = _resolve_time_range(
             tool.starts_at,
@@ -1736,7 +1736,7 @@ async def handle_task_schedule_block(
         ]
 
     if not tool.block_id:
-        raise SemanticValidationError("El bloque planificado objetivo no existe para esta operación.")
+        raise SemanticValidationError("The target planned block does not exist.")
 
     existing_block = await temporal_service.get_schedule_block_or_raise(context.session, tool.block_id)
     _ensure_workspace_entity(existing_block, context.workspace_id, "El bloque planificado indicado")

@@ -127,8 +127,7 @@ def test_orchestrator_builds_focus_guidance_for_task_tools():
     message = orchestrator._focus_guidance_for_tool(tool)
 
     assert message == (
-        "Para gestionar esas tareas, pon el focus en un kanban o una lista de tareas. "
-        "Si no, dime su nombre exacto."
+        "To manage those tasks, focus a board or a task list. Or tell me its exact name."
     )
 
 
@@ -143,8 +142,7 @@ def test_orchestrator_builds_focus_guidance_for_initiative_tools():
     message = orchestrator._focus_guidance_for_tool(tool)
 
     assert message == (
-        "Para gestionar esas épicas, pon el focus en un widget de épicas. "
-        "Si no, dime su nombre exacto."
+        "To manage those epics, focus an epics widget. Or tell me its exact name."
     )
 
 
@@ -159,8 +157,7 @@ def test_orchestrator_builds_focus_guidance_for_workflow_builder_tools():
     message = orchestrator._focus_guidance_for_tool(tool)
 
     assert message == (
-        "Para gestionar ese workflow builder, pon el focus en un editor de workflows. "
-        "Si no, dime su nombre exacto."
+        "To manage that workflow, focus a Workflow Builder. Or tell me its exact name."
     )
 
 

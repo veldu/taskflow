@@ -42,7 +42,7 @@ async def get_workspace_or_raise(
     if not include_widgets:
         workspace = await session.get(Workspace, workspace_id)
         if not workspace:
-            raise ServiceNotFoundError("Workspace no encontrado")
+            raise ServiceNotFoundError("Workspace not found.")
         return workspace
 
     statement = (
@@ -53,7 +53,7 @@ async def get_workspace_or_raise(
     result = await session.execute(statement)
     workspace = result.scalar_one_or_none()
     if not workspace:
-        raise ServiceNotFoundError("Workspace no encontrado")
+        raise ServiceNotFoundError("Workspace not found.")
     filter_archived_widgets([workspace])
     return workspace
 
@@ -144,4 +144,4 @@ async def delete_workspace(session: AsyncSession, workspace_id: str) -> Dict[str
 
     await session.delete(workspace)
     await session.commit()
-    return {"status": "success", "message": f"Workspace {workspace_id} eliminado correctamente"}
+    return {"status": "success", "message": f"Workspace {workspace_id} deleted"}

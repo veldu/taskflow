@@ -2,7 +2,7 @@ import type { KanbanColumn, KanbanTaskTag, KanbanWidgetConfig } from '../../type
 
 const DEFAULT_COLUMN_TITLES = ['To Do', 'In Progress', 'Done'] as const;
 const DEFAULT_TAG_COLOR = '#38bdf8';
-const DEFAULT_COLUMN_TITLE = 'Nueva columna';
+const DEFAULT_COLUMN_TITLE = 'New column';
 const DEFAULT_COLUMN_COLOR = '#94a3b8';
 const DEFAULT_COLUMN_KIND: KanbanColumn['kind'] = 'pending';
 

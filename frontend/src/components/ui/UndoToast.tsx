@@ -75,7 +75,7 @@ export const UndoToast: React.FC<UndoToastProps> = ({
         "
       >
         <Undo2 size={13} strokeWidth={2.5} />
-        Deshacer
+        Undo
       </button>
 
       {/* Botón Cerrar */}

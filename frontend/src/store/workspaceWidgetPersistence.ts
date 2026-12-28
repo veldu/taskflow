@@ -44,7 +44,7 @@ const handleFailedSave = (
     ...widget,
     config: failedSave.rollbackConfig,
   }));
-  failedSave.reportError?.('No se pudieron guardar los cambios del widget. Se ha restaurado el estado anterior.');
+  failedSave.reportError?.('The widget changes could not be saved. The previous state was restored.');
 };
 
 const sendWidgetConfig = async (widgetId: string, save: PendingWidgetSave): Promise<boolean> => {

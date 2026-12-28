@@ -24,7 +24,7 @@ async def _maybe_flush(session: AsyncSession) -> None:
 
 def _validate_time_window(starts_at: datetime, ends_at: datetime) -> None:
     if ends_at <= starts_at:
-        raise ValueError("La fecha de fin debe ser posterior al inicio.")
+        raise ValueError("The end must be after the start.")
 
 
 def _normalize_datetime(value: Optional[datetime]) -> Optional[datetime]:
@@ -40,49 +40,49 @@ def _normalize_datetime(value: Optional[datetime]) -> Optional[datetime]:
 def _normalize_title(value: str, field_name: str) -> str:
     clean_value = value.strip()
     if not clean_value:
-        raise ValueError("El campo %s no puede estar vacío." % field_name)
+        raise ValueError("The %s field cannot be empty." % field_name)
     return clean_value
 
 
 async def get_task_for_workspace(session: AsyncSession, workspace_id: str, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task or task.workspace_id != workspace_id:
-        raise ValueError("La tarea indicada no pertenece al workspace.")
+        raise ValueError("That task does not belong to the workspace.")
     return task
 
 
 async def get_task_or_raise(session: AsyncSession, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task:
-        raise ServiceNotFoundError("Tarea no encontrada")
+        raise ServiceNotFoundError("Task not found.")
     return task
 
 
 async def get_event_or_raise(session: AsyncSession, event_id: str) -> Event:
     event = await session.get(Event, event_id)
     if not event:
-        raise ServiceNotFoundError("Evento no encontrado")
+        raise ServiceNotFoundError("Event not found.")
     return event
 
 
 async def get_time_entry_or_raise(session: AsyncSession, entry_id: str) -> TaskTimeEntry:
     entry = await session.get(TaskTimeEntry, entry_id)
     if not entry:
-        raise ServiceNotFoundError("Entrada de tiempo no encontrada")
+        raise ServiceNotFoundError("Time entry not found.")
     return entry
 
 
 async def get_schedule_block_or_raise(session: AsyncSession, block_id: str) -> TaskScheduleBlock:
     block = await session.get(TaskScheduleBlock, block_id)
     if not block:
-        raise ServiceNotFoundError("Bloque planificado no encontrado")
+        raise ServiceNotFoundError("Planned block not found.")
     return block
 
 
 async def get_initiative_or_raise(session: AsyncSession, initiative_id: str) -> Initiative:
     initiative = await session.get(Initiative, initiative_id)
     if not initiative:
-        raise ServiceNotFoundError("Initiative no encontrada")
+        raise ServiceNotFoundError("Epic not found.")
     return initiative
 
 
@@ -118,7 +118,7 @@ async def _ensure_no_time_entry_overlap(
         result = await session.execute(select(TaskTimeEntry).where(*filters))
         active_entry = result.scalars().first()
         if active_entry is not None:
-            raise ValueError("Ya existe una entrada de tiempo activa en este workspace.")
+            raise ValueError("A time entry is already running in this workspace.")
         return
 
     overlap_condition = and_(
@@ -135,7 +135,7 @@ async def _ensure_no_time_entry_overlap(
     result = await session.execute(select(TaskTimeEntry).where(*filters))
     overlapping_entry = result.scalars().first()
     if overlapping_entry is not None:
-        raise ValueError("La entrada de tiempo se solapa con otra existente en el workspace.")
+        raise ValueError("This time entry overlaps another one in the workspace.")
 
 
 async def _recalculate_task_tracked_minutes(session: AsyncSession, task_id: str) -> None:
@@ -261,7 +261,7 @@ async def create_event(
     ends_at = _normalize_datetime(ends_at)
     _validate_time_window(starts_at, ends_at)
     if status not in EVENT_STATUSES:
-        raise ValueError("Estado de evento no válido.")
+        raise ValueError("Invalid event status.")
 
     now = utcnow()
     event = Event(
@@ -323,7 +323,7 @@ async def update_event(
         event.location = location
     if status is not None:
         if status not in EVENT_STATUSES:
-            raise ValueError("Estado de evento no válido.")
+            raise ValueError("Invalid event status.")
         event.status = status
 
     event.updated_at = utcnow()
@@ -354,7 +354,7 @@ async def create_time_entry(
     ended_at = _normalize_datetime(ended_at)
     task = await get_task_for_workspace(session, workspace_id, task_id)
     if source not in TIME_ENTRY_SOURCES:
-        raise ValueError("Source de entrada de tiempo no válido.")
+        raise ValueError("Invalid time entry source.")
     if ended_at is not None:
         _validate_time_window(started_at, ended_at)
 
@@ -374,7 +374,7 @@ async def create_time_entry(
         await _maybe_flush(session)
         await _recalculate_task_tracked_minutes(session, active_entry.task_id)
     elif active_entry is not None and ended_at is None:
-        raise ValueError("La tarea ya tiene una entrada activa en este workspace.")
+        raise ValueError("This task already has a running time entry.")
 
     await _ensure_no_time_entry_overlap(session, workspace_id, started_at, ended_at)
 
@@ -415,7 +415,7 @@ async def update_time_entry(
     next_started_at = normalized_starts_at or entry.started_at
     next_ended_at = normalized_ended_at if ended_at_provided else entry.ended_at
     if source is not None and source not in TIME_ENTRY_SOURCES:
-        raise ValueError("Source de entrada de tiempo no válido.")
+        raise ValueError("Invalid time entry source.")
     if next_ended_at is not None:
         _validate_time_window(next_started_at, next_ended_at)
     await _ensure_no_time_entry_overlap(
@@ -470,9 +470,9 @@ async def create_schedule_block(
     task = await get_task_for_workspace(session, workspace_id, task_id)
     _validate_time_window(starts_at, ends_at)
     if status not in SCHEDULE_BLOCK_STATUSES:
-        raise ValueError("Estado de bloque planificado no válido.")
+        raise ValueError("Invalid planned block status.")
     if source not in SCHEDULE_BLOCK_SOURCES:
-        raise ValueError("Source de bloque planificado no válido.")
+        raise ValueError("Invalid planned block source.")
 
     now = utcnow()
     block = TaskScheduleBlock(
@@ -509,9 +509,9 @@ async def update_schedule_block(
     next_ends_at = normalized_ends_at or block.ends_at
     _validate_time_window(next_starts_at, next_ends_at)
     if status is not None and status not in SCHEDULE_BLOCK_STATUSES:
-        raise ValueError("Estado de bloque planificado no válido.")
+        raise ValueError("Invalid planned block status.")
     if source is not None and source not in SCHEDULE_BLOCK_SOURCES:
-        raise ValueError("Source de bloque planificado no válido.")
+        raise ValueError("Invalid planned block source.")
 
     if normalized_starts_at is not None:
         block.starts_at = normalized_starts_at
@@ -547,7 +547,7 @@ async def create_initiative(
     target_date: Optional[date],
 ) -> Initiative:
     if status not in INITIATIVE_STATUSES:
-        raise ValueError("Estado de initiative no válido.")
+        raise ValueError("Invalid epic status.")
     now = utcnow()
     initiative = Initiative(
         workspace_id=workspace_id,
@@ -578,7 +578,7 @@ async def update_initiative(
 ) -> Initiative:
     initiative = await get_initiative_or_raise(session, initiative_id)
     if status is not None and status not in INITIATIVE_STATUSES:
-        raise ValueError("Estado de initiative no válido.")
+        raise ValueError("Invalid epic status.")
     if title is not None:
         initiative.title = _normalize_title(title, "title")
     if description is not None:

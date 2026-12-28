@@ -340,7 +340,7 @@ async def test_delete_workflow_state_rejects_when_state_is_referenced_during_ato
         ],
     )
 
-    with pytest.raises(ValueError, match="ya está asignado a tareas"):
+    with pytest.raises(ValueError, match="used by tasks"):
         await workflow_service.delete_workflow_state(session, "doing")
 
     assert session.commits == 0
@@ -385,7 +385,7 @@ async def test_delete_workflow_rejects_when_boards_still_link_to_it():
         ],
     )
 
-    with pytest.raises(ValueError, match="enlazado a boards"):
+    with pytest.raises(ValueError, match="linked to boards"):
         await workflow_service.delete_workflow(session, "wf-1")
 
 

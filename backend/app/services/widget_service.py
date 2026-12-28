@@ -54,7 +54,7 @@ async def create_widget(session: AsyncSession, widget_in: WidgetCreate) -> Widge
 async def get_widget_or_raise(session: AsyncSession, widget_id: str) -> Widget:
     widget = await session.get(Widget, widget_id)
     if not widget:
-        raise ServiceNotFoundError("Widget no encontrado")
+        raise ServiceNotFoundError("Widget not found.")
     return widget
 
 

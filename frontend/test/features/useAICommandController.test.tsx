@@ -56,7 +56,7 @@ describe('useAICommandController', () => {
     });
     expect(applyAIOperation).toHaveBeenCalledWith('DELETE', 'widget-1', {});
     expect(result.current.undoToast).toEqual({
-      message: 'Widget eliminado',
+      message: 'Widget deleted',
       widgetIds: ['widget-1'],
     });
   });
@@ -125,7 +125,7 @@ describe('useAICommandController', () => {
     });
 
     expect(response).toEqual({
-      unrecognizedMessage: 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.',
+      unrecognizedMessage: 'I did not catch what you want to do. Try adding a bit more detail: I can create, change or delete anything in this workspace.',
     });
   });
 
@@ -161,7 +161,7 @@ describe('useAICommandController', () => {
     });
 
     expect(result.current.undoToast).toEqual({
-      message: 'Widgets eliminados',
+      message: 'Widgets deleted',
       widgetIds: [],
     });
 

@@ -170,7 +170,12 @@ Evitar rediseñar el flujo hacia escrituras masivas del árbol completo salvo qu
   [`backend/app/features/workspace_creation/context_patches.py`](../../backend/app/features/workspace_creation/context_patches.py)
 - Create With AI (builder determinista de widgets desde blueprint):
   [`backend/app/features/workspace_creation/builder.py`](../../backend/app/features/workspace_creation/builder.py)
-- MLX registry y routing por modelo:
+- Proveedor MLX y registro de modelos:
+  [`backend/app/llm/providers/mlx.py`](../../backend/app/llm/providers/mlx.py)
+- Plantillas de workspace (mismo builder que Create With AI):
+  [`backend/app/features/workspace_templates/catalog.py`](../../backend/app/features/workspace_templates/catalog.py)
+- Exportar e importar workspaces en JSON:
+  [`backend/app/services/workspace_transfer_service.py`](../../backend/app/services/workspace_transfer_service.py)
 
 ## Create With AI backend notes
 

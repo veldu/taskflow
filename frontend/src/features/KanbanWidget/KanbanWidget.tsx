@@ -853,7 +853,7 @@ export const KanbanWidget: React.FC<KanbanWidgetProps> = ({
       }
 
       if (!isKanbanTaskTransitionAllowed(current.activeTask, current.targetColumnId)) {
-        showFeedbackPill('No puedes mover esta tarea a ese estado porque no existe una transición directa.');
+        showFeedbackPill('This task cannot move to that state because the workflow has no direct transition to it.');
         return;
       }
 

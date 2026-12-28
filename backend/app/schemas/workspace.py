@@ -7,7 +7,7 @@ from sqlmodel import SQLModel
 
 class WorkspaceCreate(BaseModel):
     """Esquema de validación para la creación de un nuevo Workspace"""
-    name: str = "Espacio de Trabajo"
+    name: str = "Untitled Space"
     description: Optional[str] = None
 
 

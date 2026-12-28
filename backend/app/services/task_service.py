@@ -20,7 +20,7 @@ async def _get_task_type_for_workspace(
 
     task_type = await session.get(TaskType, task_type_id)
     if not task_type or task_type.workspace_id != workspace_id:
-        raise ValueError("El tipo de tarea indicado no pertenece al workspace.")
+        raise ValueError("That task type does not belong to the workspace.")
     return task_type
 
 
@@ -31,7 +31,7 @@ async def _get_workflow_for_workspace(
 ) -> Workflow:
     workflow = await session.get(Workflow, workflow_id)
     if not workflow or workflow.workspace_id != workspace_id:
-        raise ValueError("El workflow indicado no pertenece al workspace.")
+        raise ValueError("That workflow does not belong to the workspace.")
     return workflow
 
 
@@ -45,7 +45,7 @@ async def _get_initiative_for_workspace(
 
     initiative = await session.get(Initiative, initiative_id)
     if not initiative or initiative.workspace_id != workspace_id:
-        raise ValueError("La initiative indicada no pertenece al workspace.")
+        raise ValueError("That epic does not belong to the workspace.")
     return initiative
 
 
@@ -60,7 +60,7 @@ async def _get_initial_state_for_workflow(
     )
     initial_state = initial_state_result.scalars().first()
     if initial_state is None:
-        raise ValueError("El workflow indicado no tiene estados disponibles.")
+        raise ValueError("That workflow has no states.")
     return initial_state
 
 
@@ -103,7 +103,7 @@ async def _move_task_to_workflow_state(
     await _get_workflow_for_workspace(session, task.workspace_id, workflow_id)
     next_state = await session.get(WorkflowState, state_id)
     if not next_state or next_state.workflow_id != workflow_id:
-        raise ValueError("El estado indicado no pertenece al workflow de destino.")
+        raise ValueError("That state does not belong to the target workflow.")
 
     task.workflow_id = workflow_id
     task.current_state_id = next_state.id
@@ -113,7 +113,7 @@ async def _move_task_to_workflow_state(
 async def get_task_or_raise(session: AsyncSession, task_id: str) -> Task:
     task = await session.get(Task, task_id)
     if not task:
-        raise ServiceNotFoundError("Tarea no encontrada")
+        raise ServiceNotFoundError("Task not found.")
     return task
 
 
@@ -141,7 +141,7 @@ async def create_task(
 ) -> Task:
     clean_title = title.strip()
     if not clean_title:
-        raise ValueError("El título de la tarea no puede estar vacío.")
+        raise ValueError("The task title cannot be empty.")
 
     task_type = await _get_task_type_for_workspace(session, workspace_id, task_type_id)
     initiative = await _get_initiative_for_workspace(session, workspace_id, initiative_id)
@@ -207,7 +207,7 @@ async def update_task(
     if title is not None:
         clean_title = title.strip()
         if not clean_title:
-            raise ValueError("El título de la tarea no puede estar vacío.")
+            raise ValueError("The task title cannot be empty.")
         task.title = clean_title
 
     if description is not None:
@@ -240,7 +240,7 @@ async def update_task(
     target_workflow_id: Optional[str] = None
     if workflow_id_provided:
         if workflow_id is None:
-            raise ValueError("Hace falta indicar un workflow válido.")
+            raise ValueError("A valid workflow is required.")
         if workflow_id != task.workflow_id:
             target_workflow_id = workflow_id
     elif (
@@ -266,7 +266,7 @@ async def update_task(
     if current_state_id is not None and not workflow_migrated:
         next_state = await session.get(WorkflowState, current_state_id)
         if not next_state or next_state.workflow_id != task.workflow_id:
-            raise ValueError("El estado indicado no pertenece al workflow de la tarea.")
+            raise ValueError("That state does not belong to the task's workflow.")
         if current_state_id != task.current_state_id:
             can_transition = await kanban_service.can_transition_to(
                 session,
@@ -275,7 +275,7 @@ async def update_task(
                 current_state_id,
             )
             if not can_transition:
-                raise ValueError("La transición indicada no está permitida en este workflow.")
+                raise ValueError("This workflow does not allow that transition.")
         task.current_state_id = current_state_id
 
     await kanban_service.sync_task_completed_field(session, task)

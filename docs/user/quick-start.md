@@ -7,6 +7,7 @@ Cada workspace es un lienzo donde puedes colocar widgets como notas, kanban, tas
 
 - `Home` sirve para abrir o crear workspaces
 - `Workspace` es tu espacio operativo real
+- `From Template` crea un workspace ya montado: es la forma más rápida de ver cómo encajan las piezas
 - `Create With AI` te ayuda a generar un workspace inicial guiado por IA
 
 ## Primeros 5 minutos
@@ -68,3 +69,9 @@ Una base muy sana suele ser:
 2. una vista de tareas
 3. un workflow si tu trabajo pasa por estados claros
 4. calendario o tracker solo cuando de verdad los necesites
+
+## Tus datos
+
+Todo se guarda en tu ordenador. TaskFlow hace además una copia automática al día; en la app instalada está en `~/Library/Application Support/TaskFlow/data/backups`.
+
+En `Settings > Data` puedes exportar un workspace a un fichero `.taskflow.json` e importarlo después, en este u otro equipo. El historial de chat con la IA no se incluye en el fichero.

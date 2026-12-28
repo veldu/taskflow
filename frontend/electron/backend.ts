@@ -45,7 +45,7 @@ export async function startBackend(rendererOrigin: string): Promise<string> {
 
   let failure: Error | null = null;
   child.once('error', (error) => { failure = error; });
-  child.once('exit', (code) => { failure ??= new Error(`El backend terminó con código ${code}.`); });
+  child.once('exit', (code) => { failure ??= new Error(`The backend exited with code ${code}.`); });
 
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -54,7 +54,7 @@ export async function startBackend(rendererOrigin: string): Promise<string> {
     if (isReady) return url;
     await delay(100);
   }
-  throw new Error('El backend no respondió a tiempo.');
+  throw new Error('The backend did not respond in time.');
 }
 
 export function stopBackend() {

@@ -123,7 +123,7 @@ async def test_delete_workspace_returns_success_message():
 
     result = await workspace_service.delete_workspace(session, "ws-1")
 
-    assert result == {"status": "success", "message": "Workspace ws-1 eliminado correctamente"}
+    assert result == {"status": "success", "message": "Workspace ws-1 deleted"}
     assert session.deleted == [workspace]
     assert session.commits == 1
     assert len(session.executed_statements) == 11 + 3

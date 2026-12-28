@@ -90,7 +90,7 @@ const WorkflowNameField: React.FC<WorkflowNameFieldProps> = ({
       await updateWorkflow(workspaceId, workflow.id, { name: nextName });
     } catch (error) {
       console.error('Error renombrando workflow', error);
-      setErrorMessage('No se pudo guardar el nombre del workflow.');
+      setErrorMessage('The workflow name could not be saved.');
       setWorkflowNameDraft(workflow.name);
     }
   };
@@ -134,7 +134,7 @@ const WorkflowStateNameInput: React.FC<WorkflowStateNameInputProps> = ({
       await updateWorkflowState(workspaceId, state.id, { name: nextName });
     } catch (error) {
       console.error('Error renombrando estado', error);
-      setErrorMessage('No se pudo guardar el nombre del estado.');
+      setErrorMessage('The state name could not be saved.');
       setStateNameDraft(state.name);
     }
   };
@@ -388,7 +388,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       onSelectWorkflow(workflow.id);
     } catch (error) {
       console.error('Error creando workflow', error);
-      setErrorMessage('No se pudo crear el workflow.');
+      setErrorMessage('The workflow could not be created.');
     }
   };
 
@@ -404,7 +404,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       onSelectWorkflow(remainingWorkflow?.id ?? null);
     } catch (error) {
       console.error('Error borrando workflow', error);
-      setErrorMessage('No se pudo borrar el workflow. Puede estar en uso por tareas.');
+      setErrorMessage('The workflow could not be deleted. Some tasks may still use it.');
     }
   };
 
@@ -419,7 +419,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       await updateWorkflowState(workspaceId, stateId, { position: targetIndex });
     } catch (error) {
       console.error('Error reordenando estado', error);
-      setErrorMessage('No se pudo reordenar el estado.');
+      setErrorMessage('The state could not be reordered.');
     }
   };
 
@@ -464,7 +464,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       setNewStateDraft('');
     } catch (error) {
       console.error('Error creando estado', error);
-      setErrorMessage('No se pudo crear el estado.');
+      setErrorMessage('The state could not be created.');
     }
   };
 
@@ -474,7 +474,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       await deleteWorkflowState(workspaceId, stateId);
     } catch (error) {
       console.error('Error borrando estado', error);
-      setErrorMessage('No se pudo borrar el estado. Puede estar en uso por tareas.');
+      setErrorMessage('The state could not be deleted. Some tasks may still use it.');
     }
   };
 
@@ -484,7 +484,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       await updateWorkflowState(workspaceId, stateId, { color });
     } catch (error) {
       console.error('Error actualizando color del estado', error);
-      setErrorMessage('No se pudo actualizar el color del estado.');
+      setErrorMessage('The state color could not be updated.');
     }
   };
 
@@ -494,7 +494,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       await updateWorkflowState(workspaceId, stateId, { category });
     } catch (error) {
       console.error('Error actualizando categoria del estado', error);
-      setErrorMessage('No se pudo actualizar la categoria del estado.');
+      setErrorMessage('The state category could not be updated.');
     }
   };
 
@@ -518,7 +518,7 @@ export const WorkflowBuilderPanel: React.FC<WorkflowBuilderPanelProps> = ({
       }
     } catch (error) {
       console.error('Error actualizando transicion', error);
-      setErrorMessage('No se pudo actualizar la transicion.');
+      setErrorMessage('The transition could not be updated.');
     }
   };
 

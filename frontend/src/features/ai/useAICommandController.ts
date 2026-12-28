@@ -8,9 +8,9 @@ import { useWorkspaceUIStore } from '../../store/useWorkspaceUIStore';
 import { useWidgetStore } from '../../store/useWidgetStore';
 import type { AICommandResponse } from '../../types/widget';
 
-const UNRECOGNIZED_AI_INTENT_MESSAGE = 'No he capturado tu intención. Prueba a especificar un poco más lo que llevas en mente. Puedes pedirme que modifique, cree o borre lo que quieras.';
-const AI_PROVIDER_ERROR_MESSAGE = 'El proveedor de IA ha fallado o ha rechazado la petición. Revisa la API key, la URL y el modelo en Ajustes.';
-const AI_REQUEST_FAILED_MESSAGE = 'No se ha podido completar la petición de IA. Inténtalo de nuevo.';
+const UNRECOGNIZED_AI_INTENT_MESSAGE = 'I did not catch what you want to do. Try adding a bit more detail: I can create, change or delete anything in this workspace.';
+const AI_PROVIDER_ERROR_MESSAGE = 'The AI provider failed or rejected the request. Check the API key, base URL and model in Settings.';
+const AI_REQUEST_FAILED_MESSAGE = 'The AI request could not be completed. Try again.';
 
 type UndoToastState = {
   message: string;
@@ -73,12 +73,12 @@ export const useAICommandController = (
 
         if (isBulkDelete) {
           setUndoToast({
-            message: 'Widgets eliminados',
+            message: 'Widgets deleted',
             widgetIds: [],
           });
         } else if (deletedIds.length > 0) {
           setUndoToast({
-            message: deletedIds.length > 1 ? 'Widgets eliminados' : 'Widget eliminado',
+            message: deletedIds.length > 1 ? 'Widgets deleted' : 'Widget deleted',
             widgetIds: deletedIds,
           });
         }

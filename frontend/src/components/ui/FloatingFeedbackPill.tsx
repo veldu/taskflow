@@ -57,7 +57,7 @@ export const FloatingFeedbackPill: React.FC<FloatingFeedbackPillProps> = ({
                 <button
                   onClick={onDismiss}
                   className="mt-0.5 flex-shrink-0 flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--bg-quaternary)] transition-colors"
-                  aria-label="Cerrar"
+                  aria-label="Close"
                 >
                   <X size={10} strokeWidth={2.5} className="text-[var(--text-secondary)]" />
                 </button>

@@ -32,7 +32,7 @@ export const THEME_PRESETS: ThemePreset[] = [
   },
   {
     id: 'midnight-ink',
-    label: 'Nigth',
+    label: 'Night',
     color: { h: 222, s: 18, v: 10, a: 1 },
   },
 ];

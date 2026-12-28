@@ -339,7 +339,7 @@ async def test_delete_task_allows_deletion_when_board_cannot_be_resolved(monkeyp
     session = _FakeSession(task)
 
     async def _missing_board(*args, **kwargs):
-        raise kanban_service.KanbanDomainError("Board kanban no encontrado.")
+        raise kanban_service.KanbanDomainError("Board not found.")
 
     async def _noop_compact_positions(*args, **kwargs):
         return []

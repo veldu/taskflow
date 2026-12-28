@@ -50,7 +50,7 @@ async def get_calendar_range(
     session: AsyncSession = Depends(get_session),
 ):
     if to <= from_:
-        raise HTTPException(status_code=400, detail="El rango visible es inválido.")
+        raise HTTPException(status_code=400, detail="The visible range is not valid.")
     payload = await temporal_service.list_calendar_range(session, workspace_id, from_, to)
     return CalendarRangeResponse.model_validate(payload)
 

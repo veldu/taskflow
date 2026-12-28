@@ -807,7 +807,7 @@ async def test_execute_tool_blocks_kanban_column_changes_for_workflow_linked_boa
     with pytest.raises(SemanticValidationError) as exc:
         await execute_tool(tool, context)
 
-    assert "enlazado a un workflow" in str(exc.value)
+    assert "linked to a workflow" in str(exc.value)
     assert "Workflow Builder" in str(exc.value)
 
 
